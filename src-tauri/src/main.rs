@@ -1,6 +1,9 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod injector;
+use std::thread;
+use std::{process::Command, thread::sleep, time::Duration};
+
 use tauri::Manager;
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -16,24 +19,38 @@ fn set_window_fullscreen(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn run_game(os: &str, game_exe_path: &str, _mod_loader_path: &str) {
+fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
     println!("Run Game");
     match os {
         "windows" => {
             #[cfg(target_os = "windows")]
             {
-                match std::process::Command::new("powershell")
-                    .arg("-command")
-                    .arg(&format!("start {:?}", game_exe_path))
-                    .spawn()
-                {
-                    Ok(child) => {
-                        println!("Launching game...");
 
-                        injector::inject_dll_windows(child.id(), _mod_loader_path);
-                    }
-                    Err(message) => println!("Couldn't launch: {}", message),
-                };
+                println!("Preparing to start game...");
+
+                let game_exe_path = game_exe_path.clone();
+
+                thread::spawn(move || {
+                    match Command::new("powershell")
+                        .arg("-command")
+                        .arg(&format!("start {:?}", game_exe_path))
+                        .spawn()
+                    {
+                        Ok(_) => println!("Game launched..."),
+                        Err(message) => println!("Couldn't launch: {}", message),
+                    };
+                });
+
+                let mod_loader_path = mod_loader_path.clone();
+
+                println!("Preparing to inject...");
+
+                let handle = thread::spawn(move || {
+                    sleep(Duration::from_millis(3000));
+                    injector::inject_mod_loader_windows(mod_loader_path);
+                });
+
+                handle.join().expect("The thread has panicked");
             }
         }
         "macos" | "linux" => {

@@ -1,6 +1,6 @@
 import { createDir, exists, readTextFile, writeTextFile } from "@tauri-apps/api/fs";
 import { homeDir, resolve } from "@tauri-apps/api/path";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppConfig } from "../config";
 import { notification } from "@tauri-apps/api";
 
@@ -10,12 +10,12 @@ export default function useAppData() {
     const [modLoaderPath, setModLoaderPath] = useState<string>();
     const [appConfig, setAppConfig] = useState<AppConfig>(null);
 
-    const saveAppConfig = useCallback(async (appConfig: AppConfig) => {
+    const saveAppConfig = async (appConfigPath: string, appConfig: AppConfig) => {
         console.log('save app config', appConfig);
         await writeTextFile(appConfigPath, JSON.stringify(appConfig, null, 2))
         setAppConfig(appConfig);
         console.log('saved app config');
-    }, [appConfigPath]);
+    }
 
     const init = async () => {
         const dir = await homeDir();
@@ -46,7 +46,7 @@ export default function useAppData() {
                     gamePath: null,
                     installedMods: []
                 }
-                await saveAppConfig(initialConfig);
+                await saveAppConfig(_appConfigPath, initialConfig);
 
                 console.log('APP CONFIG CREATED');
             }
@@ -63,7 +63,7 @@ export default function useAppData() {
             gamePath: path
         }
 
-        await saveAppConfig(newConfig);
+        await saveAppConfig(appConfigPath, newConfig);
 
         if (await notification.isPermissionGranted()) {
             notification.sendNotification({ title: 'Saved Game Path', body: 'The path ' + path + ' was set as game path', sound: "Default" })

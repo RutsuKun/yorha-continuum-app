@@ -24,6 +24,7 @@ winapi = { version = "0.3", features = [
     "libloaderapi",
     "winnt"
 ] }
+dll-syringe = "0.15.2"
 
 [features]
 # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
