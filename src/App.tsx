@@ -17,7 +17,7 @@ import { dialog, invoke } from "@tauri-apps/api";
 // const store = new Store('store.bin');
 
 function App() {
-  const [activeTab, setActiveTab] = useState("battle-royale");
+  const [activeTab, setActiveTab] = useState("pvp");
   const { appDataPath, appConfig, modLoaderPath, gamePath, setGamePath } = useAppData();
   // const [appConfig, setAppConfig] = useState<AppConfig>();
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
@@ -43,32 +43,32 @@ function App() {
 
   const mods = [
     {
+      id: "pvp",
+      name: "PVP",
+      description: "Fight your friends in a competietive 3D fighting mode. 2B vs 2B.",
+      image: bg,
+      version: "0.1",
+    },
+    {
       id: "battle-royale",
       name: "Battle Royale",
       description: "In this exciting mod for NieR: Automata, players can now experience intense and dynamic battles in a battle royale mode. The mod transforms the classic NieR world into an arena where up to 100 players fight to the death until only one victor remains.",
       image: bg,
-      version: "1.0.1"
+      version: null,
     },
     {
       id: "pair-play",
-      name: "Pair Play",
+      name: "Co-op Story",
       description: "TODO",
       image: bg2,
-      version: "1.0.0"
+      version: null,
     },
-    {
-      id: "test-mod",
-      name: "Test Mod",
-      description: "TODO",
-      image: bg3,
-      version: "1.0.0"
-    }
   ]
 
   const currentMod = useMemo(() => mods.find((mod) => mod.id === activeTab), [activeTab]);
   const currentModIsInstalled = useMemo(() => appConfig ? !!appConfig.installedMods.find((m) => m.id === currentMod.id) : false, [currentMod, appConfig]);
   const currentModAppData = useMemo(() => appConfig ? appConfig.installedMods.find((m) => m.id === currentMod.id) : null, [currentMod, appConfig]);
-
+  const currentModReleased = useMemo(() => mods.find((mod) => mod.id === activeTab).version !== null, [activeTab]);
   const currentModHasUpdate = useMemo(() => currentModAppData ? currentModAppData.version !== currentMod.version : false, [currentModAppData, currentMod]);
 
   const changeTab = (tab: string) => {
@@ -132,12 +132,11 @@ function App() {
             </div>
 
             <div className="flex gap-2">
-              <Button className="w-full text-lg uppercase tab-button" radius="full" size="lg" onClick={runGame}>
-                <IconPlayerPlayFilled size={20} />
-                Play
-              </Button>
               <Button isIconOnly className="tab-button" radius="full" onClick={onOpen} size="lg">
                 <IconSettingsFilled />
+              </Button>
+              <Button className="tab-button" radius="full" size="lg">
+                Donate
               </Button>
             </div>
           </div>
@@ -153,10 +152,16 @@ function App() {
 
               <p className="w-full max-w-[800px] text-left">{currentMod?.description}</p>
 
-              {!currentModIsInstalled ? <Button className="tab-button" size="md" radius="full">
-                <IconDownload size={18} />
-                Download
-              </Button> : (
+              {!currentModIsInstalled ? 
+                !currentModReleased ? (<div className="font-extrabold text-4xl text-white">
+                  Coming soon
+                </div>) : (<Button className="tab-button" size="md" radius="full"><IconDownload size={18} />
+                
+                
+                Download & Play
+                
+                </Button>)
+                 : (
                 <div className="flex flex-col items-start gap-2">
                   Installed version: {currentModAppData.version}
                   {currentModHasUpdate ? <span>Available version: {currentMod.version}</span> : null}
@@ -165,7 +170,11 @@ function App() {
                     {currentModHasUpdate ? <Button className="tab-button" size="md" radius="full">
                       <IconDownload size={18} />
                       Update
-                    </Button> : null}
+                    </Button> : 
+                    <Button className="tab-button" radius="full" size="md" onClick={runGame}>
+                      <IconPlayerPlayFilled size={18} />
+                      Play
+                    </Button>}
                     <Button className="tab-button" size="md" radius="full">
                       <IconTrashFilled size={18} />
                       Uninstall

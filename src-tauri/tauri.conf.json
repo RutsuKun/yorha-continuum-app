@@ -38,7 +38,7 @@
     },
     "windows": [
       {
-        "title": "",
+        "title": "NAMS",
         "width": 900,
         "height": 500,
         "titleBarStyle": "Overlay"
