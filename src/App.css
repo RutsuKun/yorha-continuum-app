@@ -56,24 +56,6 @@ body,
     height: 35px;
   }
 
-  .tab-button {
-    background: var(--nier-bg-light);
-    color: var(--nier-bg-dark);
-    font-weight: 700 !important;
-    font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif !important;
-    letter-spacing: 0.5px;
-
-    &:hover {
-      background: var(--nier-bg-dark);
-      color: var(--nier-bg-light);
-    }
-
-    &.active {
-      background: var(--nier-bg-dark);
-      color: var(--nier-bg-light);
-    }
-  }
-
   .mod-box {
     width: 100%;
     height: 100%;
@@ -116,13 +98,32 @@ body,
   background-color: var(--nier-bg-light) !important;
   color: var(--nier-bg-dark);
 
-  & > button {
+  &>button {
     top: 9px;
     right: 16px;
     border-color: #7f7d71 !important;
+
     svg {
       color: var(--nier-bg-dark);
     }
+  }
+}
+
+.tab-button {
+  background: var(--nier-bg-light);
+  color: var(--nier-bg-dark);
+  font-weight: 700 !important;
+  font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif !important;
+  letter-spacing: 0.5px;
+
+  &:hover {
+    background: var(--nier-bg-dark);
+    color: var(--nier-bg-light);
+  }
+
+  &.active {
+    background: var(--nier-bg-dark);
+    color: var(--nier-bg-light);
   }
 }
 
