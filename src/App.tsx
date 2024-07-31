@@ -281,7 +281,7 @@ function App() {
               <ModalBody className="p-4 pt-2">
                 <div className="flex flex-col justify-center items-center gap-5 min-h-[150px] text-center">
                   <Spinner color="current" />
-                  {initialization.message}
+                  <div dangerouslySetInnerHTML={{ __html: initialization.message }}></div>
                 </div>
               </ModalBody>
             </>
