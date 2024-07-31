@@ -13,7 +13,7 @@
     "updater": {
       "active": true,
       "dialog": false,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgwQUE4NkRCRTMyNjJGRUUKUldUdUx5YmoyNGFxZ0hSbXRlcmQ0RlRKbTZDVEtieExONkxxUWNuUzdFUmdhMVlnNWQzeElsSGYK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQUI4NTM4OUYxRjEwQUEKUldTcUVCK2ZPSVdydnJkUUJFWWRGRGdUOXYvTHlDZThCRFIvSTNMa05lQWt6ZUowN25adWxuRlEK",
       "endpoints": [
         "https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/testing-updater/launcher.json"
       ],
@@ -44,7 +44,10 @@
         "all": true,
         "scope": [
           "$HOME/nao-app",
-          "$HOME/nao-app/config.json"
+          "$HOME/nao-app/config.json",
+          "$HOME/nao-app/mod-loader.dll",
+          "$HOME/nao-app/mods",
+          "$HOME/nao-app/mods/*"
         ]
       },
       "dialog": {
@@ -52,6 +55,11 @@
       },
       "notification": {
         "all": true
+      },
+      "http": {
+        "all": false,
+        "request": true,
+        "scope": ["https://git.yasupa.de/*"]
       }
     },
     "windows": [

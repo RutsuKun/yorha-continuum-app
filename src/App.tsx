@@ -4,9 +4,9 @@ import bg from "./assets/bg.png";
 import bg2 from "./assets/bg2.jpg";
 import bg3 from "./assets/bg3.jpg";
 import "./App.css";
-import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, NextUIProvider, useDisclosure } from "@nextui-org/react";
+import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, NextUIProvider, Spinner, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
-import { IconBrandDiscord, IconBrandYoutube, IconCash, IconCircleArrowDown, IconFileFilled, IconSettingsFilled, IconX } from "@tabler/icons-react";
+import { IconBrandDiscord, IconBrandYoutube, IconCash, IconCircleArrowDown, IconFileFilled, IconPlayerPlayFilled, IconSettingsFilled, IconX } from "@tabler/icons-react";
 // import { TrayIcon } from "@tauri-apps/api/tray";
 import useOsType from "./hooks/use-os-type";
 import useAppData from "./hooks/use-app-data";
@@ -14,6 +14,8 @@ import { app, dialog, invoke, shell, updater } from "@tauri-apps/api";
 import ModBox from "./components/mod-box";
 import { UpdateResult } from "@tauri-apps/api/updater";
 import { UnlistenFn } from "@tauri-apps/api/event";
+import { ModManifest } from "./interfaces";
+import { fetch } from "@tauri-apps/api/http";
 // import { Store } from '@tauri-apps/plugin-store';
 // import { AppConfig } from "./config";
 
@@ -23,10 +25,27 @@ function App() {
   const [appVersion, setAppVersion] = useState<string>();
 
   const [activeTab, setActiveTab] = useState("pvp");
-  const { appDataPath, modLoaderPath, gamePath, setGamePath } = useAppData();
+  const {
+    appConfig,
+    appDataPath,
+    modLoaderPath,
+    gamePath,
+    initialization,
+    installMod,
+    updateMod,
+    uninstallMod,
+    checkChecksumMod,
+    setManifests,
+    setGamePath
+  } = useAppData({ init: true });
+  const [allMods, setAllMods] = useState<ModManifest[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+
   // const [appConfig, setAppConfig] = useState<AppConfig>();
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
   const { isOpen: isUpdaterOpen, onOpen: onUpdaterOpen, onOpenChange: onUpdaterChange, onClose: onUpdaterClose } = useDisclosure();
+  const { isOpen: isInitializationOpen, onOpen: onInitializationOpen, onOpenChange: onInitializationChange, onClose: onInitializationClose } = useDisclosure();
   const [updaterManifest, setUpdaterManifest] = useState<UpdateResult["manifest"]>(null);
   const [updaterUnlistenFn, setUpdaterUnlistenFn] = useState<UnlistenFn>();
 
@@ -75,6 +94,12 @@ function App() {
 
   const changeTab = (tab: string) => {
     setActiveTab(tab);
+  }
+
+  const fetchMods = async () => {
+    const { data } = await fetch<ModManifest[]>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/testing-updater/mods.json', { method: "GET" });
+    setAllMods(data);
+    setManifests(data);
   }
 
   // const fetchConfig = (appDir: string) => {
@@ -131,6 +156,8 @@ function App() {
     const version = await app.getVersion();
     setAppVersion(version);
 
+    fetchMods();
+
     checkUpdate();
 
     const unlisten = await updater.onUpdaterEvent((result) => {
@@ -158,6 +185,21 @@ function App() {
       }
     }
   }, [])
+
+  useEffect(() => {
+    if (initialization.inProgress) {
+      onInitializationOpen();
+    } else {
+      onInitializationClose();
+    }
+  }, [initialization])
+
+  useEffect(() => {
+    if (document.visibilityState === "visible") {
+      fetchMods();
+      checkUpdate();
+    }
+  }, [document.visibilityState])
 
   const currentMod = useMemo(() => mods.find((m) => m.id === activeTab), [activeTab]);
 
@@ -197,13 +239,14 @@ function App() {
           <div className="flex flex-col justify-between gap-3 w-[200px]">
             <div className="flex flex-col gap-3 lex">
               {
-                mods.map((mod) => <Button className={classNames("tab-button", mod.id === activeTab ? "active" : null)} variant="solid" onClick={() => changeTab(mod.id)} key={mod.id}>{mod.name}</Button>)
+                mods.map((mod) => <Button className={classNames("tab-button", mod.id === activeTab ? "active" : null)} variant="solid" onClick={() => changeTab(mod.id)} key={mod.id} isDisabled={isLoading}>{mod.name}</Button>)
               }
             </div>
 
             <div className="flex gap-2">
-              <Button className="tab-button" radius="full" size="lg" onClick={runGame}>
-                Play
+              <Button className="tab-button" radius="full" size="lg" onClick={runGame} isDisabled={isLoading}>
+                PLAY
+                <IconPlayerPlayFilled />
               </Button>
               <Button isIconOnly className="tab-button" radius="full" onClick={onOpen} size="lg">
                 <IconSettingsFilled />
@@ -212,12 +255,39 @@ function App() {
           </div>
 
           <ModBox
+            appConfig={appConfig}
             mod={currentMod}
-            allMods={mods}
+            allMods={allMods}
+            installMod={installMod}
+            updateMod={updateMod}
+            uninstallMod={uninstallMod}
+            checkChecksumMod={checkChecksumMod}
+            setLoading={setIsLoading}
             runGame={runGame}
           />
         </div>
       </div>
+      <Modal
+        isOpen={isInitializationOpen}
+        onOpenChange={onInitializationChange}
+        scrollBehavior="inside"
+        classNames={{ base: "modal" }}
+        hideCloseButton
+        isDismissable={false}
+      >
+        <ModalContent>
+          {() => (
+            <>
+              <ModalBody className="p-4 pt-2">
+                <div className="flex flex-col justify-center items-center gap-5 min-h-[150px] text-center">
+                  <Spinner color="current" />
+                  {initialization.message}
+                </div>
+              </ModalBody>
+            </>
+          )}
+        </ModalContent>
+      </Modal>
       <Modal
         isOpen={isUpdaterOpen}
         onOpenChange={onUpdaterChange}

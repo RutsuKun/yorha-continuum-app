@@ -3,5 +3,13 @@ export interface ModInfo {
     name: string;
     description: string;
     image: string;
+}
+
+export interface ModManifest {
+    id: string;
+    file: string;
+    url: string;
+    size: string;
     version: string;
+    checksum: string;
 }

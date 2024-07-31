@@ -4,6 +4,7 @@ mod injector;
 use std::thread;
 use std::{process::Command, thread::sleep, time::Duration};
 
+use steamlocate::SteamDir;
 use tauri::Manager;
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -16,6 +17,20 @@ fn greet(name: &str) -> String {
 fn set_window_fullscreen(app: tauri::AppHandle) {
     let window = app.get_window("main").unwrap();
     let _ = window.set_fullscreen(true);
+}
+
+#[tauri::command]
+fn detect_steam_game_path() -> String {
+    let mut steamdir = SteamDir::locate().unwrap();
+    let nier_path = match steamdir.app(&524220) {
+        Some(app) => {
+            let mut path = app.path.clone(); // Skopiowanie oryginalnej ścieżki
+            path.push("NieRAutomata.exe"); // Dodanie nazwy pliku do ścieżki
+            path.to_string_lossy().into_owned() // Konwersja do String
+        }
+        None => "null".to_string(), // Zwrócenie "null" w przypadku braku gry
+    };
+    nier_path // Zwrócenie ścieżki lub "null"
 }
 
 #[tauri::command]
@@ -73,6 +88,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             greet,
             set_window_fullscreen,
+            detect_steam_game_path,
             run_game
         ])
         .run(tauri::generate_context!())
