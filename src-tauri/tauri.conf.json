@@ -7,11 +7,26 @@
   },
   "package": {
     "productName": "NieR Automata Online App",
-    "version": "1.0.0"
+    "version": "./../package.json"
   },
   "tauri": {
+    "updater": {
+      "active": true,
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQUI4NTM4OUYxRjEwQUEKUldTcUVCK2ZPSVdydnJkUUJFWWRGRGdUOXYvTHlDZThCRFIvSTNMa05lQWt6ZUowN25adWxuRlEK",
+      "endpoints": [
+        "https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/testing-updater/launcher.json"
+      ],
+      "windows": {
+        "installMode": "quiet",
+        "installerArgs": []
+      }
+    },
     "allowlist": {
       "all": false,
+      "app": {
+        "all": true
+      },
       "shell": {
         "all": false,
         "open": true
@@ -27,21 +42,37 @@
       },
       "fs": {
         "all": true,
-        "scope": ["$HOME/nao-app", "$HOME/nao-app/config.json"]
+        "scope": [
+          "$HOME/nao-app",
+          "$HOME/nao-app/config.json",
+          "$HOME/nao-app/mod-loader.dll",
+          "$HOME/nao-app/mods",
+          "$HOME/nao-app/mods/*"
+        ]
       },
       "dialog": {
         "all": true
       },
       "notification": {
         "all": true
+      },
+      "http": {
+        "all": false,
+        "request": true,
+        "scope": ["https://git.yasupa.de/*"]
       }
     },
     "windows": [
       {
-        "title": "",
+        "title": "NieR Automata: Online",
         "width": 900,
         "height": 500,
-        "titleBarStyle": "Overlay"
+        "resizable": false,
+        "maximizable": false,
+        "titleBarStyle": "Overlay",
+        "focus": true,
+        "visible": true,
+        "center": true
       }
     ],
     "security": {
@@ -49,8 +80,21 @@
     },
     "bundle": {
       "active": true,
-      "targets": "all",
+      "targets": ["nsis", "updater"],
       "identifier": "pl.henicz.nao-app",
+      "publisher": "NieR Automata Online",
+      "copyright": "NieR Automata Online",
+      "category": "ActionGame",
+      "windows": {
+        "allowDowngrades": false,
+        "nsis": {
+          "installMode": "perMachine"
+        },
+        "webviewInstallMode": {
+          "silent": true,
+          "type": "downloadBootstrapper"
+        }
+      },
       "icon": [
         "icons/32x32.png",
         "icons/128x128.png",
