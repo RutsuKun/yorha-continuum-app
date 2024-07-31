@@ -281,7 +281,7 @@ function App() {
               <ModalBody className="p-4 pt-2">
                 <div className="flex flex-col justify-center items-center gap-5 min-h-[150px] text-center">
                   <Spinner color="current" />
-                  <div dangerouslySetInnerHTML={{ __html: initialization.message }}></div>
+                  {initialization.message}
                 </div>
               </ModalBody>
             </>
@@ -311,9 +311,7 @@ function App() {
                 <div className="flex flex-col gap-1">
                   <p><b>Version:</b> 1.0.0 {'->'} {updaterManifest.version}</p>
                   <p><b>Notes:</b></p>
-                  <p>
-                    {updaterManifest.body}
-                  </p>
+                  <p dangerouslySetInnerHTML={{ __html: updaterManifest.body }}></p>
                 </div>
               </ModalBody>
               <ModalFooter className="justify-center">
