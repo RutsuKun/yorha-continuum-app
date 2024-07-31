@@ -4,6 +4,7 @@ mod injector;
 use std::thread;
 use std::{process::Command, thread::sleep, time::Duration};
 
+use dll_syringe::process::OwnedProcess;
 use steamlocate::SteamDir;
 use tauri::Manager;
 
@@ -31,6 +32,16 @@ fn detect_steam_game_path() -> String {
         None => "null".to_string(), // Zwrócenie "null" w przypadku braku gry
     };
     nier_path // Zwrócenie ścieżki lub "null"
+}
+
+#[tauri::command]
+fn is_game_opened() -> bool {
+    #[cfg(target_os = "windows")]
+    if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+        true
+    } else {
+        false
+    }
 }
 
 #[tauri::command]
@@ -89,7 +100,8 @@ fn main() {
             greet,
             set_window_fullscreen,
             detect_steam_game_path,
-            run_game
+            run_game,
+            is_game_opened
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

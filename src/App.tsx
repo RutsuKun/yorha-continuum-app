@@ -1,21 +1,47 @@
-import { useEffect, useMemo, useState } from "react";
-import logo from "./assets/logo.png";
-import bg from "./assets/bg.png";
-import bg2 from "./assets/bg2.jpg";
-import bg3 from "./assets/bg3.jpg";
-import "./App.css";
-import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, NextUIProvider, Spinner, useDisclosure } from "@nextui-org/react";
-import classNames from "classnames";
-import { IconBrandDiscord, IconBrandYoutube, IconCash, IconCircleArrowDown, IconFileFilled, IconPlayerPlayFilled, IconSettingsFilled, IconX } from "@tabler/icons-react";
+import bg from './assets/bg.png';
+import bg2 from './assets/bg2.jpg';
+import bg3 from './assets/bg3.jpg';
+import classNames from 'classnames';
+import logo from './assets/logo.png';
+import ModBox from './components/mod-box';
+import useAppData from './hooks/use-app-data';
+import useOsType from './hooks/use-os-type';
+import {
+  app,
+  dialog,
+  invoke,
+  shell,
+  updater
+} from '@tauri-apps/api';
+import {
+  Button,
+  Input,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  NextUIProvider,
+  Spinner,
+  useDisclosure
+} from '@nextui-org/react';
+import { fetch } from '@tauri-apps/api/http';
+import {
+  IconBrandDiscord,
+  IconBrandYoutube,
+  IconCash,
+  IconCircleArrowDown,
+  IconFileFilled,
+  IconPlayerPlayFilled,
+  IconSettingsFilled,
+  IconX
+} from '@tabler/icons-react';
+import { ModInfo, ModManifest } from './interfaces';
+import { UnlistenFn } from '@tauri-apps/api/event';
+import { UpdateResult } from '@tauri-apps/api/updater';
+import { useEffect, useMemo, useState } from 'react';
+import './App.css';
 // import { TrayIcon } from "@tauri-apps/api/tray";
-import useOsType from "./hooks/use-os-type";
-import useAppData from "./hooks/use-app-data";
-import { app, dialog, invoke, shell, updater } from "@tauri-apps/api";
-import ModBox from "./components/mod-box";
-import { UpdateResult } from "@tauri-apps/api/updater";
-import { UnlistenFn } from "@tauri-apps/api/event";
-import { ModManifest } from "./interfaces";
-import { fetch } from "@tauri-apps/api/http";
 // import { Store } from '@tauri-apps/plugin-store';
 // import { AppConfig } from "./config";
 
@@ -38,9 +64,10 @@ function App() {
     setManifests,
     setGamePath
   } = useAppData({ init: true });
+  const [mods, setMods] = useState<ModInfo[]>([]);
   const [allMods, setAllMods] = useState<ModManifest[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-
+  const [isGameOpened, setIsGameOpened] = useState(false);
 
   // const [appConfig, setAppConfig] = useState<AppConfig>();
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
@@ -68,29 +95,41 @@ function App() {
     }
   }
 
-  const mods = [
-    {
-      id: "pvp",
-      name: "PVP",
-      description: "Fight your friends in a competietive 3D fighting mode. 2B vs 2B.",
-      image: bg,
-      version: "0.1",
-    },
-    {
-      id: "battle-royale",
-      name: "Battle Royale",
-      description: "In this exciting mod for NieR: Automata, players can now experience intense and dynamic battles in a battle royale mode. The mod transforms the classic NieR world into an arena where up to 100 players fight to the death until only one victor remains.",
-      image: bg2,
-      version: null,
-    },
-    {
-      id: "pair-play",
-      name: "Co-op Story",
-      description: "TODO",
-      image: bg3,
-      version: null,
-    },
-  ]
+  useEffect(() => {
+    let newMods: ModInfo[] = [];
+    if (import.meta.env.DEV) {
+      newMods.push({
+        id: "dev-tools",
+        name: "Dev Tools",
+        description: "Only for development",
+        image: bg
+      })
+    }
+
+    newMods.push(...[
+      {
+        id: "pvp",
+        name: "PVP",
+        description: "Fight your friends in a competietive 3D fighting mode. 2B vs 2B.",
+        image: bg
+      },
+      {
+        id: "battle-royale",
+        name: "Battle Royale",
+        description: "In this exciting mod for NieR: Automata, players can now experience intense and dynamic battles in a battle royale mode. The mod transforms the classic NieR world into an arena where up to 100 players fight to the death until only one victor remains.",
+        image: bg2
+      },
+      {
+        id: "pair-play",
+        name: "Co-op Story",
+        description: "TODO",
+        image: bg3
+      },
+    ]);
+
+    setMods(newMods);
+
+  }, []);
 
   const changeTab = (tab: string) => {
     setActiveTab(tab);
@@ -131,12 +170,29 @@ function App() {
     shell.open(link);
   }
 
-  const runGame = () => {
-    invoke('run_game', {
-      os: osType,
-      gameExePath: gamePath,
-      modLoaderPath
-    })
+  const startCheckingGameIsOpened = async () => {
+    const interval = setInterval(async () => {
+      const opened = await invoke<boolean>('is_game_opened');
+      setIsGameOpened(opened);
+      console.log('opened', opened);
+
+      if (!opened) {
+        clearInterval(interval);
+      }
+    }, 1000);
+  }
+
+  const runGame = async () => {
+    try {
+      await invoke('run_game', {
+        os: osType,
+        gameExePath: gamePath,
+        modLoaderPath
+      });
+      setIsGameOpened(true);
+
+      startCheckingGameIsOpened();
+    } catch (error) { }
   }
 
   const checkUpdate = async () => {
@@ -201,7 +257,7 @@ function App() {
     }
   }, [document.visibilityState])
 
-  const currentMod = useMemo(() => mods.find((m) => m.id === activeTab), [activeTab]);
+  const currentMod = useMemo(() => mods.find((m) => m.id === activeTab), [activeTab, mods]);
 
   return (
     <NextUIProvider>
@@ -244,7 +300,7 @@ function App() {
             </div>
 
             <div className="flex gap-2">
-              <Button className="tab-button" radius="full" size="lg" onClick={runGame} isDisabled={isLoading}>
+              <Button className="tab-button" radius="full" size="lg" onClick={runGame} isDisabled={isLoading || isGameOpened}>
                 PLAY
                 <IconPlayerPlayFilled />
               </Button>
@@ -254,7 +310,7 @@ function App() {
             </div>
           </div>
 
-          <ModBox
+          {currentMod ? <ModBox
             appConfig={appConfig}
             mod={currentMod}
             allMods={allMods}
@@ -264,7 +320,7 @@ function App() {
             checkChecksumMod={checkChecksumMod}
             setLoading={setIsLoading}
             runGame={runGame}
-          />
+          /> : null}
         </div>
       </div>
       <Modal
