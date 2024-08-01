@@ -4,7 +4,9 @@ mod injector;
 use std::thread;
 use std::{process::Command, thread::sleep, time::Duration};
 
-use dll_syringe::process::OwnedProcess;
+use tauri::{CustomMenuItem, SystemTrayMenu, SystemTrayMenuItem};
+use tauri::{SystemTray, SystemTrayEvent};
+
 use steamlocate::SteamDir;
 use tauri::Manager;
 
@@ -35,8 +37,9 @@ fn detect_steam_game_path() -> String {
 }
 
 #[tauri::command]
+#[cfg(target_os = "windows")]
 fn is_game_opened() -> bool {
-    #[cfg(target_os = "windows")]
+    use dll_syringe::process::OwnedProcess;
     if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
         true
     } else {
@@ -51,7 +54,6 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
         "windows" => {
             #[cfg(target_os = "windows")]
             {
-
                 println!("Preparing to start game...");
 
                 let game_exe_path = game_exe_path.clone();
@@ -95,14 +97,68 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let quit = CustomMenuItem::new("quit".to_string(), "Quit");
+    let hide = CustomMenuItem::new("hide".to_string(), "Hide");
+    let tray_menu = SystemTrayMenu::new()
+        .add_item(quit)
+        .add_native_item(SystemTrayMenuItem::Separator)
+        .add_item(hide);
+
+    let tray = SystemTray::new().with_menu(tray_menu);
+
+    let mut builder = tauri::Builder::default()
+        .system_tray(tray)
+        .on_system_tray_event(|app, event| match event {
+            SystemTrayEvent::DoubleClick {
+                position: _,
+                size: _,
+                ..
+            } => {
+                println!("system tray received a double click");
+            }
+            SystemTrayEvent::MenuItemClick { id, .. } => {
+                let item_handle = app.tray_handle().get_item(&id);
+
+                match id.as_str() {
+                    "quit" => {
+                        std::process::exit(0);
+                    }
+                    "hide" => {
+                        let window = app.get_window("main").unwrap();
+                        if window.is_visible().unwrap() {
+                            window.hide().unwrap();
+                            item_handle.set_title("Show").unwrap();
+                        } else {
+                            window.show().unwrap();
+                            window.set_focus().unwrap();
+                            item_handle.set_title("Hide").unwrap();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        })
+        .on_window_event(|event| match event.event() {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                event.window().minimize().unwrap();
+                api.prevent_close();
+            }
+            _ => {}
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
             set_window_fullscreen,
             detect_steam_game_path,
             run_game,
-            is_game_opened
-        ])
+        ]);
+
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.invoke_handler(tauri::generate_handler![is_game_opened]);
+    }
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
