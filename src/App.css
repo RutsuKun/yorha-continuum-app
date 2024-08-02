@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* * {
+  outline: 1px solid red !important;
+} */
 
 :root {
   --nier-bg-dark: #4E4B42;
@@ -73,7 +76,7 @@ body,
       background-size: cover !important;
       background-position: center !important;
       z-index: 0;
-      transition: background-image 300ms ease;
+      transition: background 300ms ease;
 
       &::after {
         content: " ";
@@ -125,6 +128,19 @@ body,
     background: var(--nier-bg-dark);
     color: var(--nier-bg-light);
   }
+}
+
+.nier-card {
+  background: var(--nier-bg-light);
+  color: var(--nier-bg-dark);
+}
+
+.text-nier-light {
+  color: var(--nier-bg-light);
+}
+
+.text-nier-dark {
+  color: var(--nier-bg-dark);
 }
 
 .row {
