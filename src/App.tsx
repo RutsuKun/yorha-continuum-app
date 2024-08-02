@@ -136,7 +136,7 @@ function App() {
   }
 
   const fetchMods = async () => {
-    const { data } = await fetch<ModManifest[]>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/testing-updater/mods.json', { method: "GET" });
+    const { data } = await fetch<ModManifest[]>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/master/mods.json', { method: "GET" });
     setAllMods(data);
     setManifests(data);
   }
@@ -191,7 +191,9 @@ function App() {
       });
       setIsGameOpened(true);
 
-      startCheckingGameIsOpened();
+      setTimeout(() => {
+        startCheckingGameIsOpened();
+      }, 3000);
     } catch (error) { }
   }
 
@@ -314,6 +316,7 @@ function App() {
             appConfig={appConfig}
             mod={currentMod}
             allMods={allMods}
+            isGameOpened={isGameOpened}
             installMod={installMod}
             updateMod={updateMod}
             uninstallMod={uninstallMod}

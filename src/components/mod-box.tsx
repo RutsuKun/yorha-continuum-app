@@ -8,6 +8,7 @@ interface Props {
     appConfig: AppConfig;
     mod: ModInfo;
     allMods: ModManifest[];
+    isGameOpened: boolean;
     installMod: (mod: ModManifest) => Promise<void>;
     updateMod: (mod: ModManifest) => Promise<void>;
     uninstallMod: (mod: ModManifest) => Promise<void>;
@@ -20,6 +21,7 @@ export default function ModBox({
     appConfig,
     mod,
     allMods,
+    isGameOpened,
     installMod,
     updateMod,
     uninstallMod,
@@ -107,7 +109,14 @@ export default function ModBox({
                         <Button className="tab-button" size="md" radius="full" isDisabled>
                             Coming soon
                         </Button>) : (
-                        <Button className="tab-button" size="md" radius="full" isLoading={isDownloading} onClick={() => onAction('install')}>
+                        <Button
+                            className="tab-button"
+                            size="md"
+                            radius="full"
+                            isLoading={isDownloading}
+                            isDisabled={isGameOpened}
+                            onClick={() => onAction('install')}
+                        >
                             {!isDownloading ? <IconDownload size={18} /> : null}
                             {isDownloading ? 'Installing the mod in progress' : `Install (${modManifest?.size})`}
                         </Button>)
@@ -118,12 +127,26 @@ export default function ModBox({
 
                             <div className="flex gap-3 mt-4">
                                 {hasUpdate && !isVerifying ? (
-                                    <Button className="tab-button" size="md" radius="full" isLoading={isDownloading} onClick={() => onAction('update')}>
+                                    <Button
+                                        className="tab-button"
+                                        size="md"
+                                        radius="full"
+                                        isLoading={isDownloading}
+                                        isDisabled={isGameOpened}
+                                        onClick={() => onAction('update')}
+                                    >
                                         {!isDownloading ? <IconDownload size={18} /> : null}
                                         {isDownloading ? 'Updating the mod in progress' : `Update (${modManifest?.size})`}
                                     </Button>
                                 ) : null}
-                                <Button className="tab-button" size="md" radius="full" isLoading={isUninstalling || isVerifying} isDisabled={isDownloading} onClick={() => onAction('uninstall')}>
+                                <Button
+                                    className="tab-button"
+                                    size="md"
+                                    radius="full"
+                                    isLoading={isUninstalling || isVerifying}
+                                    isDisabled={isDownloading || isGameOpened}
+                                    onClick={() => onAction('uninstall')}
+                                >
                                     {!isUninstalling && !isVerifying ? <IconTrashFilled size={20} /> : null}
                                     {isVerifying ? 'Verifying the mod in progress' : 'Uninstall'}
                                 </Button>

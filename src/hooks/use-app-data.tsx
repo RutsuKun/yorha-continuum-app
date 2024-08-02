@@ -1,4 +1,5 @@
 import { AppConfig, InstalledMod } from '../config';
+import { appLocalDataDir, homeDir, resolve } from '@tauri-apps/api/path';
 import {
     createDir,
     exists,
@@ -9,7 +10,6 @@ import {
 } from '@tauri-apps/api/fs';
 import { fs, invoke, notification } from '@tauri-apps/api';
 import { getClient, ResponseType } from '@tauri-apps/api/http';
-import { homeDir, resolve } from '@tauri-apps/api/path';
 import { md5 } from 'js-md5';
 import { ModManifest } from '../interfaces';
 import { useEffect, useMemo, useState } from 'react';
@@ -48,24 +48,26 @@ export default function useAppData(props?: Props) {
             return;
         }
 
-        const dir = await homeDir();
-        const appDir = await resolve(dir, "nao-app");
-        const _appConfigPath = await resolve(appDir, "config.json");
-        const _modLoaderPath = await resolve(appDir, "mod-loader.dll");
-        const _modsPath = await resolve(appDir, "mods");
+        const homePath = await homeDir();
+        appLocalDataDir
+        const appDataPath = await resolve(homePath, 'AppData', 'Roaming');
+        const appPath = await resolve(appDataPath, "nao-app");
+        const _appConfigPath = await resolve(appPath, "config.json");
+        const _modLoaderPath = await resolve(appPath, "mod-loader.dll");
+        const _modsPath = await resolve(appPath, "mods");
 
-        setAppDataPath(appDir);
+        setAppDataPath(appPath);
         setAppConfigPath(_appConfigPath);
         setModLoaderPath(_modLoaderPath);
         setModsPath(_modsPath);
 
-        exists(appDir).then(async (exists) => {
+        exists(appPath).then(async (exists) => {
             if (!exists) {
                 setInitialization({
                     inProgress: true,
                     message: 'Pre-configuration in progress'
                 });
-                await createDir(appDir);
+                await createDir(appPath);
                 console.log('app dir created');
             }
         });
@@ -264,7 +266,7 @@ export default function useAppData(props?: Props) {
     }
 
     const checkModLoader = async () => {
-        if(!appConfig || !modLoaderManifest || modLoaderValid || initialization.inProgress) {
+        if (!appConfig || !modLoaderManifest || modLoaderValid || initialization.inProgress) {
             return;
         }
 
@@ -314,7 +316,7 @@ export default function useAppData(props?: Props) {
         if (!init) {
             return;
         }
-        
+
         onInit()
     }, [manifests, modLoaderManifest, appConfig]);
 
@@ -325,10 +327,10 @@ export default function useAppData(props?: Props) {
 
         console.log('MOD LOADER IS INSTALLED ', !!modLoaderInstalled);
         console.log('MOD LOADER MANIFEST ', modLoaderManifest);
-        
+
         checkModLoader();
     }, [modLoaderManifest, !!modLoaderInstalled, initialization.inProgress]);
-    
+
 
     return {
         appDataPath,

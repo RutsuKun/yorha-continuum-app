@@ -19,7 +19,7 @@
       "dialog": false,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQUI4NTM4OUYxRjEwQUEKUldTcUVCK2ZPSVdydnJkUUJFWWRGRGdUOXYvTHlDZThCRFIvSTNMa05lQWt6ZUowN25adWxuRlEK",
       "endpoints": [
-        "https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/testing-updater/launcher.json"
+        "https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/master/launcher.json"
       ],
       "windows": {
         "installMode": "quiet",
@@ -47,11 +47,11 @@
       "fs": {
         "all": true,
         "scope": [
-          "$HOME/nao-app",
-          "$HOME/nao-app/config.json",
-          "$HOME/nao-app/mod-loader.dll",
-          "$HOME/nao-app/mods",
-          "$HOME/nao-app/mods/*"
+          "$HOME/AppData/Roaming/nao-app",
+          "$HOME/AppData/Roaming/nao-app/config.json",
+          "$HOME/AppData/Roaming/nao-app/mod-loader.dll",
+          "$HOME/AppData/Roaming/nao-app/mods",
+          "$HOME/AppData/Roaming/nao-app/mods/*"
         ]
       },
       "dialog": {
@@ -63,7 +63,9 @@
       "http": {
         "all": false,
         "request": true,
-        "scope": ["https://git.yasupa.de/*"]
+        "scope": [
+          "https://git.yasupa.de/*"
+        ]
       }
     },
     "windows": [
@@ -84,7 +86,11 @@
     },
     "bundle": {
       "active": true,
-      "targets": ["nsis", "updater", "app"],
+      "targets": [
+        "nsis",
+        "updater",
+        "app"
+      ],
       "identifier": "pl.henicz.nao-app",
       "publisher": "NieR Automata Online",
       "copyright": "NieR Automata Online",

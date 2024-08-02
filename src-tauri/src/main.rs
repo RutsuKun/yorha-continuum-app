@@ -1,14 +1,22 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod injector;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::thread;
-use std::{process::Command, thread::sleep, time::Duration};
+use tokio::time::{sleep, Duration};
 
-use tauri::{CustomMenuItem, SystemTrayMenu, SystemTrayMenuItem};
-use tauri::{SystemTray, SystemTrayEvent};
+use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
+use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayEvent, SystemTrayMenu};
 
 use steamlocate::SteamDir;
-use tauri::Manager;
+
+struct PresenceState {
+    is_active: Arc<Mutex<bool>>,
+    start_time: Arc<Mutex<Option<i64>>>,
+    party_id: Arc<Mutex<Option<String>>>,
+    party_size: Arc<Mutex<Option<(i32, i32)>>>,
+}
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
 #[tauri::command]
@@ -27,22 +35,45 @@ fn detect_steam_game_path() -> String {
     let mut steamdir = SteamDir::locate().unwrap();
     let nier_path = match steamdir.app(&524220) {
         Some(app) => {
-            let mut path = app.path.clone(); // Skopiowanie oryginalnej ścieżki
-            path.push("NieRAutomata.exe"); // Dodanie nazwy pliku do ścieżki
-            path.to_string_lossy().into_owned() // Konwersja do String
+            let mut path = app.path.clone();
+            path.push("NieRAutomata.exe");
+            path.to_string_lossy().into_owned()
         }
-        None => "null".to_string(), // Zwrócenie "null" w przypadku braku gry
+        None => "null".to_string(),
     };
-    nier_path // Zwrócenie ścieżki lub "null"
+    nier_path
 }
 
 #[tauri::command]
 #[cfg(target_os = "windows")]
-fn is_game_opened() -> bool {
+fn is_game_opened(state: State<PresenceState>) -> bool {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use dll_syringe::process::OwnedProcess;
+    let mut is_active = state.is_active.lock().unwrap();
+    let mut start_time = state.start_time.lock().unwrap();
+
     if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+        if start_time.is_none() {
+            *start_time = Some(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs() as i64,
+            );
+        }
+
+        let mut party_id = state.party_id.lock().unwrap();
+        let mut party_size = state.party_size.lock().unwrap();
+
+        *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+        *party_size = Some((1, 64));
+
+        *is_active = true;
         true
     } else {
+        *is_active = false;
+        *start_time = None;
         false
     }
 }
@@ -73,12 +104,10 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
 
                 println!("Preparing to inject...");
 
-                let handle = thread::spawn(move || {
-                    sleep(Duration::from_millis(3000));
+                tauri::async_runtime::spawn(async move {
+                    sleep(Duration::from_millis(3000)).await;
                     injector::inject_mod_loader_windows(mod_loader_path);
                 });
-
-                handle.join().expect("The thread has panicked");
             }
         }
         "macos" | "linux" => {
@@ -97,16 +126,26 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
 }
 
 fn main() {
-    let quit = CustomMenuItem::new("quit".to_string(), "Quit");
+    let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
     let hide = CustomMenuItem::new("hide".to_string(), "Hide");
-    let tray_menu = SystemTrayMenu::new()
-        .add_item(quit)
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(hide);
+    let close = CustomMenuItem::new("close".to_string(), "Close");
 
-    let tray = SystemTray::new().with_menu(tray_menu);
+    let tray_menu = SystemTrayMenu::new()
+        .add_item(name)
+        .add_item(hide)
+        .add_item(close);
+
+    let tray = SystemTray::new()
+        .with_menu(tray_menu)
+        .with_tooltip("NieR Automata: Online");
 
     let mut builder = tauri::Builder::default()
+        .manage(PresenceState {
+            is_active: Arc::new(Mutex::new(false)),
+            start_time: Arc::new(Mutex::new(None)),
+            party_id: Arc::new(Mutex::new(None)),
+            party_size: Arc::new(Mutex::new(None)),
+        })
         .system_tray(tray)
         .on_system_tray_event(|app, event| match event {
             SystemTrayEvent::DoubleClick {
@@ -116,20 +155,45 @@ fn main() {
             } => {
                 println!("system tray received a double click");
             }
+            SystemTrayEvent::LeftClick {
+                position: _,
+                size: _,
+                ..
+            } => {
+                let item_handle = app.tray_handle().get_item("hide");
+                let window = app.get_window("main").unwrap();
+                item_handle.set_title("Hide").unwrap();
+                window.unminimize().unwrap();
+                window.show().unwrap();
+                window.set_focus().unwrap();
+                println!("system tray received a left click");
+            }
             SystemTrayEvent::MenuItemClick { id, .. } => {
                 let item_handle = app.tray_handle().get_item(&id);
 
                 match id.as_str() {
-                    "quit" => {
+                    "close" => {
                         std::process::exit(0);
                     }
                     "hide" => {
                         let window = app.get_window("main").unwrap();
                         if window.is_visible().unwrap() {
-                            window.hide().unwrap();
+                            if cfg!(target_os = "windows") {
+                                window.hide().unwrap();
+                            } else {
+                                window.minimize().unwrap();
+                            }
+
                             item_handle.set_title("Show").unwrap();
                         } else {
                             window.show().unwrap();
+
+                            if cfg!(target_os = "windows") {
+                                window.show().unwrap();
+                            } else {
+                                window.unminimize().unwrap();
+                            }
+
                             window.set_focus().unwrap();
                             item_handle.set_title("Hide").unwrap();
                         }
@@ -141,10 +205,75 @@ fn main() {
         })
         .on_window_event(|event| match event.event() {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                event.window().minimize().unwrap();
+                if cfg!(target_os = "windows") {
+                    event.window().hide().unwrap();
+                } else {
+                    event.window().minimize().unwrap();
+                }
+
                 api.prevent_close();
             }
             _ => {}
+        })
+        .setup(|app| {
+            let is_active = app.state::<PresenceState>().is_active.clone();
+            let start_time = app.state::<PresenceState>().start_time.clone();
+            // let party_id = app.state::<PresenceState>().party_id.clone();
+            // let party_size = app.state::<PresenceState>().party_size.clone();
+
+            tauri::async_runtime::spawn(async move {
+                let mut client = DiscordIpcClient::new("1267800792811835446").unwrap();
+                client.connect().unwrap();
+
+                loop {
+                    {
+                        let is_active = is_active.lock().unwrap();
+                        let start_time = start_time.lock().unwrap();
+                        // let party_id = party_id.lock().unwrap();
+                        // let party_size = party_size.lock().unwrap();
+
+                        let mut activity = activity::Activity::new()
+                            .assets(activity::Assets::new().large_image("logo"));
+
+                        if *is_active {
+                            activity = activity.state("Playing the game");
+                        } else {
+                            activity = activity.state("Browsing mods");
+                        }
+
+                        if let Some(timestamp) = *start_time {
+                            activity =
+                                activity.timestamps(activity::Timestamps::new().start(timestamp));
+                        }
+
+                        // if let Some(party_id) = &*party_id {
+                        //     println!("has party");
+                        //     if let Some((current_size, max_size)) = *party_size {
+                        //         activity = activity.party(
+                        //             activity::Party::new()
+                        //                 .id(party_id)
+                        //                 .size([current_size, max_size]),
+                        //         );
+                        //     }
+
+                        //     // activity = activity.secrets(
+                        //     //     activity::Secrets::new()
+                        //     //         .join("abc")
+                        //     //         .r#match("efg")
+                        //     //         .spectate("hij"),
+                        //     // );
+                        // }
+
+                        client.set_activity(activity).unwrap();
+                    }
+
+                    // client.clear_activity().unwrap();
+
+                    sleep(Duration::from_secs(10)).await;
+                }
+            });
+
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             greet,
@@ -155,7 +284,13 @@ fn main() {
 
     #[cfg(target_os = "windows")]
     {
-        builder = builder.invoke_handler(tauri::generate_handler![is_game_opened]);
+        builder = builder.invoke_handler(tauri::generate_handler![
+            greet,
+            set_window_fullscreen,
+            detect_steam_game_path,
+            run_game,
+            is_game_opened
+        ]);
     }
 
     builder
