@@ -3722,6 +3722,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tao-app"
+version = "1.0.5"
+dependencies = [
+ "discord-rich-presence",
+ "dll-syringe",
+ "serde",
+ "serde_json",
+ "steamlocate",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "winapi",
+]
+
+[[package]]
 name = "tao-macros"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3808,21 +3823,6 @@ dependencies = [
  "webview2-com",
  "windows 0.39.0",
  "zip",
-]
-
-[[package]]
-name = "tauri-app"
-version = "0.0.0"
-dependencies = [
- "discord-rich-presence",
- "dll-syringe",
- "serde",
- "serde_json",
- "steamlocate",
- "tauri",
- "tauri-build",
- "tokio",
- "winapi",
 ]
 
 [[package]]
