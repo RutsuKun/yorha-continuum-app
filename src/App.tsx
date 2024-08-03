@@ -15,6 +15,7 @@ import {
 } from '@tauri-apps/api';
 import {
   Button,
+  Chip,
   Input,
   Modal,
   ModalBody,
@@ -32,6 +33,7 @@ import {
   IconCash,
   IconCircleArrowDown,
   IconFileFilled,
+  IconInfoSquareRoundedFilled,
   IconPlayerPlayFilled,
   IconSettingsFilled,
   IconX
@@ -154,7 +156,7 @@ function App() {
       filters: [
         {
           name: "File",
-          extensions: ["png", "exe"]
+          extensions: ["exe"]
         }
       ]
     })
@@ -230,6 +232,8 @@ function App() {
     checkUpdate();
   }
 
+  const getModManifest = (id: string) => allMods.find((m) => m.id === id);
+
   useEffect(() => {
     // invoke("open_devtools");
     // invoke("set_window_fullscreen");
@@ -297,12 +301,34 @@ function App() {
           <div className="flex flex-col justify-between gap-3 w-[200px]">
             <div className="flex flex-col gap-3 lex">
               {
-                mods.map((mod) => <Button className={classNames("tab-button", mod.id === activeTab ? "active" : null)} variant="solid" onClick={() => changeTab(mod.id)} key={mod.id} isDisabled={isLoading}>{mod.name}</Button>)
+                mods.map((mod) => (
+                  <Button
+                    className={classNames("tab-button justify-between", mod.id === activeTab ? "active" : null)}
+                    variant="solid"
+                    isDisabled={isLoading}
+                    onClick={() => changeTab(mod.id)}
+                    key={mod.id}
+                  >
+                    {mod.name}
+
+                    <Chip
+                      className={classNames("tab-button", mod.id !== activeTab ? "active" : null)}
+                      size='sm'
+                      radius='sm'
+                    >
+                      {!!getModManifest(mod.id)?.version ? `v${getModManifest(mod.id)?.version}` : 'Soon'}
+                    </Chip>
+                  </Button>
+                ))
               }
             </div>
 
-            <div className="flex gap-2">
-              <Button className="tab-button" radius="full" size="lg" onClick={runGame} isDisabled={isLoading || isGameOpened}>
+            <div className="flex flex-wrap justify-between gap-2">
+              {appConfig && !gamePath ? <div className='flex justify-center gap-1 w-full text-xs'>
+                <IconInfoSquareRoundedFilled size={14} />
+                Set game path in settings
+              </div> : null}
+              <Button className="flex-1 tab-button" radius="full" size="lg" onClick={runGame} isDisabled={isLoading || isGameOpened || !gamePath}>
                 PLAY
                 <IconPlayerPlayFilled />
               </Button>
@@ -382,7 +408,13 @@ function App() {
           )}
         </ModalContent>
       </Modal>
-      <Modal isOpen={isOpen} onOpenChange={onOpenChange} scrollBehavior="inside" classNames={{ base: "modal" }} closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}>
+      <Modal 
+        isOpen={isOpen}
+        onOpenChange={onOpenChange}
+        scrollBehavior="inside"
+        classNames={{ base: "modal" }}
+        closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
+      >
         <ModalContent>
           {() => (
             <>
@@ -410,7 +442,7 @@ function App() {
                     size="sm"
                     title={gamePath}
                   />
-                  <Button className="!bg-default !opacity-1 !text-white !pointer-events-auto" size="lg" isIconOnly radius="sm" onClick={openFileDialog}><IconFileFilled size={16} /></Button>
+                  <Button className="!opacity-1 !text-white !pointer-events-auto active tab-button" size="lg" isIconOnly radius="sm" onClick={openFileDialog}><IconFileFilled size={16} /></Button>
                 </div>
               </ModalBody>
               {/* <ModalFooter>
