@@ -26,8 +26,8 @@ winapi = { version = "0.3", features = [
 ] }
 dll-syringe = "0.15.2"
 steamlocate = "1.2.1"
-discord-rich-presence = "0.2.4"
 tokio = "1.39.2"
+discord-presence = "1.2.0"
 
 [features]
 # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
