@@ -340,6 +340,7 @@ export default function useAppData(props?: Props) {
         modsPath,
         gamePath,
         initialization,
+        manifests,
         setGamePath,
         setManifests,
         installMod,

@@ -39,15 +39,10 @@ import {
   IconX
 } from '@tabler/icons-react';
 import { ModInfo, ModManifest } from './interfaces';
-import { UnlistenFn } from '@tauri-apps/api/event';
+import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { UpdateResult } from '@tauri-apps/api/updater';
 import { useEffect, useMemo, useState } from 'react';
 import './App.css';
-// import { TrayIcon } from "@tauri-apps/api/tray";
-// import { Store } from '@tauri-apps/plugin-store';
-// import { AppConfig } from "./config";
-
-// const store = new Store('store.bin');
 
 function App() {
   const [appVersion, setAppVersion] = useState<string>();
@@ -59,6 +54,7 @@ function App() {
     modLoaderPath,
     gamePath,
     initialization,
+    manifests,
     installMod,
     updateMod,
     uninstallMod,
@@ -66,8 +62,8 @@ function App() {
     setManifests,
     setGamePath
   } = useAppData({ init: true });
+
   const [mods, setMods] = useState<ModInfo[]>([]);
-  const [allMods, setAllMods] = useState<ModManifest[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isGameOpened, setIsGameOpened] = useState(false);
 
@@ -77,6 +73,7 @@ function App() {
   const { isOpen: isInitializationOpen, onOpen: onInitializationOpen, onOpenChange: onInitializationChange, onClose: onInitializationClose } = useDisclosure();
   const [updaterManifest, setUpdaterManifest] = useState<UpdateResult["manifest"]>(null);
   const [updaterUnlistenFn, setUpdaterUnlistenFn] = useState<UnlistenFn>();
+  const [gameStatusUnlistenFn, setGameStatusUnlistenFn] = useState<UnlistenFn>();
 
   // async function greet() {
   //   // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -124,7 +121,7 @@ function App() {
       {
         id: "pair-play",
         name: "Co-op Story",
-        description: "TODO",
+        description: "Take on the role of 2B and play with a friend who will be 9S in Co-op Story gameplay.",
         image: bg3
       },
     ]);
@@ -139,7 +136,6 @@ function App() {
 
   const fetchMods = async () => {
     const { data } = await fetch<ModManifest[]>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/master/mods.json', { method: "GET" });
-    setAllMods(data);
     setManifests(data);
   }
 
@@ -148,7 +144,6 @@ function App() {
   // }
 
   const openFileDialog = async () => {
-    // invoke("open_file_dialog_for_game_path");
     const selected = await dialog.open({
       directory: false,
       multiple: false,
@@ -161,8 +156,6 @@ function App() {
       ]
     })
 
-    console.log('selected', selected);
-
     if (selected) {
       setGamePath(selected as string);
     }
@@ -172,30 +165,49 @@ function App() {
     shell.open(link);
   }
 
-  const startCheckingGameIsOpened = async () => {
-    const interval = setInterval(async () => {
-      const opened = await invoke<boolean>('is_game_opened');
-      setIsGameOpened(opened);
-      console.log('opened', opened);
-
-      if (!opened) {
-        clearInterval(interval);
-      }
-    }, 1000);
-  }
-
   const runGame = async () => {
+
+    const startCheckingGameIsOpened = () => {
+      const interval = setInterval(async () => {
+        await invoke<boolean>('is_game_opened');
+      }, 1000);
+
+      return interval;
+    }
+
+    const checkGameStatus = async (intervalId: number) => {
+      if (gameStatusUnlistenFn && typeof gameStatusUnlistenFn === "function") {
+        return
+      }
+
+      const unlisten = await listen("game-status", (event) => {
+        console.log('[GAME STATUS] ', event.payload);
+        if (event.payload === "opened") {
+          setIsGameOpened(() => true);
+        }
+
+        if (event.payload === "closed") {
+          setIsGameOpened(() => false);
+          clearInterval(intervalId);
+        }
+      });
+
+      setGameStatusUnlistenFn(() => unlisten);
+    }
+
     try {
       await invoke('run_game', {
         os: osType,
         gameExePath: gamePath,
         modLoaderPath
       });
+
       setIsGameOpened(true);
 
       setTimeout(() => {
-        startCheckingGameIsOpened();
-      }, 3000);
+        const intervalId = startCheckingGameIsOpened();
+        checkGameStatus(intervalId);
+      }, 6000);
     } catch (error) { }
   }
 
@@ -232,7 +244,7 @@ function App() {
     checkUpdate();
   }
 
-  const getModManifest = (id: string) => allMods.find((m) => m.id === id);
+  const getModManifest = (id: string) => manifests.find((m) => m.id === id);
 
   useEffect(() => {
     // invoke("open_devtools");
@@ -341,7 +353,7 @@ function App() {
           {currentMod ? <ModBox
             appConfig={appConfig}
             mod={currentMod}
-            allMods={allMods}
+            manifests={manifests}
             isGameOpened={isGameOpened}
             installMod={installMod}
             updateMod={updateMod}
@@ -408,7 +420,7 @@ function App() {
           )}
         </ModalContent>
       </Modal>
-      <Modal 
+      <Modal
         isOpen={isOpen}
         onOpenChange={onOpenChange}
         scrollBehavior="inside"

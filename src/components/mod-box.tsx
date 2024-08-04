@@ -43,7 +43,7 @@ interface NewsItem {
 interface Props {
     appConfig: AppConfig;
     mod: ModInfo;
-    allMods: ModManifest[];
+    manifests: ModManifest[];
     isGameOpened: boolean;
     installMod: (mod: ModManifest) => Promise<void>;
     updateMod: (mod: ModManifest) => Promise<void>;
@@ -56,7 +56,7 @@ interface Props {
 export default function ModBox({
     appConfig,
     mod,
-    allMods,
+    manifests,
     isGameOpened,
     installMod,
     updateMod,
@@ -86,13 +86,13 @@ export default function ModBox({
     }, [activeTab, news, updates]);
 
 
-    const modManifest = useMemo(() => allMods.find((m) => m.id === mod.id), [mod, allMods]);
+    const modManifest = useMemo(() => manifests.find((m) => m.id === mod.id), [mod, manifests]);
 
     const appData = useMemo(() => appConfig ? appConfig.installedMods.find((m) => m.id === mod.id) : null, [mod, appConfig, modManifest]);
 
     const isInstalled = useMemo(() => appConfig ? !!appConfig.installedMods.find((m) => m.id === mod.id) : false, [mod, appConfig]);
 
-    const isReleased = useMemo(() => allMods.find((m) => m.id === mod.id)?.version !== null, [mod]);
+    const isReleased = useMemo(() => manifests.find((m) => m.id === mod.id)?.version !== null, [mod, manifests]);
     const hasUpdate = useMemo(() => appData ? appData.version !== modManifest?.version : false, [appData, mod, modManifest]);
 
     const osType = useOsType();

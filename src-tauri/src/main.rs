@@ -46,7 +46,7 @@ fn detect_steam_game_path() -> String {
 
 #[tauri::command]
 #[cfg(target_os = "windows")]
-fn is_game_opened(state: State<PresenceState>) -> bool {
+fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use dll_syringe::process::OwnedProcess;
@@ -70,10 +70,15 @@ fn is_game_opened(state: State<PresenceState>) -> bool {
         *party_size = Some((1, 64));
 
         *is_active = true;
+
+        app.emit_to("main", "game-status", "opened").unwrap();
+
         true
     } else {
         *is_active = false;
         *start_time = None;
+        app.emit_to("main", "game-status", "closed").unwrap();
+
         false
     }
 }
@@ -216,6 +221,18 @@ fn main() {
             _ => {}
         })
         .setup(|app| {
+            let app_handle = Arc::new(Mutex::new(app.handle().clone()));
+
+            tauri::async_runtime::spawn({
+                let app_handle = app_handle.clone();
+                async move {
+                    sleep(Duration::from_secs(10)).await;
+
+                    let app = app_handle.lock();
+                    app.unwrap().emit_to("main", "game-status", "eeeeeee").unwrap();
+                }
+            });
+
             let is_active = app.state::<PresenceState>().is_active.clone();
             let start_time = app.state::<PresenceState>().start_time.clone();
             // let party_id = app.state::<PresenceState>().party_id.clone();
