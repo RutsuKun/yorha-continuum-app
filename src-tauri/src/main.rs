@@ -182,75 +182,75 @@ fn main() {
             party_id: Arc::new(Mutex::new(None)),
             party_size: Arc::new(Mutex::new(None)),
         })
-        .system_tray(tray)
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::DoubleClick {
-                position: _,
-                size: _,
-                ..
-            } => {
-                println!("system tray received a double click");
-            }
-            SystemTrayEvent::LeftClick {
-                position: _,
-                size: _,
-                ..
-            } => {
-                let item_handle = app.tray_handle().get_item("hide");
-                let window = app.get_window("main").unwrap();
-                item_handle.set_title("Hide").unwrap();
-                window.unminimize().unwrap();
-                window.show().unwrap();
-                window.set_focus().unwrap();
-                println!("system tray received a left click");
-            }
-            SystemTrayEvent::MenuItemClick { id, .. } => {
-                let item_handle = app.tray_handle().get_item(&id);
+        // .system_tray(tray)
+        // .on_system_tray_event(|app, event| match event {
+        //     SystemTrayEvent::DoubleClick {
+        //         position: _,
+        //         size: _,
+        //         ..
+        //     } => {
+        //         println!("system tray received a double click");
+        //     }
+        //     SystemTrayEvent::LeftClick {
+        //         position: _,
+        //         size: _,
+        //         ..
+        //     } => {
+        //         let item_handle = app.tray_handle().get_item("hide");
+        //         let window = app.get_window("main").unwrap();
+        //         item_handle.set_title("Hide").unwrap();
+        //         window.unminimize().unwrap();
+        //         window.show().unwrap();
+        //         window.set_focus().unwrap();
+        //         println!("system tray received a left click");
+        //     }
+        //     SystemTrayEvent::MenuItemClick { id, .. } => {
+        //         let item_handle = app.tray_handle().get_item(&id);
 
-                match id.as_str() {
-                    "close" => {
-                        std::process::exit(0);
-                    }
-                    "hide" => {
-                        let window = app.get_window("main").unwrap();
-                        if window.is_visible().unwrap() {
-                            if cfg!(target_os = "windows") {
-                                window.hide().unwrap();
-                            } else {
-                                window.minimize().unwrap();
-                            }
+        //         match id.as_str() {
+        //             "close" => {
+        //                 std::process::exit(0);
+        //             }
+        //             "hide" => {
+        //                 let window = app.get_window("main").unwrap();
+        //                 if window.is_visible().unwrap() {
+        //                     if cfg!(target_os = "windows") {
+        //                         window.hide().unwrap();
+        //                     } else {
+        //                         window.minimize().unwrap();
+        //                     }
 
-                            item_handle.set_title("Show").unwrap();
-                        } else {
-                            window.show().unwrap();
+        //                     item_handle.set_title("Show").unwrap();
+        //                 } else {
+        //                     window.show().unwrap();
 
-                            if cfg!(target_os = "windows") {
-                                window.show().unwrap();
-                            } else {
-                                window.unminimize().unwrap();
-                            }
+        //                     if cfg!(target_os = "windows") {
+        //                         window.show().unwrap();
+        //                     } else {
+        //                         window.unminimize().unwrap();
+        //                     }
 
-                            window.set_focus().unwrap();
-                            item_handle.set_title("Hide").unwrap();
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
-        })
-        .on_window_event(|event| match event.event() {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                if cfg!(target_os = "windows") {
-                    event.window().hide().unwrap();
-                } else {
-                    event.window().minimize().unwrap();
-                }
+        //                     window.set_focus().unwrap();
+        //                     item_handle.set_title("Hide").unwrap();
+        //                 }
+        //             }
+        //             _ => {}
+        //         }
+        //     }
+        //     _ => {}
+        // })
+        // .on_window_event(|event| match event.event() {
+        //     tauri::WindowEvent::CloseRequested { api, .. } => {
+        //         if cfg!(target_os = "windows") {
+        //             event.window().hide().unwrap();
+        //         } else {
+        //             event.window().minimize().unwrap();
+        //         }
 
-                api.prevent_close();
-            }
-            _ => {}
-        })
+        //         api.prevent_close();
+        //     }
+        //     _ => {}
+        // })
         .setup(|app| {
             let is_active = app.state::<PresenceState>().is_active.clone();
             let start_time = app.state::<PresenceState>().start_time.clone();
