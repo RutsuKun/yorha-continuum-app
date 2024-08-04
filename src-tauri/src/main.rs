@@ -34,15 +34,24 @@ fn set_window_fullscreen(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn detect_steam_game_path() -> String {
-    let mut steamdir = SteamDir::locate().unwrap();
-    let nier_path = match steamdir.app(&524220) {
-        Some(app) => {
-            let mut path = app.path.clone();
-            path.push("NieRAutomata.exe");
-            path.to_string_lossy().into_owned()
-        }
-        None => "null".to_string(),
+    let steamdir = SteamDir::locate();
+
+    let nier_path = match steamdir {
+        Some(mut dir) => {
+            let path = match dir.app(&524220) {
+                Some(app) => {
+                    let mut path = app.path.clone();
+                    path.push("NieRAutomata.exe");
+                    path.to_string_lossy().into_owned()
+                }
+                None => "null".to_string(),
+            };
+
+            path
+        },
+        None => "null".to_string()
     };
+
     nier_path
 }
 

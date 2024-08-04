@@ -1,6 +1,6 @@
 [package]
 name = "tao-app"
-version = "1.0.8"
+version = "1.0.9"
 description = "NieR Automata: Online"
 authors = ["RutsuKun <mateusz@henicz.pl>"]
 edition = "2021"
