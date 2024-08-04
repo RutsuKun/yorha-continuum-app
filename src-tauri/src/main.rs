@@ -2,14 +2,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod injector;
 use std::process::Command;
+use std::ptr::null_mut;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use tokio::task::LocalSet;
 use tokio::time::{sleep, Duration};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayEvent, SystemTrayMenu};
 
 use steamlocate::SteamDir;
+use winapi::um::winuser;
 
 struct PresenceState {
     is_active: Arc<Mutex<bool>>,
@@ -130,7 +133,27 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
     }
 }
 
+pub fn set_panichandler() {
+    std::panic::set_hook(Box::new(|p| {
+        let backtrace = std::backtrace::Backtrace::capture();
+        let l_msg: Vec<u16> = format!("{} Backtrace: \n {backtrace}\0", p.to_string())
+            .encode_utf16()
+            .collect();
+        let l_title: Vec<u16> = "Rust panic alert!\0".encode_utf16().collect();
+        unsafe {
+            winapi::um::winuser::MessageBoxW(
+                null_mut(),
+                l_msg.as_ptr(),
+                l_title.as_ptr(),
+                winuser::MB_OK | winuser::MB_ICONINFORMATION,
+            );
+        }
+    }));
+}
+
 fn main() {
+    set_panichandler();
+
     let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
     let hide = CustomMenuItem::new("hide".to_string(), "Hide");
     let close = CustomMenuItem::new("close".to_string(), "Close");
@@ -229,7 +252,9 @@ fn main() {
                     sleep(Duration::from_secs(10)).await;
 
                     let app = app_handle.lock();
-                    app.unwrap().emit_to("main", "game-status", "eeeeeee").unwrap();
+                    app.unwrap()
+                        .emit_to("main", "game-status", "eeeeeee")
+                        .unwrap();
                 }
             });
 
@@ -238,56 +263,91 @@ fn main() {
             // let party_id = app.state::<PresenceState>().party_id.clone();
             // let party_size = app.state::<PresenceState>().party_size.clone();
 
-            tauri::async_runtime::spawn(async move {
-                let mut client = DiscordIpcClient::new("1267800792811835446").unwrap();
-                client.connect().unwrap();
+            tauri::async_runtime::block_on(async move {
+                let local = LocalSet::new();
 
-                loop {
-                    {
-                        let is_active = is_active.lock().unwrap();
-                        let start_time = start_time.lock().unwrap();
-                        // let party_id = party_id.lock().unwrap();
-                        // let party_size = party_size.lock().unwrap();
+                local
+                    .run_until(async move {
+                        tokio::task::spawn_local(async move {
+                            let mut client = match DiscordIpcClient::new("1267800792811835446") {
+                                Ok(client) => client,
+                                Err(err) => {
+                                    println!(
+                                        "[Discord Rich Presence] Initialization error: {:?}",
+                                        err
+                                    );
+                                    return;
+                                }
+                            };
 
-                        let mut activity = activity::Activity::new()
-                            .assets(activity::Assets::new().large_image("logo"));
+                            match client.connect() {
+                                Ok(_) => loop {
+                                    {
+                                        let is_active = is_active.lock().unwrap();
+                                        let start_time = start_time.lock().unwrap();
+                                        // let party_id = party_id.lock().unwrap();
+                                        // let party_size = party_size.lock().unwrap();
 
-                        if *is_active {
-                            activity = activity.state("Playing the game");
-                        } else {
-                            activity = activity.state("Browsing mods");
-                        }
+                                        let mut activity = activity::Activity::new()
+                                            .assets(activity::Assets::new().large_image("logo"));
 
-                        if let Some(timestamp) = *start_time {
-                            activity =
-                                activity.timestamps(activity::Timestamps::new().start(timestamp));
-                        }
+                                        if *is_active {
+                                            activity = activity.state("Playing the game");
+                                        } else {
+                                            activity = activity.state("Browsing mods");
+                                        }
 
-                        // if let Some(party_id) = &*party_id {
-                        //     println!("has party");
-                        //     if let Some((current_size, max_size)) = *party_size {
-                        //         activity = activity.party(
-                        //             activity::Party::new()
-                        //                 .id(party_id)
-                        //                 .size([current_size, max_size]),
-                        //         );
-                        //     }
+                                        if let Some(timestamp) = *start_time {
+                                            activity = activity.timestamps(
+                                                activity::Timestamps::new().start(timestamp),
+                                            );
+                                        }
 
-                        //     // activity = activity.secrets(
-                        //     //     activity::Secrets::new()
-                        //     //         .join("abc")
-                        //     //         .r#match("efg")
-                        //     //         .spectate("hij"),
-                        //     // );
-                        // }
+                                        // if let Some(party_id) = &*party_id {
+                                        //     println!("has party");
+                                        //     if let Some((current_size, max_size)) = *party_size {
+                                        //         activity = activity.party(
+                                        //             activity::Party::new()
+                                        //                 .id(party_id)
+                                        //                 .size([current_size, max_size]),
+                                        //         );
+                                        //     }
 
-                        client.set_activity(activity).unwrap();
-                    }
+                                        //     // activity = activity.secrets(
+                                        //     //     activity::Secrets::new()
+                                        //     //         .join("abc")
+                                        //     //         .r#match("efg")
+                                        //     //         .spectate("hij"),
+                                        //     // );
+                                        // }
 
-                    // client.clear_activity().unwrap();
+                                        match client.set_activity(activity) {
+                                            Ok(_) => {
+                                                println!("[Discord Rich Presence] set success")
+                                            }
+                                            Err(err) => {
+                                                println!(
+                                                    "[Discord Rich Presence] set error: {:?}",
+                                                    err
+                                                )
+                                            }
+                                        }
+                                    }
 
-                    sleep(Duration::from_secs(10)).await;
-                }
+                                    // client.clear_activity().unwrap();
+
+                                    sleep(Duration::from_secs(10)).await;
+                                },
+                                Err(err) => {
+                                    println!("[Discord Rich Presence] connect error: {:?}", err);
+                                    // Tutaj możesz podjąć dalsze kroki, jak na przykład próba ponownego połączenia.
+                                }
+                            }
+                        })
+                        .await
+                        .unwrap()
+                    })
+                    .await;
             });
 
             Ok(())
