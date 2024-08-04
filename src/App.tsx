@@ -406,7 +406,7 @@ function App() {
                 <p>The new update is available for download</p>
 
                 <div className="flex flex-col gap-1">
-                  <p><b>Version:</b> 1.0.0 {'->'} {updaterManifest.version}</p>
+                  <p><b>Version:</b> {appVersion} {'->'} {updaterManifest.version}</p>
                   <p><b>Notes:</b></p>
                   <p dangerouslySetInnerHTML={{ __html: updaterManifest.body }}></p>
                 </div>
