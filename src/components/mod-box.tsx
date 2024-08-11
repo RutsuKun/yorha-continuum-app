@@ -6,7 +6,8 @@ import {
     Button,
     Card,
     CardBody,
-    CardHeader
+    CardHeader,
+    Input
 } from '@nextui-org/react';
 import { fetch } from '@tauri-apps/api/http';
 import {
@@ -225,22 +226,35 @@ export default function ModBox({
             <div className="mod-bg" style={{ background: activeTab === "mod" ? `url(${mod.image})` : 'rgba(205, 200, 176, 0.5)' }}></div>
             <div className="flex flex-col justify-between items-start gap-4 p-4 h-full cursor-default">
 
-                <div className="flex flex-row gap-3">
-                    {
-                        menu.map((item) => (
-                            <Button
-                                className={classNames("tab-button", item.id === activeTab ? "active" : null)}
-                                variant="solid"
-                                radius='full'
-                                size='sm'
-                                onClick={() => setActiveTab(item.id)}
-                                key={item.id}
-                            >
-                                {item.icon}
-                                {item.name}
-                            </Button>
-                        ))
-                    }
+                <div className="flex flex-row justify-between w-full">
+                    <div className="flex flex-row gap-3">
+                        {
+                            menu.map((item) => (
+                                <Button
+                                    className={classNames("tab-button", item.id === activeTab ? "active" : null)}
+                                    variant="solid"
+                                    radius='full'
+                                    size='sm'
+                                    onClick={() => setActiveTab(item.id)}
+                                    key={item.id}
+                                >
+                                    {item.icon}
+                                    {item.name}
+                                </Button>
+                            ))
+                        }
+                    </div>
+
+                    {/* <Button
+                        className={classNames("tab-button", activeTab === "settings" ? "active" : null)}
+                        variant="solid"
+                        radius='full'
+                        size='sm'
+                        onClick={() => setActiveTab("settings")}
+                        isIconOnly
+                    >
+                        <IconSettingsFilled size={20} />
+                    </Button> */}
                 </div>
 
                 {activeTab === "mod" ? <div className='flex flex-col justify-end items-start gap-5'>
@@ -345,6 +359,51 @@ export default function ModBox({
                                     </Card>
                                 ))
                             }
+                        </div>
+                    ) : null
+                }
+
+                {
+                    activeTab === "settings" ? (
+                        <div className='flex flex-col justify-between items-start p-3 rounded-[10px] w-full h-full nier-card'>
+                            <div>
+                                <div className='flex flex-row gap-3 max-w-[300px]'>
+                                    <Input
+                                        label="Server Host"
+                                        size="sm"
+                                        classNames={{
+                                            inputWrapper: "bg-dark",
+                                            label: "text-light",
+                                            description: "text-dark font-semibold"
+                                        }}
+                                        maxLength={15}
+                                        description="e.g. 127.0.0.1"
+                                    />
+
+                                    <Input
+                                        label="Server Port"
+                                        size="sm"
+                                        className='max-w-[100px]'
+                                        classNames={{
+                                            inputWrapper: "bg-dark",
+                                            label: "text-light",
+                                            description: "text-dark font-semibold"
+                                        }}
+                                        maxLength={5}
+                                        description="e.g. 12345"
+                                    />
+                                </div>
+                            </div>
+
+                            <Button
+                                className="active tab-button"
+                                variant="solid"
+                                radius='full'
+                                size='sm'
+                                onClick={() => { }}
+                            >
+                                Save
+                            </Button>
                         </div>
                     ) : null
                 }

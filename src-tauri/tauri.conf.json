@@ -6,7 +6,7 @@
     "distDir": "../dist"
   },
   "package": {
-    "productName": "NieR Automata Online App",
+    "productName": "NieR Automata Online",
     "version": "./../package.json"
   },
   "tauri": {
@@ -66,10 +66,14 @@
         "scope": [
           "https://git.yasupa.de/*"
         ]
+      },
+      "globalShortcut": {
+        "all": true
       }
     },
     "windows": [
       {
+        "label": "main",
         "title": "NieR Automata: Online",
         "width": 900,
         "height": 500,
@@ -92,8 +96,8 @@
         "app"
       ],
       "identifier": "pl.henicz.nao-app",
-      "publisher": "NieR Automata Online",
-      "copyright": "NieR Automata Online",
+      "publisher": "NieR Automata: Online",
+      "copyright": "NieR Automata: Online",
       "category": "ActionGame",
       "windows": {
         "allowDowngrades": false,

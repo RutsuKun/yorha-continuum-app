@@ -1,23 +1,34 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod discord;
 mod injector;
-use discord_presence::{Client, Event};
+use discord::*;
+
 use std::process::Command;
 use std::ptr::null_mut;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use tokio::time::{sleep, Duration};
 
-use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayEvent, SystemTrayMenu};
+use tracing::{error, info, Level};
+use tracing_subscriber::FmtSubscriber;
+
+use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayMenu};
 
 use steamlocate::SteamDir;
 use winapi::um::winuser;
 
 struct PresenceState {
     is_active: Arc<Mutex<bool>>,
-    start_time: Arc<Mutex<Option<u64>>>,
-    party_id: Arc<Mutex<Option<String>>>,
-    party_size: Arc<Mutex<Option<(i32, i32)>>>,
+    start_time: Arc<Mutex<Option<i64>>>,
+    // party_id: Arc<Mutex<Option<String>>>,
+    // party_size: Arc<Mutex<Option<(i32, i32)>>>,
+}
+
+#[derive(Clone, serde::Serialize)]
+struct Payload {
+    args: Vec<String>,
+    cwd: String,
 }
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -48,8 +59,8 @@ fn detect_steam_game_path() -> String {
             };
 
             path
-        },
-        None => "null".to_string()
+        }
+        None => "null".to_string(),
     };
 
     nier_path
@@ -61,6 +72,7 @@ fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use dll_syringe::process::OwnedProcess;
+
     let mut is_active = state.is_active.lock().unwrap();
     let mut start_time = state.start_time.lock().unwrap();
 
@@ -70,17 +82,20 @@ fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap()
-                    .as_secs(),
+                    .as_secs() as i64,
             );
         }
 
-        let mut party_id = state.party_id.lock().unwrap();
-        let mut party_size = state.party_size.lock().unwrap();
+        // let mut party_id = state.party_id.lock().unwrap();
+        // let mut party_size = state.party_size.lock().unwrap();
 
-        *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
-        *party_size = Some((1, 64));
+        // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+        // *party_size = Some((1, 64));
 
         *is_active = true;
+
+        drop(is_active);
+        drop(start_time);
 
         app.emit_to("main", "game-status", "opened").unwrap();
 
@@ -88,6 +103,10 @@ fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
     } else {
         *is_active = false;
         *start_time = None;
+
+        drop(is_active);
+        drop(start_time);
+
         app.emit_to("main", "game-status", "closed").unwrap();
 
         false
@@ -96,12 +115,12 @@ fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
 
 #[tauri::command]
 fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
-    println!("Run Game");
+    info!("Run Game");
     match os {
         "windows" => {
             #[cfg(target_os = "windows")]
             {
-                println!("Preparing to start game...");
+                info!("Preparing to start game...");
 
                 let game_exe_path = game_exe_path.clone();
 
@@ -111,17 +130,17 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
                         .arg(&format!("start {:?}", game_exe_path))
                         .spawn()
                     {
-                        Ok(_) => println!("Game launched..."),
-                        Err(message) => println!("Couldn't launch: {}", message),
+                        Ok(_) => info!("Game launched..."),
+                        Err(message) => info!("Couldn't launch: {}", message),
                     };
                 });
 
                 let mod_loader_path = mod_loader_path.clone();
 
-                println!("Preparing to inject...");
+                info!("Preparing to inject...");
 
                 tauri::async_runtime::spawn(async move {
-                    sleep(Duration::from_millis(3000)).await;
+                    tokio::time::sleep(tokio::time::Duration::from_millis(3000)).await;
                     injector::inject_mod_loader_windows(mod_loader_path);
                 });
             }
@@ -131,12 +150,12 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
                 .arg(game_exe_path)
                 .spawn()
             {
-                Ok(_) => println!("Launching..."),
-                Err(message) => println!("Couldn't launch: {}", message),
+                Ok(_) => info!("Launching..."),
+                Err(message) => info!("Couldn't launch: {}", message),
             };
         }
         _ => {
-            println!("Unsupported OS");
+            info!("Unsupported OS");
         }
     }
 }
@@ -159,8 +178,85 @@ pub fn set_panichandler() {
     }));
 }
 
+fn init_logger() {
+    let subscriber = FmtSubscriber::builder()
+        .with_target(false)
+        .with_file(true)
+        // all spans/events with a level higher than TRACE (e.g, debug, info, warn, etc.)
+        // will be written to stdout.
+        .with_max_level(Level::INFO)
+        // completes the builder.
+        .finish();
+
+    tracing::subscriber::set_global_default(subscriber).expect("setting default subscriber failed");
+}
+
+#[cfg(target_os = "windows")]
+fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHandle) {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use dll_syringe::process::OwnedProcess;
+    use tokio::time::interval;
+
+    info!("start_check_if_game_is_opened()");
+
+    let is_active = Arc::clone(&state.is_active);
+    let start_time = Arc::clone(&state.start_time);
+
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let mut interval = interval(tokio::time::Duration::from_secs(5));
+
+        loop {
+            interval.tick().await;
+
+            let mut is_active_lock = is_active.lock().unwrap();
+            let mut start_time_lock = start_time.lock().unwrap();
+
+            if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+                info!("GAME IS OPENED");
+                if start_time_lock.is_none() {
+                    *start_time_lock = Some(
+                        SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap()
+                            .as_secs() as i64,
+                    );
+                }
+
+                // let mut party_id = state.party_id.lock().unwrap();
+                // let mut party_size = state.party_size.lock().unwrap();
+
+                // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+                // *party_size = Some((1, 64));
+
+                *is_active_lock = true;
+
+                drop(is_active_lock);
+                drop(start_time_lock);
+
+                app.emit_to("main", "game-status", "opened").unwrap();
+                app.emit_to("overlay-button", "game-status", "opened")
+                    .unwrap();
+            } else {
+                *is_active_lock = false;
+                *start_time_lock = None;
+
+                drop(is_active_lock);
+                drop(start_time_lock);
+
+                app.emit_to("main", "game-status", "closed").unwrap();
+                app.emit_to("overlay-button", "game-status", "closed")
+                    .unwrap();
+            }
+        }
+    });
+}
+
 fn main() {
     set_panichandler();
+    init_logger();
 
     let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
     let hide = CustomMenuItem::new("hide".to_string(), "Hide");
@@ -171,16 +267,20 @@ fn main() {
         .add_item(hide)
         .add_item(close);
 
-    let tray = SystemTray::new()
+    let _tray = SystemTray::new()
         .with_menu(tray_menu)
         .with_tooltip("NieR Automata: Online");
 
     let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            info!("{}, {argv:?}, {cwd}", app.package_info().name);
+            app.trigger_global("single-instance", Some("yes".to_string()))
+        }))
         .manage(PresenceState {
             is_active: Arc::new(Mutex::new(false)),
             start_time: Arc::new(Mutex::new(None)),
-            party_id: Arc::new(Mutex::new(None)),
-            party_size: Arc::new(Mutex::new(None)),
+            // party_id: Arc::new(Mutex::new(None)),
+            // party_size: Arc::new(Mutex::new(None)),
         })
         // .system_tray(tray)
         // .on_system_tray_event(|app, event| match event {
@@ -189,7 +289,7 @@ fn main() {
         //         size: _,
         //         ..
         //     } => {
-        //         println!("system tray received a double click");
+        //         info!("system tray received a double click");
         //     }
         //     SystemTrayEvent::LeftClick {
         //         position: _,
@@ -202,11 +302,10 @@ fn main() {
         //         window.unminimize().unwrap();
         //         window.show().unwrap();
         //         window.set_focus().unwrap();
-        //         println!("system tray received a left click");
+        //         info!("system tray received a left click");
         //     }
         //     SystemTrayEvent::MenuItemClick { id, .. } => {
         //         let item_handle = app.tray_handle().get_item(&id);
-
         //         match id.as_str() {
         //             "close" => {
         //                 std::process::exit(0);
@@ -219,17 +318,14 @@ fn main() {
         //                     } else {
         //                         window.minimize().unwrap();
         //                     }
-
         //                     item_handle.set_title("Show").unwrap();
         //                 } else {
         //                     window.show().unwrap();
-
         //                     if cfg!(target_os = "windows") {
         //                         window.show().unwrap();
         //                     } else {
         //                         window.unminimize().unwrap();
         //                     }
-
         //                     window.set_focus().unwrap();
         //                     item_handle.set_title("Hide").unwrap();
         //                 }
@@ -246,84 +342,50 @@ fn main() {
         //         } else {
         //             event.window().minimize().unwrap();
         //         }
-
         //         api.prevent_close();
         //     }
         //     _ => {}
         // })
         .setup(|app| {
-            let is_active = app.state::<PresenceState>().is_active.clone();
-            let start_time = app.state::<PresenceState>().start_time.clone();
-            // let party_id = app.state::<PresenceState>().party_id.clone();
-            // let party_size = app.state::<PresenceState>().party_size.clone();
+            let main_window = app.get_window("main").unwrap().clone();
 
-            tauri::async_runtime::spawn(async move {
-                let mut client = Client::new(1267800792811835446);
-
-                client
-                    .on_ready(|_ctx| {
-                        println!("[Discord Rich Presence] ready!");
-                    })
-                    .persist();
-
-                client
-                    .on_error(|_ctx| {
-                        println!("[Discord Rich Presence] error!");
-                    })
-                    .persist();
-
-                client.start();
-
-                client.block_until_event(Event::Ready).unwrap();
-
-                loop {
-                    {
-                        let is_active = is_active.lock().unwrap();
-                        let start_time = start_time.lock().unwrap();
-                        // let party_id = party_id.lock().unwrap();
-                        // let party_size = party_size.lock().unwrap();
-
-                        // if let Some(party_id) = &*party_id {
-                        //     println!("has party");
-                        //     if let Some((current_size, max_size)) = *party_size {
-                        //         activity = activity.party(
-                        //             activity::Party::new()
-                        //                 .id(party_id)
-                        //                 .size([current_size, max_size]),
-                        //         );
-                        //     }
-
-                        //     // activity = activity.secrets(
-                        //     //     activity::Secrets::new()
-                        //     //         .join("abc")
-                        //     //         .r#match("efg")
-                        //     //         .spectate("hij"),
-                        //     // );
-                        // }
-
-                        if let Err(why) = client.set_activity(|mut activity| {
-                            activity = activity.assets(|ass| ass.large_image("logo"));
-
-                            if *is_active {
-                                activity = activity.state("Playing the game");
-                            } else {
-                                activity = activity.state("Browsing mods");
+            app.listen_global("single-instance", move |_event| {
+                match main_window.is_minimized() {
+                    Ok(is_minimized) => {
+                        if is_minimized {
+                            match main_window.unminimize() {
+                                Ok(_) => {}
+                                Err(_) => {}
                             }
-
-                            if let Some(timestamp) = *start_time {
-                                activity =
-                                    activity.timestamps(|timestamps| timestamps.start(timestamp));
-                            }
-
-                            activity
-                        }) {
-                            println!("[Discord Rich Presence] Failed to set presence: {}", why);
                         }
                     }
+                    Err(_) => {}
+                }
 
-                    sleep(Duration::from_secs(10)).await;
+                match main_window.set_focus() {
+                    Ok(_) => {}
+                    Err(_) => {}
                 }
             });
+
+            let is_active = app.state::<PresenceState>().is_active.clone();
+            let start_time = app.state::<PresenceState>().start_time.clone();
+            match init_discord_client() {
+                Ok(client) => {
+                    info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
+                    start_discord_presence(is_active, start_time, client);
+                }
+                Err(err) => {
+                    error!(
+                        "[Discord Rich Presence] start_discord_presence() - ERROR - {}",
+                        err.to_string()
+                    );
+                }
+            }
+
+            let state = app.state::<PresenceState>();
+
+            start_check_if_game_is_opened(state, app.handle());
 
             Ok(())
         })
