@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* * {
+  outline: 1px solid red !important;
+} */
 
 :root {
   --nier-bg-dark: #4E4B42;
@@ -10,8 +13,16 @@
 
 document,
 body,
+html,
 #root {
   min-height: 100vh;
+  background-color: transparent !important;
+  background: transparent !important;
+}
+
+.overlay-background {
+  background-color: rgba(0, 0, 0, .5);
+  padding: 20px;
 }
 
 .app {
@@ -52,8 +63,7 @@ body,
   }
 
   .logo {
-    width: 467px;
-    height: 35px;
+    height: 30px;
   }
 
   .mod-box {
@@ -73,7 +83,7 @@ body,
       background-size: cover !important;
       background-position: center !important;
       z-index: 0;
-      transition: background-image 300ms ease;
+      transition: background 300ms ease;
 
       &::after {
         content: " ";
@@ -106,6 +116,12 @@ body,
     svg {
       color: var(--nier-bg-dark);
     }
+
+    &:hover {
+      svg {
+        color: var(--nier-bg-light);
+      }
+    }
   }
 }
 
@@ -116,15 +132,53 @@ body,
   font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif !important;
   letter-spacing: 0.5px;
 
-  &:hover {
+  svg {
+    color: var(--nier-bg-dark);
+  }
+
+  &:is(button):hover {
     background: var(--nier-bg-dark);
     color: var(--nier-bg-light);
+
+    svg {
+      color: var(--nier-bg-light);
+    }
+
+    &>div {
+      background: var(--nier-bg-light);
+      color: var(--nier-bg-dark);
+    }
   }
 
   &.active {
     background: var(--nier-bg-dark);
     color: var(--nier-bg-light);
+
+    svg {
+      color: var(--nier-bg-light);
+    }
   }
+}
+
+.bg-dark {
+  background: var(--nier-bg-dark) !important;
+}
+
+.text-light {
+  color: var(--nier-bg-light);
+}
+
+.nier-card {
+  background: var(--nier-bg-light);
+  color: var(--nier-bg-dark);
+}
+
+.text-nier-light {
+  color: var(--nier-bg-light);
+}
+
+.text-nier-dark {
+  color: var(--nier-bg-dark);
 }
 
 .row {

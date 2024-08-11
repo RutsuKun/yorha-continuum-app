@@ -1,11 +1,35 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod discord;
 mod injector;
+use discord::*;
+
+use std::process::Command;
+use std::ptr::null_mut;
+use std::sync::{Arc, Mutex};
 use std::thread;
-use std::{process::Command, thread::sleep, time::Duration};
+
+use tracing::{error, info, Level};
+use tracing_subscriber::FmtSubscriber;
+
+use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayMenu};
 
 use steamlocate::SteamDir;
-use tauri::Manager;
+use winapi::um::winuser;
+
+struct PresenceState {
+    is_active: Arc<Mutex<bool>>,
+    start_time: Arc<Mutex<Option<i64>>>,
+    // party_id: Arc<Mutex<Option<String>>>,
+    // party_size: Arc<Mutex<Option<(i32, i32)>>>,
+}
+
+#[derive(Clone, serde::Serialize)]
+struct Payload {
+    args: Vec<String>,
+    cwd: String,
+}
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
 #[tauri::command]
@@ -21,27 +45,82 @@ fn set_window_fullscreen(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn detect_steam_game_path() -> String {
-    let mut steamdir = SteamDir::locate().unwrap();
-    let nier_path = match steamdir.app(&524220) {
-        Some(app) => {
-            let mut path = app.path.clone(); // Skopiowanie oryginalnej ścieżki
-            path.push("NieRAutomata.exe"); // Dodanie nazwy pliku do ścieżki
-            path.to_string_lossy().into_owned() // Konwersja do String
+    let steamdir = SteamDir::locate();
+
+    let nier_path = match steamdir {
+        Some(mut dir) => {
+            let path = match dir.app(&524220) {
+                Some(app) => {
+                    let mut path = app.path.clone();
+                    path.push("NieRAutomata.exe");
+                    path.to_string_lossy().into_owned()
+                }
+                None => "null".to_string(),
+            };
+
+            path
         }
-        None => "null".to_string(), // Zwrócenie "null" w przypadku braku gry
+        None => "null".to_string(),
     };
-    nier_path // Zwrócenie ścieżki lub "null"
+
+    nier_path
+}
+
+#[tauri::command]
+#[cfg(target_os = "windows")]
+fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use dll_syringe::process::OwnedProcess;
+
+    let mut is_active = state.is_active.lock().unwrap();
+    let mut start_time = state.start_time.lock().unwrap();
+
+    if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+        if start_time.is_none() {
+            *start_time = Some(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs() as i64,
+            );
+        }
+
+        // let mut party_id = state.party_id.lock().unwrap();
+        // let mut party_size = state.party_size.lock().unwrap();
+
+        // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+        // *party_size = Some((1, 64));
+
+        *is_active = true;
+
+        drop(is_active);
+        drop(start_time);
+
+        app.emit_to("main", "game-status", "opened").unwrap();
+
+        true
+    } else {
+        *is_active = false;
+        *start_time = None;
+
+        drop(is_active);
+        drop(start_time);
+
+        app.emit_to("main", "game-status", "closed").unwrap();
+
+        false
+    }
 }
 
 #[tauri::command]
 fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
-    println!("Run Game");
+    info!("Run Game");
     match os {
         "windows" => {
             #[cfg(target_os = "windows")]
             {
-
-                println!("Preparing to start game...");
+                info!("Preparing to start game...");
 
                 let game_exe_path = game_exe_path.clone();
 
@@ -51,21 +130,19 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
                         .arg(&format!("start {:?}", game_exe_path))
                         .spawn()
                     {
-                        Ok(_) => println!("Game launched..."),
-                        Err(message) => println!("Couldn't launch: {}", message),
+                        Ok(_) => info!("Game launched..."),
+                        Err(message) => info!("Couldn't launch: {}", message),
                     };
                 });
 
                 let mod_loader_path = mod_loader_path.clone();
 
-                println!("Preparing to inject...");
+                info!("Preparing to inject...");
 
-                let handle = thread::spawn(move || {
-                    sleep(Duration::from_millis(3000));
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(tokio::time::Duration::from_millis(3000)).await;
                     injector::inject_mod_loader_windows(mod_loader_path);
                 });
-
-                handle.join().expect("The thread has panicked");
             }
         }
         "macos" | "linux" => {
@@ -73,24 +150,264 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
                 .arg(game_exe_path)
                 .spawn()
             {
-                Ok(_) => println!("Launching..."),
-                Err(message) => println!("Couldn't launch: {}", message),
+                Ok(_) => info!("Launching..."),
+                Err(message) => info!("Couldn't launch: {}", message),
             };
         }
         _ => {
-            println!("Unsupported OS");
+            info!("Unsupported OS");
         }
     }
 }
 
+pub fn set_panichandler() {
+    std::panic::set_hook(Box::new(|p| {
+        let backtrace = std::backtrace::Backtrace::capture();
+        let l_msg: Vec<u16> = format!("{} Backtrace: \n {backtrace}\0", p.to_string())
+            .encode_utf16()
+            .collect();
+        let l_title: Vec<u16> = "Rust panic alert!\0".encode_utf16().collect();
+        unsafe {
+            winapi::um::winuser::MessageBoxW(
+                null_mut(),
+                l_msg.as_ptr(),
+                l_title.as_ptr(),
+                winuser::MB_OK | winuser::MB_ICONINFORMATION,
+            );
+        }
+    }));
+}
+
+fn init_logger() {
+    let subscriber = FmtSubscriber::builder()
+        .with_target(false)
+        .with_file(true)
+        // all spans/events with a level higher than TRACE (e.g, debug, info, warn, etc.)
+        // will be written to stdout.
+        .with_max_level(Level::INFO)
+        // completes the builder.
+        .finish();
+
+    tracing::subscriber::set_global_default(subscriber).expect("setting default subscriber failed");
+}
+
+#[cfg(target_os = "windows")]
+fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHandle) {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use dll_syringe::process::OwnedProcess;
+    use tokio::time::interval;
+
+    info!("start_check_if_game_is_opened()");
+
+    let is_active = Arc::clone(&state.is_active);
+    let start_time = Arc::clone(&state.start_time);
+
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let mut interval = interval(tokio::time::Duration::from_secs(5));
+
+        loop {
+            interval.tick().await;
+
+            let mut is_active_lock = is_active.lock().unwrap();
+            let mut start_time_lock = start_time.lock().unwrap();
+
+            if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+                info!("GAME IS OPENED");
+                if start_time_lock.is_none() {
+                    *start_time_lock = Some(
+                        SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap()
+                            .as_secs() as i64,
+                    );
+                }
+
+                // let mut party_id = state.party_id.lock().unwrap();
+                // let mut party_size = state.party_size.lock().unwrap();
+
+                // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+                // *party_size = Some((1, 64));
+
+                *is_active_lock = true;
+
+                drop(is_active_lock);
+                drop(start_time_lock);
+
+                app.emit_to("main", "game-status", "opened").unwrap();
+                app.emit_to("overlay-button", "game-status", "opened")
+                    .unwrap();
+            } else {
+                *is_active_lock = false;
+                *start_time_lock = None;
+
+                drop(is_active_lock);
+                drop(start_time_lock);
+
+                app.emit_to("main", "game-status", "closed").unwrap();
+                app.emit_to("overlay-button", "game-status", "closed")
+                    .unwrap();
+            }
+        }
+    });
+}
+
 fn main() {
-    tauri::Builder::default()
+    set_panichandler();
+    init_logger();
+
+    let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
+    let hide = CustomMenuItem::new("hide".to_string(), "Hide");
+    let close = CustomMenuItem::new("close".to_string(), "Close");
+
+    let tray_menu = SystemTrayMenu::new()
+        .add_item(name)
+        .add_item(hide)
+        .add_item(close);
+
+    let _tray = SystemTray::new()
+        .with_menu(tray_menu)
+        .with_tooltip("NieR Automata: Online");
+
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            info!("{}, {argv:?}, {cwd}", app.package_info().name);
+            app.trigger_global("single-instance", Some("yes".to_string()))
+        }))
+        .manage(PresenceState {
+            is_active: Arc::new(Mutex::new(false)),
+            start_time: Arc::new(Mutex::new(None)),
+            // party_id: Arc::new(Mutex::new(None)),
+            // party_size: Arc::new(Mutex::new(None)),
+        })
+        // .system_tray(tray)
+        // .on_system_tray_event(|app, event| match event {
+        //     SystemTrayEvent::DoubleClick {
+        //         position: _,
+        //         size: _,
+        //         ..
+        //     } => {
+        //         info!("system tray received a double click");
+        //     }
+        //     SystemTrayEvent::LeftClick {
+        //         position: _,
+        //         size: _,
+        //         ..
+        //     } => {
+        //         let item_handle = app.tray_handle().get_item("hide");
+        //         let window = app.get_window("main").unwrap();
+        //         item_handle.set_title("Hide").unwrap();
+        //         window.unminimize().unwrap();
+        //         window.show().unwrap();
+        //         window.set_focus().unwrap();
+        //         info!("system tray received a left click");
+        //     }
+        //     SystemTrayEvent::MenuItemClick { id, .. } => {
+        //         let item_handle = app.tray_handle().get_item(&id);
+        //         match id.as_str() {
+        //             "close" => {
+        //                 std::process::exit(0);
+        //             }
+        //             "hide" => {
+        //                 let window = app.get_window("main").unwrap();
+        //                 if window.is_visible().unwrap() {
+        //                     if cfg!(target_os = "windows") {
+        //                         window.hide().unwrap();
+        //                     } else {
+        //                         window.minimize().unwrap();
+        //                     }
+        //                     item_handle.set_title("Show").unwrap();
+        //                 } else {
+        //                     window.show().unwrap();
+        //                     if cfg!(target_os = "windows") {
+        //                         window.show().unwrap();
+        //                     } else {
+        //                         window.unminimize().unwrap();
+        //                     }
+        //                     window.set_focus().unwrap();
+        //                     item_handle.set_title("Hide").unwrap();
+        //                 }
+        //             }
+        //             _ => {}
+        //         }
+        //     }
+        //     _ => {}
+        // })
+        // .on_window_event(|event| match event.event() {
+        //     tauri::WindowEvent::CloseRequested { api, .. } => {
+        //         if cfg!(target_os = "windows") {
+        //             event.window().hide().unwrap();
+        //         } else {
+        //             event.window().minimize().unwrap();
+        //         }
+        //         api.prevent_close();
+        //     }
+        //     _ => {}
+        // })
+        .setup(|app| {
+            let main_window = app.get_window("main").unwrap().clone();
+
+            app.listen_global("single-instance", move |_event| {
+                match main_window.is_minimized() {
+                    Ok(is_minimized) => {
+                        if is_minimized {
+                            match main_window.unminimize() {
+                                Ok(_) => {}
+                                Err(_) => {}
+                            }
+                        }
+                    }
+                    Err(_) => {}
+                }
+
+                match main_window.set_focus() {
+                    Ok(_) => {}
+                    Err(_) => {}
+                }
+            });
+
+            let is_active = app.state::<PresenceState>().is_active.clone();
+            let start_time = app.state::<PresenceState>().start_time.clone();
+            match init_discord_client() {
+                Ok(client) => {
+                    info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
+                    start_discord_presence(is_active, start_time, client);
+                }
+                Err(err) => {
+                    error!(
+                        "[Discord Rich Presence] start_discord_presence() - ERROR - {}",
+                        err.to_string()
+                    );
+                }
+            }
+
+            let state = app.state::<PresenceState>();
+
+            start_check_if_game_is_opened(state, app.handle());
+
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
             set_window_fullscreen,
             detect_steam_game_path,
-            run_game
-        ])
+            run_game,
+        ]);
+
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.invoke_handler(tauri::generate_handler![
+            greet,
+            set_window_fullscreen,
+            detect_steam_game_path,
+            run_game,
+            is_game_opened
+        ]);
+    }
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
