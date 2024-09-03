@@ -1,21 +1,69 @@
-import logo from './../assets/logo.png';
-import bg from './../assets/bg.png';
-import bg2 from './../assets/bg2.jpg';
-import bg3 from './../assets/bg3.jpg';
-import { Button, Chip, Modal, ModalContent, ModalBody, Spinner, ModalHeader, ModalFooter, Input, useDisclosure } from "@nextui-org/react";
-import { IconBrandDiscord, IconBrandYoutube, IconCash, IconInfoSquareRoundedFilled, IconPlayerPlayFilled, IconSettingsFilled, IconX, IconCircleArrowDown, IconFileFilled, IconInfoSquareRounded } from "@tabler/icons-react";
-import classNames from "classnames";
-import ModBox from "../components/mod-box";
-import { listen, UnlistenFn } from "@tauri-apps/api/event";
-import { UpdateResult } from "@tauri-apps/api/updater";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import useAppData from "../hooks/use-app-data";
-import useOsType from "../hooks/use-os-type";
-import { ModInfo, ModManifest } from "../interfaces";
-import { dialog, shell, invoke, updater, app, window as tauriWindow } from "@tauri-apps/api";
-import { fetch } from '@tauri-apps/api/http';
+import classNames from 'classnames';
+import logoNAO from './../assets/nier-automata-online-logo.png';
+import ModBox from '../components/mod-box';
+import nierAutomataBg from './../assets/bg.png';
+import nierReplicantBg from './../assets/nier-replicant-bg.png';
+import useAppData from '../hooks/use-app-data';
+import useManifests from '../hooks/use-manifests';
+import useOsType from '../hooks/use-os-type';
+import {
+    app,
+    dialog,
+    invoke,
+    shell,
+    updater,
+    window as tauriWindow
+    } from '@tauri-apps/api';
+import {
+    Button,
+    Chip,
+    Image,
+    Input,
+    Modal,
+    ModalBody,
+    ModalContent,
+    ModalFooter,
+    ModalHeader,
+    Skeleton,
+    Spinner,
+    useDisclosure
+    } from '@nextui-org/react';
+import { GameType, ModDllManifest, ModManifestLinkType } from '../interfaces';
+import {
+    IconBrandDiscord,
+    IconBrandPatreon,
+    IconBrandPaypal,
+    IconBrandYoutube,
+    IconCash,
+    IconCircleArrowDown,
+    IconFileFilled,
+    IconInfoCircle,
+    IconInfoSquareRoundedFilled,
+    IconPlayerPlayFilled,
+    IconSettingsFilled,
+    IconX
+    } from '@tabler/icons-react';
+import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { PhysicalPosition, PhysicalSize, WebviewWindow } from '@tauri-apps/api/window';
 import { register, unregister } from '@tauri-apps/api/globalShortcut';
+import { resolve } from '@tauri-apps/api/path';
+import { UpdateResult } from '@tauri-apps/api/updater';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+    } from 'react';
+// import logoHUB from './../assets/nier-hub-logo.png';
+
+// import nierAutomataLogo from './../assets/nier-automata-logo.png';
+// import nierReplicantLogo from './../assets/nier-replicant-logo.png';
+
+const bg = {
+    "nier-automata": nierAutomataBg,
+    "nier-replicant": nierReplicantBg
+}
 
 interface Props {
     isOverlay?: boolean;
@@ -30,22 +78,30 @@ export default function ScreenMain(props: Props) {
 
     const [appVersion, setAppVersion] = useState<string>();
 
+    const [activeGame] = useState<GameType>("nier-automata");
+    const [activeTab, setActiveTab] = useState("pvp");
+
+    const {
+        manifests,
+        manifestsState,
+        modLoaders,
+        fetchManifests
+    } = useManifests({ game: activeGame });
+
     const {
         appConfig,
         appDataPath,
-        modLoaderPath,
+        modLoadersPath,
         gamePath,
         initialization,
-        manifests,
+        getModLoaderById,
         installMod,
         updateMod,
         uninstallMod,
         checkChecksumMod,
-        setManifests,
         setGamePath
-    } = useAppData({ init: true });
+    } = useAppData({ init: true, gameType: activeGame, manifests, modLoaders });
 
-    const [mods, setMods] = useState<ModInfo[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
@@ -61,7 +117,7 @@ export default function ScreenMain(props: Props) {
     const [gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
     const [gameStatusUnlistenFn, setGameStatusUnlistenFn] = useState<UnlistenFn>();
 
-    const [isEasterEggActive, setIsEasterEggActive] = useState(false);
+    // const [isEasterEggActive, setIsEasterEggActive] = useState(false);
 
     // async function greet() {
     //   // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -69,8 +125,6 @@ export default function ScreenMain(props: Props) {
     // }
 
     const osType = useOsType();
-
-    const [activeTab, setActiveTab] = useState("pvp");
 
 
     const getTitleVarHeightByOsType = () => {
@@ -85,50 +139,25 @@ export default function ScreenMain(props: Props) {
         }
     }
 
-    useEffect(() => {
-        let newMods: ModInfo[] = [];
+    // const games = [
+    //     {
+    //         id: 'nier-automata',
+    //         name: "NieR: Automata",
+    //         image: nierAutomataLogo
+    //     },
+    //     {
+    //         id: 'nier-replicant',
+    //         name: "NieR: Replicant",
+    //         image: nierReplicantLogo
+    //     }
+    // ]
 
-        if (import.meta.env.DEV || isEasterEggActive) {
-            newMods.push({
-                id: "dev-tools",
-                name: "Dev Tools",
-                description: "Only for development",
-                image: bg
-            })
-        }
-
-        newMods.push(...[
-            {
-                id: "pvp",
-                name: "PVP",
-                description: "Fight your friends in a competietive 3D fighting mode. 2B vs 2B.",
-                image: bg
-            },
-            {
-                id: "battle-royale",
-                name: "Battle Royale",
-                description: "In this exciting mod for NieR: Automata, players can now experience intense and dynamic battles in a battle royale mode. The mod transforms the classic NieR world into an arena where up to 100 players fight to the death until only one victor remains.",
-                image: bg2
-            },
-            {
-                id: "pair-play",
-                name: "Co-op Story",
-                description: "Take on the role of 2B and play with a friend who will be 9S in Co-op Story gameplay.",
-                image: bg3
-            },
-        ]);
-
-        setMods(newMods);
-
-    }, [isEasterEggActive]);
+    // const currentGame = useMemo(() => {
+    //     return games.find((game) => game.id === activeGame)
+    // }, [activeGame])
 
     const changeTab = (tab: string) => {
         setActiveTab(tab);
-    }
-
-    const fetchMods = async () => {
-        const { data } = await fetch<ModManifest[]>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/master/mods.json', { method: "GET" });
-        setManifests(data);
     }
 
     // const fetchConfig = (appDir: string) => {
@@ -179,12 +208,18 @@ export default function ScreenMain(props: Props) {
 
     const runGame = async () => {
         try {
-            setIsGameInitializing(true);
-            await invoke('run_game', {
+            const modLoaderPath = await resolve(modLoadersPath, getModLoaderById("nao-modloader").file);
+
+            const config = {
                 os: osType,
                 gameExePath: gamePath,
                 modLoaderPath
-            });
+            }
+
+            console.log("[RUN GAME] ", config);
+
+            setIsGameInitializing(true);
+            await invoke('run_game', config);
 
             setIsGameOpened(true);
 
@@ -211,8 +246,6 @@ export default function ScreenMain(props: Props) {
         const version = await app.getVersion();
         setAppVersion(version);
 
-        fetchMods();
-
         if (isOverlay) {
             return;
         }
@@ -232,8 +265,6 @@ export default function ScreenMain(props: Props) {
         await updater.installUpdate();
         checkUpdate();
     }
-
-    const getModManifest = (id: string) => manifests.find((m) => m.id === id);
 
     useEffect(() => {
         // invoke("open_devtools");
@@ -279,7 +310,7 @@ export default function ScreenMain(props: Props) {
 
     useEffect(() => {
         if (document.visibilityState === "visible") {
-            fetchMods();
+            fetchManifests();
             checkUpdate();
         }
     }, [document.visibilityState])
@@ -305,10 +336,10 @@ export default function ScreenMain(props: Props) {
         })
     }
 
-    const createOverlayButtonWindow = (): Promise<tauriWindow.WebviewWindow> => {
+    const createOverlayButtonWindow = (activeGame: string): Promise<tauriWindow.WebviewWindow> => {
         return new Promise((resolve) => {
             const webview = new WebviewWindow("overlay-button", {
-                "title": "NAO - Overlay Button",
+                "title": `NAO - Overlay Button | ${activeGame}`,
                 "width": 55,
                 "height": 75,
                 "maxWidth": 55,
@@ -319,7 +350,9 @@ export default function ScreenMain(props: Props) {
                 "visible": false,
                 "resizable": false,
                 "focus": true,
-                "skipTaskbar": true
+                "skipTaskbar": true,
+                "x": window.screen.width - 55 - 20,
+                "y": 20
             });
 
             webview.once('tauri://created', function () {
@@ -353,7 +386,7 @@ export default function ScreenMain(props: Props) {
     const onGameStatus = useCallback(async (status: "opened" | "closed") => {
         switch (status) {
             case "opened":
-                const overlayButton = await createOverlayButtonWindow();
+                const overlayButton = await createOverlayButtonWindow(activeGame);
                 const overlay = await createOverlayWindow();
 
                 overlayButtonRef.current = overlayButton;
@@ -393,7 +426,7 @@ export default function ScreenMain(props: Props) {
                 unregister("Shift+O");
                 break;
         }
-    }, [mainRef, overlayRef, overlayButtonRef]);
+    }, [mainRef, overlayRef, overlayButtonRef, activeGame]);
 
     useEffect(() => {
         if (isOverlay) {
@@ -408,65 +441,120 @@ export default function ScreenMain(props: Props) {
         }
     }, [gameStatus]);
 
-    const currentMod = useMemo(() => mods.find((m) => m.id === activeTab), [activeTab, mods]);
+    useEffect(() => {
+        if (!manifests.length) {
+            return;
+        }
+
+        setActiveTab(manifests[0].id);
+    }, [activeGame, manifests]);
+
+    const currentManifest = useMemo(() => manifests.length ? manifests.find((m) => m.id === activeTab) : null, [activeTab, manifests]);
+
+    const getIconByName = (name: string) => {
+        switch (name) {
+            case "discord":
+                return <IconBrandDiscord size={18} />
+            case "youtube":
+                return <IconBrandYoutube size={18} />
+            case "cash":
+                return <IconCash size={18} />
+            case "paypal":
+                return <IconBrandPaypal size={18} />
+            case "patreon":
+                return <IconBrandPatreon size={18} />
+            case "info-square-rounded":
+                return <IconInfoCircle size={18} />
+            default:
+                return null
+        }
+    }
+
+    const getManifestLink = (link: ModManifestLinkType, index: number) => {
+        switch (link.type) {
+            case "link":
+                return (
+                    <Button
+                        className="tab-button"
+                        size="sm"
+                        radius="full"
+                        onClick={() => openLinkInBrowser(link.link)}
+                        key={index}
+                    >
+                        {getIconByName(link.icon)}
+                        {link.name}
+                    </Button>
+                )
+            case "modal":
+                return (
+                    <Button
+                        className="tab-button"
+                        size="sm"
+                        radius="full"
+                        onClick={onInfoOpen}
+                        key={index}
+                        isIconOnly={!link.name}
+                    >
+                        {getIconByName(link.icon)}
+                        {link.name ? link.name : null}
+                    </Button>
+                )
+            default:
+                return null
+        }
+    }
 
     return (
         <>
             {!isOverlay ? <div data-tauri-drag-region style={{ width: '100%', height: getTitleVarHeightByOsType() }}></div> : null}
-            <div className="gap-4 app" style={{ height: isOverlay ? '100%' : `calc(100vh - ${getTitleVarHeightByOsType()})` }}>
+            <div className={classNames("flex gap-4 app p-2", activeGame)} style={{ height: isOverlay ? '100%' : `calc(100vh - ${getTitleVarHeightByOsType()})` }}>
                 <div className="app-bg">
-                    <img src={bg} />
+                    <img src={bg[activeGame]} />
                 </div>
 
-                <div className="flex justify-between items-center">
+                <div className='flex flex-col justify-between items-center p-2 rounded-xl w-[250px] min-w-[250px] h-full nav'>
 
-                    <img src={logo} className="logo" />
+                    <div className='flex flex-col items-center gap-2 w-full'>
+                        <Image className='my-2 w-[235px]' radius='none' src={logoNAO} />
+                    </div>
 
-                    {!isOverlay ? <div className="flex gap-2">
-                        <Button className="tab-button" size="sm" radius="full" onClick={() => openLinkInBrowser("https://discord.com/invite/ybrNMCRT5G")}>
-                            <IconBrandDiscord size={18} />
-                            Discord
-                        </Button>
-                        <Button className="tab-button" size="sm" radius="full" onClick={() => openLinkInBrowser("https://www.youtube.com/@nieronline")}>
-                            <IconBrandYoutube size={18} />
-                            You Tube
-                        </Button>
-                        <Button className="tab-button" size="sm" radius="full" onClick={() => openLinkInBrowser("https://www.paypal.com/donate?campaign_id=FALH4FANVWGYU")}>
-                            <IconCash size={18} />
-                            Donate
-                        </Button>
-                        <Button className="tab-button" size="sm" radius="full" onClick={onInfoOpen}>
-                            <IconInfoSquareRounded size={18} />
-                            Info
-                        </Button>
-                    </div> : null}
-                </div>
+                    <div className="flex flex-col gap-3 w-full">
+                        {
+                            manifests.length ? manifests.map((manifest) => (
+                                <Button
+                                    className={classNames("tab-button justify-between", manifest.id === activeTab ? "active" : null)}
+                                    variant="solid"
+                                    isDisabled={isLoading}
+                                    onClick={() => changeTab(manifest.id)}
+                                    key={manifest.id}
+                                    radius='sm'
+                                >
+                                    <div className='flex flex-col items-start gap-0.5'>
+                                        <span>
+                                            {manifest.name}
+                                        </span>
 
-                <div className="flex gap-4 h-full">
-                    <div className="flex flex-col justify-between gap-3 w-[200px]">
-                        <div className="flex flex-col gap-3 lex">
-                            {
-                                mods.map((mod) => (
-                                    <Button
-                                        className={classNames("tab-button justify-between", mod.id === activeTab ? "active" : null)}
-                                        variant="solid"
-                                        isDisabled={isLoading}
-                                        onClick={() => changeTab(mod.id)}
-                                        key={mod.id}
+                                        <span className='!text-[0.55rem] leading-[0.55rem]'>
+                                            {manifest.author.name}
+                                        </span>
+                                    </div>
+
+                                    {manifest?.type === "mod-dll" ? <Chip
+                                        className={classNames("tab-button chip", manifest.id !== activeTab ? "active" : null)}
+                                        size='sm'
+                                        radius='sm'
                                     >
-                                        {mod.name}
+                                        {!!(manifest as ModDllManifest)?.variations[0]?.version ? `v${(manifest as ModDllManifest)?.variations[0].version}` : 'Soon'}
+                                    </Chip> : null}
+                                </Button>
+                            )) : manifestsState === "loading" ? Array.from({ length: 3 }).map((_, index) => <Skeleton className='rounded-lg w-full h-10 skeleton' key={"skeleton-" + index} />) : (
+                                <div className='text-center'>No mods</div>
+                            )
+                        }
+                    </div>
 
-                                        <Chip
-                                            className={classNames("tab-button", mod.id !== activeTab ? "active" : null)}
-                                            size='sm'
-                                            radius='sm'
-                                        >
-                                            {!!getModManifest(mod.id)?.version ? `v${getModManifest(mod.id)?.version}` : 'Soon'}
-                                        </Chip>
-                                    </Button>
-                                ))
-                            }
-                        </div>
+                    <div className="flex flex-col justify-between gap-3 w-full">
+
 
                         {!isOverlay ? <div className="flex flex-wrap justify-between gap-2">
                             {appConfig && !gamePath ? <div className='flex justify-center gap-1 w-full text-xs'>
@@ -475,25 +563,83 @@ export default function ScreenMain(props: Props) {
                             </div> : null}
                             <Button
                                 className="flex-1 tab-button"
-                                radius="full"
+                                radius="sm"
                                 size="lg"
                                 onClick={runGame}
-                                isDisabled={isLoading || isGameInitializing || isGameOpened || !gamePath}
+                                isDisabled={isLoading || isGameInitializing || isGameOpened || !gamePath || activeGame === "nier-replicant"}
                             >
                                 PLAY
                                 <IconPlayerPlayFilled />
                             </Button>
-                            <Button isIconOnly className="tab-button" radius="full" onClick={onSettingsOpen} size="lg">
+                            <Button
+                                isIconOnly
+                                className="tab-button"
+                                radius="sm"
+                                onClick={onSettingsOpen}
+                                size="lg"
+                                isDisabled={activeGame === "nier-replicant"}
+                            >
                                 <IconSettingsFilled />
                             </Button>
                         </div> : null}
                     </div>
 
-                    {currentMod ? (
+                </div>
+
+                <div className="flex flex-col gap-4 pl-0 w-full h-full">
+                    {currentManifest && currentManifest.links ? (
+                        <div className="flex justify-between items-center">
+                            <div></div>
+                            {/* <Dropdown
+                            classNames={{ content: "min-w-[170px]" }}
+                            radius='sm'
+                            className={classNames("bg-light p-0", activeGame)}
+                        >
+                            <DropdownTrigger>
+                                <Button
+                                    className='tab-button'
+                                    size='sm'
+                                    radius='full'
+                                >
+                                    <Image className='w-6 min-w-6 h-6 min-h-6' src={currentGame.image} />
+
+                                    <span className='font-bold'>
+                                        {currentGame.name}
+                                    </span>
+                                </Button>
+                            </DropdownTrigger>
+                            <DropdownMenu variant="faded" aria-label="Dropdown menu with icons">
+                                {
+                                    games.filter((g) => g.id !== activeGame).map((game) => (
+                                        <DropdownItem
+                                            key={game.id}
+                                            startContent={<Image className='w-8 h-8' radius='sm' src={game.image} />}
+                                            onClick={() => setActiveGame(game.id as any)}
+                                            className='tab-button'
+                                            as={Button}
+                                        >
+                                            <span className='font-bold'>
+                                                {game.name}
+                                            </span>
+                                        </DropdownItem>
+                                    ))
+                                }
+                            </DropdownMenu>
+                        </Dropdown> */}
+
+                            {!isOverlay && currentManifest && !!currentManifest.links?.length ? <div className="flex justify-end gap-2 w-auto">
+                                {
+                                    currentManifest.links.map((link, index) => getManifestLink(link, index))
+                                }
+                            </div> : null}
+                        </div>
+                    ) : null}
+
+                    {activeTab ? (
                         <ModBox
                             appConfig={appConfig}
-                            mod={currentMod}
-                            manifests={manifests}
+                            activeGame={activeGame}
+                            manifest={currentManifest}
                             isGameOpened={isGameOpened}
                             installMod={installMod}
                             updateMod={updateMod}
@@ -507,9 +653,9 @@ export default function ScreenMain(props: Props) {
 
                 {appVersion ? (
                     <div
-                        className="right-0 bottom-0 fixed flex items-center px-[8px] py-[0.5px] text-[var(--nier-bg-light)] text-sm"
+                        className="right-0 bottom-0 fixed flex items-center px-[8px] py-[0.5px] text-[var(--nier-bg-light)] text-xs"
                         style={{ lineHeight: '20px' }}
-                        onDoubleClick={() => setIsEasterEggActive(true)}
+                    // onDoubleClick={() => setIsEasterEggActive(true)}
                     >
                         v{appVersion}
                     </div>
@@ -518,56 +664,33 @@ export default function ScreenMain(props: Props) {
 
             {/* INFO MODAL */}
             <Modal
+                className={activeGame}
+                classNames={{ base: "modal" }}
                 isOpen={isInfoOpen}
                 onOpenChange={onInfoOpenChange}
                 scrollBehavior="inside"
-                classNames={{ base: "modal" }}
                 closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
                 size='2xl'
             >
                 <ModalContent>
                     {() => (
-                        <>
-                            <ModalBody className="gap-2 p-4 pt-2">
-                                <span>
-                                    Mods created by <b>Jasper</b>, <b>Vluurie</b> and <b>Lizardy</b>
-                                </span>
-
-                                <span>
-                                    Gigachad assmbly wizard: <b>Ken Masters</b>
-                                </span>
-
-                                <span>
-                                    Based on frameworks from <b>RaiderB</b>, <b>WoefulWolf</b> and many others
-                                </span>
-
-                                <span>
-                                    Launcher created and designed by <b>RutsuKun</b> but with help from <b>Ken Masters</b>
-                                </span>
-
-                                <span>
-                                    Thanks to whole NieR Automata community and PlatinumGames!
-                                </span>
-
-                                <span>
-                                    This launcher, mod loader and the mods are not affilated with Square Enix or PlatinumGames
-                                </span>
-
-                                <span>
-                                    All rights are reserved by the respective IP owners
-                                </span>
-                            </ModalBody>
-                        </>
+                        <ModalBody
+                            className="gap-2 p-4 pt-2"
+                            dangerouslySetInnerHTML={{
+                                __html: currentManifest.links.find((link) => link.type === "modal")?.modal
+                            }}
+                        />
                     )}
                 </ModalContent>
             </Modal>
 
             {/* SETTINGS MODAL */}
             <Modal
+                className={activeGame}
+                classNames={{ base: "modal" }}
                 isOpen={isSettignsOpen}
                 onOpenChange={onSettingsOpenChange}
                 scrollBehavior="inside"
-                classNames={{ base: "modal" }}
                 closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
             >
                 <ModalContent>
@@ -580,12 +703,6 @@ export default function ScreenMain(props: Props) {
                                 <Input
                                     label="App Data Path"
                                     defaultValue={appDataPath}
-                                    isDisabled
-                                    size="sm"
-                                />
-                                <Input
-                                    label="Mod Loader Path"
-                                    defaultValue={modLoaderPath}
                                     isDisabled
                                     size="sm"
                                 />
@@ -615,10 +732,11 @@ export default function ScreenMain(props: Props) {
 
             {/* INITIALIZATION MODAL */}
             <Modal
+                className={activeGame}
+                classNames={{ base: "modal" }}
                 isOpen={isInitializationOpen}
                 onOpenChange={onInitializationChange}
                 scrollBehavior="inside"
-                classNames={{ base: "modal" }}
                 hideCloseButton
                 isDismissable={false}
             >
@@ -638,10 +756,11 @@ export default function ScreenMain(props: Props) {
 
             {/* UPDATER MODAL */}
             <Modal
+                className={activeGame}
+                classNames={{ base: "modal" }}
                 isOpen={isUpdaterOpen}
                 onOpenChange={onUpdaterChange}
                 scrollBehavior="inside"
-                classNames={{ base: "modal" }}
                 closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
                 hideCloseButton
                 isDismissable={false}

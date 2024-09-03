@@ -1,9 +1,14 @@
-import icon from './../assets/overlay-icon.png';
+import nierAutomataLogo from './../assets/nier-automata-logo.png';
+import nierReplicantLogo from './../assets/nier-replicant-logo.png';
 import { PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { window as tauriWindow } from '@tauri-apps/api';
+import classNames from 'classnames';
+import { GameType } from '../interfaces';
 
 export default function ScreenOverlayButton() {
+    const [activeGame, setActiveGame] = useState<GameType>(null);
+
     const showOverlay = async () => {
         console.log('showOverlay', tauriWindow.getAll());
         const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
@@ -19,7 +24,24 @@ export default function ScreenOverlayButton() {
         }, 300);
     }
 
+    const logo = {
+        "nier-automata": nierAutomataLogo,
+        "nier-replicant": nierReplicantLogo
+    }
+
+    const init = async () => {
+        const currentButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
+        const title = await currentButton.title();
+
+        const game = title.replace(" ", "").split("|")[1];
+
+        setActiveGame(game.trim() as any);
+    }
+
     useEffect(() => {
+
+        init();
+
         const onContextMenu = (event: MouseEvent) => {
             event.preventDefault()
         }
@@ -39,13 +61,13 @@ export default function ScreenOverlayButton() {
 
 
     return (
-        <div className="flex flex-col justify-between items-center w-[55px] h-[75px] overflow-hidden">
+        <div className={classNames("flex flex-col justify-between items-center w-[55px] h-[75px] overflow-hidden", activeGame)}>
             <button
                 data-tauri-drag-region
-                style={{
-                    background: `url(${icon})`,
+                style={activeGame ? {
+                    background: `url(${logo[activeGame]})`,
                     backgroundSize: "cover"
-                }}
+                } : {}}
                 className='rounded-lg min-w-[55px] min-h-[55px] cursor-pointer outline-none'
                 onClick={showOverlay}
             >

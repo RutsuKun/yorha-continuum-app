@@ -7,7 +7,13 @@ import {
     Card,
     CardBody,
     CardHeader,
-    Input
+    Dropdown,
+    DropdownItem,
+    DropdownMenu,
+    DropdownTrigger,
+    Image,
+    Input,
+    Skeleton
 } from '@nextui-org/react';
 import { fetch } from '@tauri-apps/api/http';
 import {
@@ -16,9 +22,10 @@ import {
     IconNews,
     IconTrash
 } from '@tabler/icons-react';
-import { ModInfo, ModManifest } from '../interfaces';
+import { ModDllManifest, ModManifest, ModManifestVariation } from '../interfaces';
 import {
     ReactNode,
+    useCallback,
     useEffect,
     useMemo,
     useState
@@ -43,12 +50,12 @@ interface NewsItem {
 
 interface Props {
     appConfig: AppConfig;
-    mod: ModInfo;
-    manifests: ModManifest[];
+    activeGame: string;
+    manifest: ModManifest;
     isGameOpened: boolean;
-    installMod: (mod: ModManifest) => Promise<void>;
-    updateMod: (mod: ModManifest) => Promise<void>;
-    uninstallMod: (mod: ModManifest) => Promise<void>;
+    installMod: (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
+    updateMod: (mod: ModManifest, variation: ModManifestVariation) => Promise<void>;
+    uninstallMod: (mod: ModManifest, appConfig: AppConfig) => Promise<void>;
     checkChecksumMod: (mod: ModManifest) => Promise<boolean>;
     runGame: () => void;
     setLoading: (loading: boolean) => void;
@@ -56,20 +63,19 @@ interface Props {
 
 export default function ModBox({
     appConfig,
-    mod,
-    manifests,
+    activeGame,
+    manifest,
     isGameOpened,
     installMod,
     updateMod,
     uninstallMod,
-    checkChecksumMod,
     setLoading
 }: Props) {
     const [activeTab, setActiveTab] = useState("mod");
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
-    const [isVerifying, setIsVerifying] = useState(false);
+    const [isVerifying] = useState(false);
 
     const [news, setNews] = useState<NewsItem[]>([]);
     const [updates, setUpdates] = useState<NewsItem[]>([]);
@@ -87,98 +93,102 @@ export default function ModBox({
     }, [activeTab, news, updates]);
 
 
-    const modManifest = useMemo(() => manifests.find((m) => m.id === mod.id), [mod, manifests]);
+    const appData = useMemo(() => appConfig && manifest ? appConfig.installed.mods.find((m) => m.id === manifest.id) : null, [manifest, appConfig]);
 
-    const appData = useMemo(() => appConfig ? appConfig.installedMods.find((m) => m.id === mod.id) : null, [mod, appConfig, modManifest]);
+    const isInstalled = useMemo(() => appConfig && manifest ? !!appConfig.installed.mods.find((m) => m.id === manifest.id) : false, [manifest, appConfig]);
 
-    const isInstalled = useMemo(() => appConfig ? !!appConfig.installedMods.find((m) => m.id === mod.id) : false, [mod, appConfig]);
+    const isReleased = useMemo(() => manifest && manifest.type === "mod-dll" ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
+    const hasUpdate = useMemo(() => appData && manifest && manifest.type === "mod-dll" ? appData.version !== manifest?.variations.find((v) => v.id === appData.variation).version : false, [appData, manifest]);
 
-    const isReleased = useMemo(() => manifests.find((m) => m.id === mod.id)?.version !== null, [mod, manifests]);
-    const hasUpdate = useMemo(() => appData ? appData.version !== modManifest?.version : false, [appData, mod, modManifest]);
+    const variation = useMemo(() => {
+        if (!appData || manifest.type === "mod-loader") {
+            return
+        }
+
+        return manifest.variations.find((v) => v.id === appData.variation)
+    }, [appData, manifest]);
+
 
     const osType = useOsType();
 
 
-    const onAction = async (action: 'install' | 'uninstall' | 'update' | 'check') => {
+    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update' | 'check', variation: ModManifestVariation, appConfig: AppConfig) => {
         try {
             setLoading(true);
             switch (action) {
                 case "install":
                     setIsDownloading(true);
-                    await installMod(modManifest);
+                    await installMod(manifest, variation, appConfig);
                     setIsDownloading(false);
 
-                    setIsVerifying(true);
-                    await checkChecksumMod(modManifest);
-                    setIsVerifying(false);
+                    // setIsVerifying(true);
+                    // await checkChecksumMod(manifest);
+                    // setIsVerifying(false);
                     break;
                 case "uninstall":
                     setIsUninstalling(true);
-                    await uninstallMod(modManifest);
+                    await uninstallMod(manifest, appConfig);
                     setIsUninstalling(false);
                     break;
                 case "update":
                     setIsDownloading(true);
-                    await updateMod(modManifest);
+                    await updateMod(manifest, variation);
                     setIsDownloading(false);
 
-                    setIsVerifying(true);
-                    await checkChecksumMod(modManifest);
-                    setIsVerifying(false);
+                    // setIsVerifying(true);
+                    // await checkChecksumMod(manifest);
+                    // setIsVerifying(false);
                     break;
                 case "check":
-                    setIsVerifying(true);
-                    await checkChecksumMod(modManifest);
-                    setIsVerifying(false);
+                    // setIsVerifying(true);
+                    // await checkChecksumMod(manifest);
+                    // setIsVerifying(false);
                     break;
             }
             setLoading(false);
         } catch (error) {
-            console.log('error', error, modManifest);
+            console.log('error', error, manifest);
         }
-    }
-
+    }, [manifest, appConfig]);
 
     const menu = useMemo((): MenuItem[] => {
-        if (mod.id === "pvp") {
-            return [
-                {
-                    id: "mod",
-                    icon: <IconHome size={20} />,
-                    name: "Mod"
-                },
-                // {
-                //     id: "servers",
-                //     icon: <IconServer size={20} />,
-                //     name: "Servers"
-                // },
-                {
-                    id: "news",
-                    icon: <IconNews size={20} />,
-                    name: `News (${news.length})`
-                },
-                {
-                    id: "updates",
-                    icon: <IconCircleArrowDown size={20} />,
-                    name: `Updates (${updates.length})`
-                },
-            ]
-        }
-
-        return [
+        const list = [
             {
                 id: "mod",
                 icon: <IconHome size={20} />,
                 name: "Mod"
             }
-        ]
-    }, [mod, news, updates]);
+        ];
+
+        if (manifest && manifest.type !== "mod-loader" && manifest.news) {
+            list.push({
+                id: "news",
+                icon: <IconNews size={20} />,
+                name: `News (${news.length})`
+            });
+        }
+
+        if (manifest && manifest.type !== "mod-loader" && manifest.updates) {
+            list.push({
+                id: "updates",
+                icon: <IconCircleArrowDown size={20} />,
+                name: `Updates (${updates.length})`
+            });
+        }
+
+        return list;
+    }, [manifest, news, updates]);
 
     const fetchNews = async () => {
-        const { data } = await fetch<{ [index: string]: NewsItem[] }>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/master/news.json', { method: "GET" });
 
-        if (data[mod.id]) {
-            setNews(data[mod.id]);
+        if (manifest && manifest.type !== "mod-loader" && !manifest.news) {
+            return;
+        }
+
+        const { data } = await fetch<NewsItem[]>((manifest as ModDllManifest).news, { method: "GET" });
+
+        if (data) {
+            setNews(data);
             return;
         }
 
@@ -186,10 +196,15 @@ export default function ModBox({
     }
 
     const fetchUpdates = async () => {
-        const { data } = await fetch<{ [index: string]: NewsItem[] }>('https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/master/updates.json', { method: "GET" });
 
-        if (data[mod.id]) {
-            setUpdates(data[mod.id]);
+        if (manifest && manifest.type !== "mod-loader" && !manifest.updates) {
+            return;
+        }
+
+        const { data } = await fetch<NewsItem[]>((manifest as ModDllManifest).updates, { method: "GET" });
+
+        if (data) {
+            setUpdates(data);
             return;
         }
 
@@ -198,6 +213,11 @@ export default function ModBox({
 
     useEffect(() => {
         setActiveTab("mod");
+
+        if (!manifest) {
+            return;
+        }
+
         fetchNews();
         fetchUpdates();
 
@@ -205,9 +225,9 @@ export default function ModBox({
         setIsUninstalling(false);
 
         if (isInstalled) {
-            onAction("check");
+            onAction("check", variation, appConfig);
         }
-    }, [mod, modManifest])
+    }, [manifest])
 
     useEffect(() => {
         if (activeTab === "news") {
@@ -219,11 +239,129 @@ export default function ModBox({
         }
     }, [activeTab]);
 
+    const getManageModContent = useMemo(() => {
+
+        if (!manifest) {
+            return null
+        }
+
+        if (manifest.type !== "mod-loader" && manifest.variations.length) {
+            if (isInstalled) {
+                if (hasUpdate && !isVerifying) {
+                    return (
+                        <div className="flex gap-3 mt-4">
+                            <Button
+                                className="tab-button"
+                                size="md"
+                                radius="full"
+                                isLoading={isDownloading}
+                                isDisabled={isGameOpened}
+                                onClick={() => onAction('update', variation, appConfig)}
+                            >
+                                {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
+                                {isDownloading ? 'Updating the mod in progress' : `Update ${variation.version} (${variation.size})`}
+                            </Button>
+
+                            <Button
+                                className="tab-button"
+                                size="md"
+                                radius="full"
+                                isLoading={isUninstalling || isVerifying}
+                                isDisabled={isDownloading || isGameOpened}
+                                onClick={() => onAction('uninstall', variation, appConfig)}
+                            >
+                                {!isUninstalling && !isVerifying ? <IconTrash size={18} /> : null}
+                                {isVerifying ? 'Verifying the mod in progress' : `Uninstall (${appData.version})`}
+                            </Button>
+                        </div>
+                    )
+                }
+
+                return (
+                    <Button
+                        className="tab-button"
+                        size="md"
+                        radius="full"
+                        isLoading={isUninstalling || isVerifying || isDownloading}
+                        isDisabled={isDownloading || isGameOpened}
+                        onClick={() => onAction('uninstall', variation, appConfig)}
+                    >
+                        {!isUninstalling && !isVerifying && !isDownloading ? <IconTrash size={18} /> : null}
+                        {isVerifying ? 'Verifying the mod in progress' : isDownloading ? 'Installing the mod in progress' : `Uninstall (${appData.version})`}
+                    </Button>
+                )
+            } else {
+
+                if (manifest.variations.length === 1) {
+                    return (
+                        <Button
+                            className="tab-button"
+                            size="md"
+                            radius="full"
+                            isLoading={isDownloading}
+                            isDisabled={isGameOpened}
+                            onClick={() => onAction("install", manifest.variations[0], appConfig)}
+                        >
+                            {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
+                            {isDownloading ? 'Installing the mod in progress' : `Install`}
+                        </Button>
+                    )
+                }
+
+                return (
+                    <Dropdown
+                        classNames={{ content: "max-w-[400px] min-w-[170px]" }}
+                        radius='sm'
+                        className={classNames("bg-light p-0", activeGame)}
+                        placement="top-start"
+                    >
+                        <DropdownTrigger>
+                            <Button
+                                className="tab-button"
+                                size="md"
+                                radius="full"
+                                isLoading={isDownloading}
+                                isDisabled={isGameOpened}
+                            >
+                                {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
+                                {isDownloading ? 'Installing the mod in progress' : `Install`}
+                            </Button>
+                        </DropdownTrigger>
+                        <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                            {
+                                manifest.variations.map((variation) => (
+                                    <DropdownItem
+                                        key={variation.id}
+                                        className='text-left outline-none tab-button'
+                                        as={Button}
+                                        onClick={() => onAction("install", variation, appConfig)}
+                                    >
+                                        <div className='flex flex-col'>
+                                            <span className='font-bold'>{variation.name} v{variation.version} ({variation.size})</span>
+                                            <span className='text-sm'>{variation.description}</span>
+                                        </div>
+                                    </DropdownItem>
+                                ))
+                            }
+                        </DropdownMenu>
+                    </Dropdown>
+                )
+            }
+        }
+
+        return (
+            <Button className="tab-button" size="md" radius="full" isDisabled>
+                Coming soon
+            </Button>
+        )
+
+    }, [appConfig, manifest, isReleased, isInstalled, isVerifying, isDownloading, isGameOpened, appData, hasUpdate])
+
     return (
         <div
             className="mod-box"
         >
-            <div className="mod-bg" style={{ background: activeTab === "mod" ? `url(${mod.image})` : 'rgba(205, 200, 176, 0.5)' }}></div>
+            <div className="mod-bg"></div>
             <div className="flex flex-col justify-between items-start gap-4 p-4 h-full cursor-default">
 
                 <div className="flex flex-row justify-between w-full">
@@ -257,70 +395,34 @@ export default function ModBox({
                     </Button> */}
                 </div>
 
-                {activeTab === "mod" ? <div className='flex flex-col justify-end items-start gap-5'>
-                    <div className="font-extrabold text-4xl text-white">
-                        NieR Automata: {mod.name}
+                {activeTab === "mod" ? <div className='flex flex-col justify-between items-start gap-1 h-full'>
+
+                    <div className='relative rounded-xl overflow-hidden'>
+                        {manifest ? <Image
+                            src={manifest?.image}
+                            height="280px"
+                        /> : <Skeleton className="rounded-lg w-[492px] h-[280px] skeleton" />}
+
+                        {manifest ? <div className='bottom-0 z-50 absolute px-2 py-4 w-full' style={{ background: "rgba(0,0,0,.4)" }}>
+                            <div className="font-extrabold text-white text-xl">
+                                {manifest?.name}
+                            </div>
+
+                            <p className="w-full max-w-[800px] text-left text-sm">{manifest?.description}</p>
+                        </div> : null}
                     </div>
 
-                    <p className="w-full max-w-[800px] text-left">{mod.description}</p>
+                    <div className='flex flex-col justify-end items-start gap-5'>
 
-                    {!isInstalled ?
-                        !isReleased || !modManifest ? (
-                            <Button className="tab-button" size="md" radius="full" isDisabled>
-                                Coming soon
-                            </Button>) : (
-                            <Button
-                                className="tab-button"
-                                size="md"
-                                radius="full"
-                                isLoading={isDownloading}
-                                isDisabled={isGameOpened}
-                                onClick={() => onAction('install')}
-                            >
-                                {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
-                                {isDownloading ? 'Installing the mod in progress' : `Install (${modManifest?.size})`}
-                            </Button>)
-                        : (
-                            <div className="flex flex-col items-start gap-2">
-                                Installed version: {appData.version}
-                                {hasUpdate ? <span>Available version: {modManifest?.version}</span> : null}
-
-                                <div className="flex gap-3 mt-4">
-                                    {hasUpdate && !isVerifying ? (
-                                        <Button
-                                            className="tab-button"
-                                            size="md"
-                                            radius="full"
-                                            isLoading={isDownloading}
-                                            isDisabled={isGameOpened}
-                                            onClick={() => onAction('update')}
-                                        >
-                                            {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
-                                            {isDownloading ? 'Updating the mod in progress' : `Update (${modManifest?.size})`}
-                                        </Button>
-                                    ) : null}
-                                    <Button
-                                        className="tab-button"
-                                        size="md"
-                                        radius="full"
-                                        isLoading={isUninstalling || isVerifying}
-                                        isDisabled={isDownloading || isGameOpened}
-                                        onClick={() => onAction('uninstall')}
-                                    >
-                                        {!isUninstalling && !isVerifying ? <IconTrash size={18} /> : null}
-                                        {isVerifying ? 'Verifying the mod in progress' : 'Uninstall'}
-                                    </Button>
-                                </div>
-                            </div>
-                        )
-                    }
+                        {getManageModContent}
+                    </div>
                 </div> : null}
 
                 {
                     (activeTab === "news" || activeTab === "updates") ? (
                         <div
                             className='w-full overflow-auto'
-                            style={{ height: osType === "macos" ? "315px" : '342px' }}
+                            style={{ height: osType === "macos" ? "329px" : '356px' }}
                         >
                             {
                                 changelogs.map((item, index) => (

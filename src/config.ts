@@ -1,10 +1,13 @@
 export interface AppConfig {
     gamePath: string;
-    modLoaderPath: string;
-    installedMods: InstalledMod[]
+    installed: {
+        modLoaders: InstalledMod[];
+        mods:  InstalledMod[];
+    }
 }
 
 export interface InstalledMod {
     id: string;
+    variation: string;
     version: string;
 }
