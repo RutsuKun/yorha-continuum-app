@@ -191,6 +191,10 @@ html,
   background: var(--nier-bg-light) !important;
 }
 
+.text-dark {
+  color: var(--nier-bg-dark);
+}
+
 .text-light {
   color: var(--nier-bg-light);
 }

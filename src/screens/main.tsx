@@ -305,7 +305,7 @@ export default function ScreenMain(props: Props) {
 
         console.log('>>main checkUpdates', !!(appConfig && modLoaders))
 
-        if(!(appConfig && modLoaders)) {
+        if (!(appConfig && modLoaders)) {
             return;
         }
 
@@ -589,25 +589,27 @@ export default function ScreenMain(props: Props) {
 
                         {!isOverlay ? <div className="flex flex-wrap justify-between gap-2">
 
-                            <div className='flex justify-center gap-1 w-full'>
-                                <Button
-                                    className="flex-1 tab-button"
-                                    radius="sm"
-                                    size="sm"
-                                    onClick={() => initOverlay(true)}
-                                >
-                                    Init Overlay
-                                </Button>
+                            {import.meta.env.DEV ? (
+                                <div className='flex justify-center gap-1 w-full'>
+                                    <Button
+                                        className="flex-1 tab-button"
+                                        radius="sm"
+                                        size="sm"
+                                        onClick={() => initOverlay(true)}
+                                    >
+                                        Init Overlay
+                                    </Button>
 
-                                <Button
-                                    className="flex-1 tab-button"
-                                    radius="sm"
-                                    size="sm"
-                                    onClick={() => clearOverlay(true)}
-                                >
-                                    Clear Overlay
-                                </Button>
-                            </div>
+                                    <Button
+                                        className="flex-1 tab-button"
+                                        radius="sm"
+                                        size="sm"
+                                        onClick={() => clearOverlay(true)}
+                                    >
+                                        Clear Overlay
+                                    </Button>
+                                </div>
+                            ) : null}
 
                             {appConfig && !gamePath ? <div className='flex justify-center gap-1 w-full text-xs'>
                                 <IconInfoSquareRoundedFilled size={14} />
