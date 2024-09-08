@@ -13,7 +13,7 @@ import {
     shell,
     updater,
     window as tauriWindow
-    } from '@tauri-apps/api';
+} from '@tauri-apps/api';
 import {
     Button,
     Chip,
@@ -27,7 +27,7 @@ import {
     Skeleton,
     Spinner,
     useDisclosure
-    } from '@nextui-org/react';
+} from '@nextui-org/react';
 import { GameType, ModDllManifest, ModManifestLinkType } from '../interfaces';
 import {
     IconBrandDiscord,
@@ -42,7 +42,7 @@ import {
     IconPlayerPlayFilled,
     IconSettingsFilled,
     IconX
-    } from '@tabler/icons-react';
+} from '@tabler/icons-react';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { PhysicalPosition, PhysicalSize, WebviewWindow } from '@tauri-apps/api/window';
 import { register, unregister } from '@tauri-apps/api/globalShortcut';
@@ -54,7 +54,7 @@ import {
     useMemo,
     useRef,
     useState
-    } from 'react';
+} from 'react';
 // import logoHUB from './../assets/nier-hub-logo.png';
 
 // import nierAutomataLogo from './../assets/nier-automata-logo.png';
@@ -98,6 +98,7 @@ export default function ScreenMain(props: Props) {
         installMod,
         updateMod,
         uninstallMod,
+        checkUpdates,
         checkChecksumMod,
         setGamePath
     } = useAppData({ init: true, gameType: activeGame, manifests, modLoaders });
@@ -301,6 +302,17 @@ export default function ScreenMain(props: Props) {
     }, [])
 
     useEffect(() => {
+
+        console.log('>>main checkUpdates', !!(appConfig && modLoaders))
+
+        if(!(appConfig && modLoaders)) {
+            return;
+        }
+
+        checkUpdates();
+    }, [!!(appConfig && modLoaders)]);
+
+    useEffect(() => {
         if (initialization.inProgress) {
             onInitializationOpen();
         } else {
@@ -361,6 +373,11 @@ export default function ScreenMain(props: Props) {
         })
     }
 
+    const closeOverlay = async (overlay: tauriWindow.WebviewWindow, overlayButton: tauriWindow.WebviewWindow) => {
+        await overlay.hide();
+        await overlayButton.unminimize();
+    }
+
     const toggleOverlay = async (overlay: tauriWindow.WebviewWindow, overlayButton: tauriWindow.WebviewWindow) => {
         console.log('toggleOverlay');
 
@@ -369,64 +386,78 @@ export default function ScreenMain(props: Props) {
         console.log('overlay visible', overlayVisible);
 
         if (overlayVisible) {
-            await overlay.hide();
-            await overlayButton.unminimize();
+            await closeOverlay(overlay, overlayButton);
         } else {
             await overlayButton.minimize();
 
             await overlay.setSize(new PhysicalSize(window.screen.width, window.screen.height));
             await overlay.setPosition(new PhysicalPosition(0, 0));
 
-            setTimeout(() => {
-                overlay.show();
+            setTimeout(async () => {
+                await overlay.show();
+                await overlay.setFocus();
             }, 100);
         }
     }
 
+    const initOverlay = useCallback(async (debug = false) => {
+        const overlayButton = await createOverlayButtonWindow(activeGame);
+        const overlay = await createOverlayWindow();
+
+        overlayButtonRef.current = overlayButton;
+        overlayRef.current = overlay;
+
+        if (mainRef.current && !debug) {
+            await mainRef.current.hide();
+        }
+
+        await register("Shift+O", async () => {
+            toggleOverlay(overlay, overlayButton);
+        });
+
+        await overlayButton.setSize(new PhysicalSize(55, 75));
+        await overlayButton.minimize();
+
+        setTimeout(async () => {
+            await overlayButton.show();
+            await overlayButton.unminimize();
+        }, 100);
+
+    }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
+
+    const clearOverlay = useCallback(async (debug = false) => {
+
+        if (overlayButtonRef.current) {
+            await overlayButtonRef.current.minimize();
+            await overlayButtonRef.current.close();
+            overlayButtonRef.current = null;
+        }
+
+        if (overlayRef.current) {
+            await overlayRef.current.hide();
+            await overlayRef.current.close();
+            overlayRef.current = null;
+        }
+
+        if (mainRef.current && !debug) {
+            await mainRef.current.show();
+            await mainRef.current.setFocus();
+        }
+
+        unregister("Shift+O");
+
+    }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
+
     const onGameStatus = useCallback(async (status: "opened" | "closed") => {
         switch (status) {
             case "opened":
-                const overlayButton = await createOverlayButtonWindow(activeGame);
-                const overlay = await createOverlayWindow();
-
-                overlayButtonRef.current = overlayButton;
-                overlayRef.current = overlay;
-
-                if (mainRef.current) {
-                    await mainRef.current.hide();
-                }
-
-                await register("Shift+O", async () => {
-                    toggleOverlay(overlay, overlayButton);
-                });
-
-                await overlayButton.setSize(new PhysicalSize(55, 75));
-                await overlayButton.minimize();
-                await overlayButton.show();
-                await overlayButton.unminimize();
+                initOverlay();
                 break;
             case "closed":
-                if (overlayButtonRef.current) {
-                    await overlayButtonRef.current.minimize();
-                    await overlayButtonRef.current.close();
-                    overlayButtonRef.current = null;
-                }
-
-                if (overlayRef.current) {
-                    await overlayRef.current.hide();
-                    await overlayRef.current.close();
-                    overlayRef.current = null;
-                }
-
-                if (mainRef.current) {
-                    await mainRef.current.show();
-                    await mainRef.current.setFocus();
-                }
-
-                unregister("Shift+O");
+                clearOverlay();
                 break;
         }
-    }, [mainRef, overlayRef, overlayButtonRef, activeGame]);
+    }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
 
     useEffect(() => {
         if (isOverlay) {
@@ -557,6 +588,27 @@ export default function ScreenMain(props: Props) {
 
 
                         {!isOverlay ? <div className="flex flex-wrap justify-between gap-2">
+
+                            <div className='flex justify-center gap-1 w-full'>
+                                <Button
+                                    className="flex-1 tab-button"
+                                    radius="sm"
+                                    size="sm"
+                                    onClick={() => initOverlay(true)}
+                                >
+                                    Init Overlay
+                                </Button>
+
+                                <Button
+                                    className="flex-1 tab-button"
+                                    radius="sm"
+                                    size="sm"
+                                    onClick={() => clearOverlay(true)}
+                                >
+                                    Clear Overlay
+                                </Button>
+                            </div>
+
                             {appConfig && !gamePath ? <div className='flex justify-center gap-1 w-full text-xs'>
                                 <IconInfoSquareRoundedFilled size={14} />
                                 Set game path in settings
@@ -627,7 +679,7 @@ export default function ScreenMain(props: Props) {
                             </DropdownMenu>
                         </Dropdown> */}
 
-                            {!isOverlay && currentManifest && !!currentManifest.links?.length ? <div className="flex justify-end gap-2 w-auto">
+                            {currentManifest && !!currentManifest.links?.length ? <div className="flex justify-end gap-2 w-auto">
                                 {
                                     currentManifest.links.map((link, index) => getManifestLink(link, index))
                                 }
@@ -637,6 +689,7 @@ export default function ScreenMain(props: Props) {
 
                     {activeTab ? (
                         <ModBox
+                            isOverlay={isOverlay}
                             appConfig={appConfig}
                             activeGame={activeGame}
                             manifest={currentManifest}

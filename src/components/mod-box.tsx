@@ -53,6 +53,7 @@ interface Props {
     activeGame: string;
     manifest: ModManifest;
     isGameOpened: boolean;
+    isOverlay: boolean;
     installMod: (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
     updateMod: (mod: ModManifest, variation: ModManifestVariation) => Promise<void>;
     uninstallMod: (mod: ModManifest, appConfig: AppConfig) => Promise<void>;
@@ -62,6 +63,7 @@ interface Props {
 }
 
 export default function ModBox({
+    isOverlay,
     appConfig,
     activeGame,
     manifest,
@@ -412,10 +414,11 @@ export default function ModBox({
                         </div> : null}
                     </div>
 
-                    <div className='flex flex-col justify-end items-start gap-5'>
-
-                        {getManageModContent}
-                    </div>
+                    {!isOverlay ? (
+                        <div className='flex flex-col justify-end items-start gap-5'>
+                            {getManageModContent}
+                        </div>
+                    ) : null}
                 </div> : null}
 
                 {

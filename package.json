@@ -1,7 +1,7 @@
 {
   "name": "tauri-app",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "commonjs",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@nextui-org/react": "^2.4.6",
+    "@sentry/react": "^8.28.0",
     "@tabler/icons-react": "^3.11.0",
     "@tauri-apps/api": "^1.6.0",
     "classnames": "^2.5.1",

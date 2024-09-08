@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
+// pub use discord_sdk as ds;
 use tokio::time::interval;
 use tracing::{error, info};
 
@@ -19,6 +20,17 @@ pub fn set_presence(client: &mut DiscordIpcClient, is_active: bool, start_time: 
     if let Some(timestamp) = start_time {
         activity = activity.timestamps(activity::Timestamps::new().start(timestamp));
     }
+
+
+
+    // std::thread::spawn(move || {
+    //     let rt = tokio::runtime::Runtime::new().unwrap(); 
+
+    //     rt.block_on(async {
+    //         get_username().await;
+    //     });
+    // });
+
 
     // if let Some(party_id) = &*party_id {
     //     info!("has party");
@@ -77,3 +89,29 @@ pub fn start_discord_presence(
         }
     });
 }
+
+// pub async fn get_username() {
+//     let (wheel, handler) = ds::wheel::Wheel::new(Box::new(|err| {
+//         error!(error = ?err, "encountered an error");
+//     }));
+
+//     let mut user = wheel.user();
+
+//     let discord = ds::Discord::new(
+//         ds::DiscordApp::PlainId(1267800792811835446),
+//         ds::Subscriptions::ALL,
+//         Box::new(handler),
+//     )
+//     .expect("unable to create discord client");
+
+//     user.0.changed().await.unwrap();
+
+//     // to use rest api we need access token
+
+//     let user = match &*user.0.borrow() {
+//         ds::wheel::UserState::Connected(user) => user.clone(),
+//         ds::wheel::UserState::Disconnected(err) => panic!("failed to connect to Discord: {}", err),
+//     };
+
+//     info!("[DISCORD] local user is {:#?}", user);
+// }

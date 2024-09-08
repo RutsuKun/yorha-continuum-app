@@ -2,19 +2,44 @@ import ScreenMain from './main';
 import { Button } from '@nextui-org/react';
 import { IconX } from '@tabler/icons-react';
 import { window as tauriWindow } from '@tauri-apps/api';
+import { useEffect } from 'react';
 
 export default function ScreenOverlay() {
 
-    const hideOverlay = () => {
+    const hideOverlay = async () => {
         console.log('showOverlay');
-        const overlayButtonWindow = tauriWindow.getAll().find((w) => w.label === "overlay-button");
-        const currentWindow = tauriWindow.getCurrent();
+        const overlayButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
+        const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
 
-        // currentWindow.minimize();
-        currentWindow.hide();
-
-        overlayButtonWindow.unminimize();
+        await overlay.hide();
+        await overlayButton.unminimize();
     }
+
+    const onKeyUp = (event: KeyboardEvent) => {
+        if(event.key === "Escape") {
+            hideOverlay();
+        }
+    }
+
+    useEffect(() => {
+        const onContextMenu = (event: MouseEvent) => {
+            event.preventDefault()
+        }
+
+        if (import.meta.env.PROD) {
+            document.addEventListener('contextmenu', onContextMenu);
+        }
+
+        window.addEventListener('keyup', onKeyUp);
+
+        return () => {
+            if (import.meta.env.PROD) {
+                document.removeEventListener('contextmenu', onContextMenu);
+            }
+
+            window.removeEventListener('keyup', onKeyUp);
+        }
+    }, []);
 
     return (
         <div className="relative w-screen h-screen overlay-background">
@@ -31,7 +56,7 @@ export default function ScreenOverlay() {
 
                 <div className="flex flex-col">
                     <span className="font-bold text-md">Back to game</span>
-                    <span className="text-xs">SHIFT + O</span>
+                    <span className="text-xs">SHIFT + O / ESC</span>
                 </div>
             </div>
 

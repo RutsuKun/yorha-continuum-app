@@ -1,6 +1,6 @@
 [package]
 name = "tao-app"
-version = "1.1.0"
+version = "1.1.1"
 description = "NieR Automata: Online"
 authors = ["RutsuKun <mateusz@henicz.pl>"]
 edition = "2021"
@@ -32,6 +32,9 @@ tauri-plugin-single-instance = { git = "https://github.com/tauri-apps/plugins-wo
 discord-rich-presence = "0.2.4"
 tracing = "0.1.40"
 tracing-subscriber = "0.3.18"
+ipc = {path = "../../NAMS-ipc"}
+mp-middleware = {path = "../../NAMS-mp/Middleware"}
+discord-sdk = "0.3.8"
 
 [features]
 # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!

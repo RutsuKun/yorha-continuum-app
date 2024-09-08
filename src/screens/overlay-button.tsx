@@ -38,6 +38,7 @@ export default function ScreenOverlayButton() {
         setActiveGame(game.trim() as any);
     }
 
+    
     useEffect(() => {
 
         init();

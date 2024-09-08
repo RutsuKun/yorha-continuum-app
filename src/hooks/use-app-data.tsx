@@ -248,7 +248,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         if (mod.type === "mod-dll" || mod.type === "mod-loader") {
             const filePath = await resolve(mod.type === "mod-dll" ? modsPath : modLoadersPath, mod.file);
 
-            const { data } = await client.get<Uint8Array>(variation.url, {
+            const { data } = await client.get<Uint8Array>(mod.type === "mod-loader" ? mod.url : variation.url, {
                 responseType: ResponseType.Binary,
             })
 
@@ -340,6 +340,34 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
             })
         }
     }, [appConfig, manifests, modLoaders])
+
+    const checkUpdates = useCallback(() => {
+        const modLoadersToUpdate = appConfig.installed.modLoaders.filter((m) => getModLoaderById(m.id).version !== m.version);
+
+        console.log('>> checkUpdates')
+        console.log('>> appConfig.installed.modLoaders ', appConfig.installed.modLoaders);
+        console.log('>> modLoadersToUpdate ', modLoadersToUpdate);
+
+        if(modLoadersToUpdate.length) {
+
+            setInitialization(() => ({
+                inProgress: true,
+                message: 'Updating mod loader in progress'
+            }));
+
+            Promise.all(
+                modLoadersToUpdate.map((m) => updateMod(getModLoaderById(m.id), null))
+            ).then(() => {
+                console.log('ALL MOD LOADERS UPDATED');
+
+                setInitialization(() => ({
+                    inProgress: false,
+                    message: null
+                }));
+            });
+        }
+
+    }, [appConfig, modLoaders]);
 
     const checkChecksumMod = (mod: ModManifest) => {
         return new Promise<boolean>(async (res) => {
@@ -449,6 +477,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         installMod,
         updateMod,
         uninstallMod,
+        checkUpdates,
         checkChecksumMod
     }
 }
