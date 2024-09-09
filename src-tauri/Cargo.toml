@@ -35,6 +35,7 @@ tracing-subscriber = "0.3.18"
 ipc = {path = "../../NAMS-ipc"}
 mp-middleware = {path = "../../NAMS-mp/Middleware"}
 discord-sdk = "0.3.8"
+rfd = "0.14.1"
 
 [features]
 # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!

@@ -94,6 +94,7 @@ export default function ScreenMain(props: Props) {
         modLoadersPath,
         gamePath,
         initialization,
+        getModLoaderInstalledByModManifest,
         getModLoaderById,
         installMod,
         updateMod,
@@ -460,7 +461,7 @@ export default function ScreenMain(props: Props) {
     }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
 
     useEffect(() => {
-        if (isOverlay) {
+        if (isOverlay || import.meta.env.PROD) {
             return;
         }
 
@@ -695,6 +696,7 @@ export default function ScreenMain(props: Props) {
                             appConfig={appConfig}
                             activeGame={activeGame}
                             manifest={currentManifest}
+                            installedModLoader={currentManifest && currentManifest.type === "mod-dll" ? getModLoaderInstalledByModManifest(currentManifest) : null}
                             isGameOpened={isGameOpened}
                             installMod={installMod}
                             updateMod={updateMod}

@@ -9,6 +9,7 @@ import {
 import { fs, invoke, notification } from '@tauri-apps/api';
 import {
     GameType,
+    ModDllManifest,
     ModLoaderManifest,
     ModManifest,
     ModManifestVariation
@@ -46,7 +47,13 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
 
     const modLoaderManifest = useMemo(() => modLoaders.find((m) => m.id === "nao-modloader"), [modLoaders]);
     const modLoaderInstalled = useMemo(() => appConfig ? appConfig.installed.modLoaders.find((m) => m.id === "nao-modloader") : null, [appConfig?.installed]);
+    const getModLoaderInstalledByModManifest = useCallback((manifest: ModDllManifest) => {
+        if (!appConfig) {
+            return null;
+        }
 
+        return appConfig.installed.modLoaders.find((m) => m.id === manifest.requiredModLoader)
+    }, [appConfig?.installed]);
     // const getManifestById = useCallback((id: string) => manifests.length ? manifests.find((m) => m.id === id) : null, [manifests]);
     const getModLoaderById = useCallback((id: string) => modLoaders.length ? modLoaders.find((m) => m.id === id) : null, [modLoaders]);
 
@@ -348,7 +355,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         console.log('>> appConfig.installed.modLoaders ', appConfig.installed.modLoaders);
         console.log('>> modLoadersToUpdate ', modLoadersToUpdate);
 
-        if(modLoadersToUpdate.length) {
+        if (modLoadersToUpdate.length) {
 
             setInitialization(() => ({
                 inProgress: true,
@@ -472,6 +479,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         modLoadersPath,
         gamePath,
         initialization,
+        getModLoaderInstalledByModManifest,
         setGamePath,
         getModLoaderById,
         installMod,

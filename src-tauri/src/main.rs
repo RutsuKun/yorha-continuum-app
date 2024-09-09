@@ -7,8 +7,8 @@ mod ipc;
 use discord::*;
 use ipc::*;
 
+use std::panic;
 use std::process::Command;
-use std::ptr::null_mut;
 use std::sync::{Arc, Mutex};
 use std::thread::{self};
 
@@ -18,7 +18,6 @@ use tracing_subscriber::FmtSubscriber;
 use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayEvent, SystemTrayMenu};
 
 use steamlocate::SteamDir;
-use winapi::um::winuser;
 
 struct PresenceState {
     is_active: Arc<Mutex<bool>>,
@@ -121,9 +120,15 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
                 let game_exe_path = game_exe_path.clone();
 
                 thread::spawn(move || {
+                    let command = if game_exe_path.contains("steamapps") {
+                        format!("start steam://launch/524220")
+                    } else {
+                        format!("start {:?}", game_exe_path)
+                    };
+
                     match Command::new("powershell")
                         .arg("-command")
-                        .arg(&format!("start {:?}", game_exe_path))
+                        .arg(command)
                         .spawn()
                     {
                         Ok(_) => info!("Game launched..."),
@@ -154,22 +159,34 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
     }
 }
 
-pub fn set_panichandler() {
+pub fn init_panic_handler() {
+    unsafe {
+        std::env::set_var("RUST_BACKTRACE", "1");
+    }
+
     std::panic::set_hook(Box::new(|p| {
         let backtrace = std::backtrace::Backtrace::capture();
-        let l_msg: Vec<u16> = format!("{} Backtrace: \n {backtrace}\0", p.to_string())
-            .encode_utf16()
-            .collect();
-        let l_title: Vec<u16> = "Rust panic alert!\0".encode_utf16().collect();
-        unsafe {
-            winapi::um::winuser::MessageBoxW(
-                null_mut(),
-                l_msg.as_ptr(),
-                l_title.as_ptr(),
-                winuser::MB_OK | winuser::MB_ICONINFORMATION,
-            );
-        }
+        let msg = format!("{} Backtrace: \n {backtrace}", p.to_string());
+
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Rust panic alert!")
+            .set_description(&msg)
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
     }));
+}
+
+pub fn test_panic_error() {
+    let result = panic::catch_unwind(|| {
+        panic!("This is a test panic");
+    });
+
+    if result.is_err() {
+        println!("Panic handler został wywołany poprawnie.");
+    } else {
+        println!("Panic nie wystąpił.");
+    }
 }
 
 fn init_logger() {
@@ -249,7 +266,7 @@ fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHan
 }
 
 fn main() {
-    set_panichandler();
+    init_panic_handler();
     init_logger();
 
     let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
@@ -425,7 +442,7 @@ fn main() {
             greet,
             set_window_fullscreen,
             detect_steam_game_path,
-            run_game,
+            run_game
         ]);
 
     #[cfg(target_os = "windows")]

@@ -1,6 +1,5 @@
-import ScreenMain from './main';
 import { Button, Select, SelectItem, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@nextui-org/react';
-import { IconArrowRight, IconArrowRightCircle, IconCircleArrowRightFilled, IconCirclePlusFilled, IconX } from '@tabler/icons-react';
+import { IconCircleArrowRightFilled, IconCirclePlusFilled, IconX } from '@tabler/icons-react';
 import { window as tauriWindow } from '@tauri-apps/api';
 import { useEffect, useState } from 'react';
 import { GameType } from '../interfaces';

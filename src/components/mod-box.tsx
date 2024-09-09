@@ -1,12 +1,13 @@
 import classNames from 'classnames';
 import useOsType from '../hooks/use-os-type';
-import { AppConfig } from '../config';
+import { AppConfig, InstalledMod } from '../config';
 import {
     Avatar,
     Button,
     Card,
     CardBody,
     CardHeader,
+    Chip,
     Dropdown,
     DropdownItem,
     DropdownMenu,
@@ -52,6 +53,7 @@ interface Props {
     appConfig: AppConfig;
     activeGame: string;
     manifest: ModManifest;
+    installedModLoader: InstalledMod;
     isGameOpened: boolean;
     isOverlay: boolean;
     installMod: (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
@@ -67,6 +69,7 @@ export default function ModBox({
     appConfig,
     activeGame,
     manifest,
+    installedModLoader,
     isGameOpened,
     installMod,
     updateMod,
@@ -397,7 +400,7 @@ export default function ModBox({
                     </Button> */}
                 </div>
 
-                {activeTab === "mod" ? <div className='flex flex-col justify-between items-start gap-1 h-full'>
+                {activeTab === "mod" ? <div className='flex flex-col justify-between items-start gap-1 w-full h-full'>
 
                     <div className='relative rounded-xl overflow-hidden'>
                         {manifest ? <Image
@@ -415,8 +418,23 @@ export default function ModBox({
                     </div>
 
                     {!isOverlay ? (
-                        <div className='flex flex-col justify-end items-start gap-5'>
-                            {getManageModContent}
+                        <div className='flex justify-between items-end gap-5 w-full'>
+                            <div className='flex flex-col justify-end items-start gap-5'>
+                                {getManageModContent}
+                            </div>
+
+
+                            {
+                                installedModLoader ? (
+                                    <Chip
+                                        className={classNames("tab-button chip")}
+                                        size='sm'
+                                        radius='sm'
+                                    >
+                                        Installed Mod Loader: {installedModLoader.version}
+                                    </Chip>
+                                ) : null
+                            }
                         </div>
                     ) : null}
                 </div> : null}
