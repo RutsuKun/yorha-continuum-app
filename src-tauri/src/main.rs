@@ -401,7 +401,9 @@ fn main() {
                     Ok(is_minimized) => {
                         if is_minimized {
                             match main_window.unminimize() {
-                                Ok(_) => {}
+                                Ok(_) => {
+                                    let _ = main_window.set_focus();
+                                }
                                 Err(_) => {}
                             }
                         }
@@ -409,8 +411,17 @@ fn main() {
                     Err(_) => {}
                 }
 
-                match main_window.set_focus() {
-                    Ok(_) => {}
+                match main_window.is_visible() {
+                    Ok(is_visible) => {
+                        if is_visible == false {
+                            match main_window.show() {
+                                Ok(_) => {
+                                    let _ = main_window.set_focus();
+                                }
+                                Err(_) => {}
+                            }
+                        }
+                    }
                     Err(_) => {}
                 }
             });
