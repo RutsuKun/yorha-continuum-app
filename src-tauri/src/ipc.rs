@@ -2,19 +2,42 @@ use std::{borrow::Borrow, thread, time::Duration};
 
 use ipc::{command::IpcCommand, connection::Connection};
 use mp_middleware::remoteplayer::PlayerInfo;
+use std::sync::{Arc, Mutex};
 use tracing::*;
 
-pub fn init_ipc() {
+pub fn init_ipc(username: Arc<Mutex<Option<String>>>) {
     info!("[IPC] init_ipc()");
 
     tauri::async_runtime::spawn(async move {
         match Connection::new(true).await {
             Ok(mut connection) => {
+
                 loop {
+
                     match connection.receive_command().await {
+                        
                         Ok(command) => {
                             info!("[IPC] Received command: {:?}", command);
-                            handle_command(connection.borrow(), command).await;
+
+                            let username = username.lock().unwrap().clone();
+
+                            info!("AAAAAA {:?}", username.clone());
+
+                            match command {
+                                IpcCommand::GetPlayerInfo => {
+                                    let _ = connection
+                                        .send_command(ipc::command::IpcCommand::SetPlayerInfo(
+                                            PlayerInfo {
+                                                name: username.clone().unwrap().to_owned(),
+                                                country: "TODO".to_owned(),
+                                                country_code: "TODO".to_owned(),
+                                            },
+                                        ))
+                                        .await;
+                                }
+                                IpcCommand::Ping => {}
+                                IpcCommand::SetPlayerInfo(_) => {}
+                            }
                         }
                         Err(e) => {
                             error!("Failed to receive command: {}", e);
@@ -26,20 +49,4 @@ pub fn init_ipc() {
             Err(_) => {}
         }
     });
-}
-
-pub async fn handle_command(conn: &Connection, command: IpcCommand) {
-    info!("[IPC] handle_command()");
-
-    match command {
-        IpcCommand::GetPlayerInfo => {
-            let _ = conn.send_command(ipc::command::IpcCommand::SetPlayerInfo(PlayerInfo {
-                name: "RutsuKun".to_owned(),
-                country: "Poland".to_owned(),
-                country_code: "PL".to_owned(),
-            })).await;
-        }
-        IpcCommand::Ping => {}
-        IpcCommand::SetPlayerInfo(_) => {}
-    }
 }

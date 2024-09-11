@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
-// pub use discord_sdk as ds;
+pub use discord_sdk as ds;
+use tauri::{AppHandle, Manager};
 use tokio::time::interval;
 use tracing::{error, info};
 
@@ -21,16 +22,13 @@ pub fn set_presence(client: &mut DiscordIpcClient, is_active: bool, start_time: 
         activity = activity.timestamps(activity::Timestamps::new().start(timestamp));
     }
 
-
-
     // std::thread::spawn(move || {
-    //     let rt = tokio::runtime::Runtime::new().unwrap(); 
+    //     let rt = tokio::runtime::Runtime::new().unwrap();
 
     //     rt.block_on(async {
     //         get_username().await;
     //     });
     // });
-
 
     // if let Some(party_id) = &*party_id {
     //     info!("has party");
@@ -90,28 +88,50 @@ pub fn start_discord_presence(
     });
 }
 
-// pub async fn get_username() {
-//     let (wheel, handler) = ds::wheel::Wheel::new(Box::new(|err| {
-//         error!(error = ?err, "encountered an error");
-//     }));
+pub async fn init_discord_username(app: AppHandle) {
+    info!("[Discord Rich Presence] init_discord_username()");
 
-//     let mut user = wheel.user();
+    let (wheel, handler) = ds::wheel::Wheel::new(Box::new(|err| {
+        error!(error = ?err, "encountered an error");
+    }));
 
-//     let discord = ds::Discord::new(
-//         ds::DiscordApp::PlainId(1267800792811835446),
-//         ds::Subscriptions::ALL,
-//         Box::new(handler),
-//     )
-//     .expect("unable to create discord client");
+    let mut user = wheel.user();
 
-//     user.0.changed().await.unwrap();
+    let _discord = ds::Discord::new(
+        ds::DiscordApp::PlainId(1267800792811835446),
+        ds::Subscriptions::ALL,
+        Box::new(handler),
+    )
+    .expect("unable to create discord client");
 
-//     // to use rest api we need access token
+    user.0.changed().await.unwrap();
 
-//     let user = match &*user.0.borrow() {
-//         ds::wheel::UserState::Connected(user) => user.clone(),
-//         ds::wheel::UserState::Disconnected(err) => panic!("failed to connect to Discord: {}", err),
-//     };
+    tauri::async_runtime::spawn(async move {
+        let mut interval = interval(tokio::time::Duration::from_secs(2));
 
-//     info!("[DISCORD] local user is {:#?}", user);
-// }
+        loop {
+            interval.tick().await;
+
+            let user_borrow = user.0.borrow(); 
+
+            let user = match &*user_borrow {
+                ds::wheel::UserState::Connected(user) => Ok(user.clone()),
+                ds::wheel::UserState::Disconnected(err) => {
+                    error!("failed to connect to Discord: {}", err);
+                    Err(err)
+                }
+            };
+
+            // info!("[DISCORD] local user is {:#?}", user);
+
+            match user {
+                Ok(user) => {
+                    app.trigger_global("discord-username", Some(user.username));
+                },
+                Err(err) => {
+                    app.trigger_global("discord-username", Some("Unknown".to_owned()));
+                }
+            }
+        }
+    });
+}

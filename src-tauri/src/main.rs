@@ -22,8 +22,8 @@ use steamlocate::SteamDir;
 struct PresenceState {
     is_active: Arc<Mutex<bool>>,
     start_time: Arc<Mutex<Option<i64>>>,
-    // party_id: Arc<Mutex<Option<String>>>,
-    // party_size: Arc<Mutex<Option<(i32, i32)>>>,
+    username: Arc<Mutex<Option<String>>>, // party_id: Arc<Mutex<Option<String>>>,
+                                          // party_size: Arc<Mutex<Option<(i32, i32)>>>,
 }
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -290,6 +290,7 @@ fn main() {
         .manage(PresenceState {
             is_active: Arc::new(Mutex::new(false)),
             start_time: Arc::new(Mutex::new(None)),
+            username: Arc::new(Mutex::new(Some("Unknown".to_owned()))),
             // party_id: Arc::new(Mutex::new(None)),
             // party_size: Arc::new(Mutex::new(None)),
         })
@@ -395,6 +396,9 @@ fn main() {
         })
         .setup(|app| {
             let main_window = app.get_window("main").unwrap().clone();
+            let is_active = app.state::<PresenceState>().is_active.clone();
+            let start_time = app.state::<PresenceState>().start_time.clone();
+            let username = app.state::<PresenceState>().username.clone();
 
             app.listen_global("single-instance", move |_event| {
                 match main_window.is_minimized() {
@@ -426,10 +430,25 @@ fn main() {
                 }
             });
 
-            init_ipc();
+            init_ipc(username.clone());
 
-            let is_active = app.state::<PresenceState>().is_active.clone();
-            let start_time = app.state::<PresenceState>().start_time.clone();
+            app.listen_global("discord-username", move |_event| {
+                let mut username_lock = username.lock().unwrap();
+
+                if username_lock.clone().unwrap().to_string()
+                    != _event.payload().unwrap().to_string()
+                {
+                    *username_lock = Some(_event.payload().unwrap().to_string());
+
+                    info!(
+                        "NEW USERNAME {}",
+                        username_lock.clone().unwrap().to_string()
+                    );
+                }
+
+                drop(username_lock);
+            });
+
             match init_discord_client() {
                 Ok(client) => {
                     info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
@@ -442,6 +461,15 @@ fn main() {
                     );
                 }
             }
+
+            let app_cloned = app.app_handle().clone();
+
+            thread::spawn(move || {
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                rt.block_on(async {
+                    init_discord_username(app_cloned).await;
+                });
+            });
 
             let state = app.state::<PresenceState>();
 
