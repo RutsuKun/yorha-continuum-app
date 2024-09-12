@@ -11,17 +11,10 @@ pub fn init_ipc(username: Arc<Mutex<Option<String>>>) {
     tauri::async_runtime::spawn(async move {
         match Connection::new(true).await {
             Ok(mut connection) => {
-
                 loop {
-
                     match connection.receive_command().await {
-                        
                         Ok(command) => {
-                            info!("[IPC] Received command: {:?}", command);
-
                             let username = username.lock().unwrap().clone();
-
-                            info!("AAAAAA {:?}", username.clone());
 
                             match command {
                                 IpcCommand::GetPlayerInfo => {
@@ -34,6 +27,7 @@ pub fn init_ipc(username: Arc<Mutex<Option<String>>>) {
                                             },
                                         ))
                                         .await;
+                                    drop(username);
                                 }
                                 IpcCommand::Ping => {}
                                 IpcCommand::SetPlayerInfo(_) => {}

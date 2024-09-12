@@ -264,23 +264,23 @@ fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHan
         }
     });
 }
-
-fn main() {
+#[tokio::main(flavor = "multi_thread", worker_threads = 1)]
+async fn main() {
     init_panic_handler();
     init_logger();
 
-    let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
-    let hide = CustomMenuItem::new("hide".to_string(), "Hide");
-    let close = CustomMenuItem::new("close".to_string(), "Close");
+    // let name = CustomMenuItem::new("name".to_string(), "NieR Automata: Online").disabled();
+    // let hide = CustomMenuItem::new("hide".to_string(), "Hide");
+    // let close = CustomMenuItem::new("close".to_string(), "Close");
 
-    let tray_menu = SystemTrayMenu::new()
-        .add_item(name)
-        .add_item(hide)
-        .add_item(close);
+    // let tray_menu = SystemTrayMenu::new()
+    //     .add_item(name)
+    //     .add_item(hide)
+    //     .add_item(close);
 
-    let tray = SystemTray::new()
-        .with_menu(tray_menu)
-        .with_tooltip("NieR Automata: Online");
+    // let tray = SystemTray::new()
+    //     .with_menu(tray_menu)
+    //     .with_tooltip("NieR Automata: Online");
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -290,110 +290,110 @@ fn main() {
         .manage(PresenceState {
             is_active: Arc::new(Mutex::new(false)),
             start_time: Arc::new(Mutex::new(None)),
-            username: Arc::new(Mutex::new(Some("Unknown".to_owned()))),
+            username: Arc::new(Mutex::new(Some("".to_owned()))),
             // party_id: Arc::new(Mutex::new(None)),
             // party_size: Arc::new(Mutex::new(None)),
         })
-        .system_tray(tray)
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::DoubleClick {
-                position: _,
-                size: _,
-                ..
-            } => {
-                info!("system tray received a double click");
-            }
-            SystemTrayEvent::LeftClick {
-                position: _,
-                size: _,
-                ..
-            } => {
-                let item_handle = app.tray_handle().get_item("hide");
-                let window = app.get_window("main").unwrap();
+        // .system_tray(tray)
+        // .on_system_tray_event(|app, event| match event {
+        //     SystemTrayEvent::DoubleClick {
+        //         position: _,
+        //         size: _,
+        //         ..
+        //     } => {
+        //         info!("system tray received a double click");
+        //     }
+        //     SystemTrayEvent::LeftClick {
+        //         position: _,
+        //         size: _,
+        //         ..
+        //     } => {
+        //         let item_handle = app.tray_handle().get_item("hide");
+        //         let window = app.get_window("main").unwrap();
 
-                let overlay_button = app.get_window("overlay-button");
+        //         let overlay_button = app.get_window("overlay-button");
 
-                if let Some(overlay_button) = overlay_button {
-                    info!(
-                        "overlayButton visible {}",
-                        overlay_button.is_visible().unwrap()
-                    );
+        //         if let Some(overlay_button) = overlay_button {
+        //             info!(
+        //                 "overlayButton visible {}",
+        //                 overlay_button.is_visible().unwrap()
+        //             );
 
-                    if overlay_button.is_visible().unwrap() == false {
-                        item_handle.set_title("Hide").unwrap();
-                        window.unminimize().unwrap();
-                        window.show().unwrap();
-                        window.set_focus().unwrap();
-                        info!("system tray received a left click");
-                    }
-                } else {
-                    item_handle.set_title("Hide").unwrap();
-                    window.unminimize().unwrap();
-                    window.show().unwrap();
-                    window.set_focus().unwrap();
-                    info!("system tray received a left click");
-                }
-            }
-            SystemTrayEvent::MenuItemClick { id, .. } => {
-                let item_handle = app.tray_handle().get_item(&id);
-                match id.as_str() {
-                    "close" => {
-                        std::process::exit(0);
-                    }
-                    "hide" => {
-                        let window = app.get_window("main").unwrap();
-                        let overlay_button = app.get_window("overlay-button");
+        //             if overlay_button.is_visible().unwrap() == false {
+        //                 item_handle.set_title("Hide").unwrap();
+        //                 window.unminimize().unwrap();
+        //                 window.show().unwrap();
+        //                 window.set_focus().unwrap();
+        //                 info!("system tray received a left click");
+        //             }
+        //         } else {
+        //             item_handle.set_title("Hide").unwrap();
+        //             window.unminimize().unwrap();
+        //             window.show().unwrap();
+        //             window.set_focus().unwrap();
+        //             info!("system tray received a left click");
+        //         }
+        //     }
+        //     SystemTrayEvent::MenuItemClick { id, .. } => {
+        //         let item_handle = app.tray_handle().get_item(&id);
+        //         match id.as_str() {
+        //             "close" => {
+        //                 std::process::exit(0);
+        //             }
+        //             "hide" => {
+        //                 let window = app.get_window("main").unwrap();
+        //                 let overlay_button = app.get_window("overlay-button");
 
-                        if window.is_visible().unwrap() {
-                            if cfg!(target_os = "windows") {
-                                window.hide().unwrap();
-                            } else {
-                                window.minimize().unwrap();
-                            }
-                            item_handle.set_title("Show").unwrap();
-                        } else {
-                            if let Some(overlay_button) = overlay_button {
-                                info!(
-                                    "overlayButton visible {}",
-                                    overlay_button.is_visible().unwrap()
-                                );
+        //                 if window.is_visible().unwrap() {
+        //                     if cfg!(target_os = "windows") {
+        //                         window.hide().unwrap();
+        //                     } else {
+        //                         window.minimize().unwrap();
+        //                     }
+        //                     item_handle.set_title("Show").unwrap();
+        //                 } else {
+        //                     if let Some(overlay_button) = overlay_button {
+        //                         info!(
+        //                             "overlayButton visible {}",
+        //                             overlay_button.is_visible().unwrap()
+        //                         );
 
-                                if overlay_button.is_visible().unwrap() == false {
-                                    if cfg!(target_os = "windows") {
-                                        window.show().unwrap();
-                                    } else {
-                                        window.unminimize().unwrap();
-                                    }
-                                    window.set_focus().unwrap();
-                                    item_handle.set_title("Hide").unwrap();
-                                }
-                            } else {
-                                if cfg!(target_os = "windows") {
-                                    window.show().unwrap();
-                                } else {
-                                    window.unminimize().unwrap();
-                                }
-                                window.set_focus().unwrap();
-                                item_handle.set_title("Hide").unwrap();
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
-        })
-        .on_window_event(|event| match event.event() {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                if cfg!(target_os = "windows") {
-                    event.window().hide().unwrap();
-                } else {
-                    event.window().minimize().unwrap();
-                }
-                api.prevent_close();
-            }
-            _ => {}
-        })
+        //                         if overlay_button.is_visible().unwrap() == false {
+        //                             if cfg!(target_os = "windows") {
+        //                                 window.show().unwrap();
+        //                             } else {
+        //                                 window.unminimize().unwrap();
+        //                             }
+        //                             window.set_focus().unwrap();
+        //                             item_handle.set_title("Hide").unwrap();
+        //                         }
+        //                     } else {
+        //                         if cfg!(target_os = "windows") {
+        //                             window.show().unwrap();
+        //                         } else {
+        //                             window.unminimize().unwrap();
+        //                         }
+        //                         window.set_focus().unwrap();
+        //                         item_handle.set_title("Hide").unwrap();
+        //                     }
+        //                 }
+        //             }
+        //             _ => {}
+        //         }
+        //     }
+        //     _ => {}
+        // })
+        // .on_window_event(|event| match event.event() {
+        //     tauri::WindowEvent::CloseRequested { api, .. } => {
+        //         if cfg!(target_os = "windows") {
+        //             event.window().hide().unwrap();
+        //         } else {
+        //             event.window().minimize().unwrap();
+        //         }
+        //         api.prevent_close();
+        //     }
+        //     _ => {}
+        // })
         .setup(|app| {
             let main_window = app.get_window("main").unwrap().clone();
             let is_active = app.state::<PresenceState>().is_active.clone();
@@ -464,11 +464,8 @@ fn main() {
 
             let app_cloned = app.app_handle().clone();
 
-            thread::spawn(move || {
-                let rt = tokio::runtime::Runtime::new().unwrap();
-                rt.block_on(async {
-                    init_discord_username(app_cloned).await;
-                });
+            tokio::task::spawn(async {
+                init_discord_username(app_cloned).await;
             });
 
             let state = app.state::<PresenceState>();
