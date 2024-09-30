@@ -1,6 +1,6 @@
 import nierAutomataLogo from './../assets/nier-automata-logo.png';
 import nierReplicantLogo from './../assets/nier-replicant-logo.png';
-import { PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
+import { currentMonitor, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 import { useEffect, useState } from 'react';
 import { window as tauriWindow } from '@tauri-apps/api';
 import classNames from 'classnames';
@@ -14,9 +14,11 @@ export default function OverlayButtonScreen() {
         const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
         const currentButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
 
+        const monitor = await currentMonitor();
+        
         await currentButton.minimize();
 
-        await overlay.setSize(new PhysicalSize(window.screen.width, window.screen.height));
+        await overlay.setSize(new PhysicalSize(monitor.size.width, monitor.size.height));
         await overlay.setPosition(new PhysicalPosition(0, 0));
 
         setTimeout(async () => {

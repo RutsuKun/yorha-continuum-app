@@ -124,6 +124,7 @@ export interface Lobby {
 }
 
 export interface LobbySettings {
+    arena: keyof typeof Arena;
     input_delay: number;
     allow_podprograms: boolean;
     allow_shooting: boolean;
@@ -134,6 +135,13 @@ export interface LobbySettings {
     xp: number;
     iframe_cap_in_frames: number;
     target_fps: number;
+}
+
+export const Arena = {
+    "Church_Plaza": "Church Plaza",
+    "Tower_Summit": "Tower Summit",
+    "Coloseum": "Coloseum",
+    "Alien_Remains": "Alien Remains"
 }
 
 export const Weapon = {

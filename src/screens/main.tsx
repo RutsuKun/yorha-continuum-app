@@ -40,7 +40,7 @@ import {
     IconX
 } from '@tabler/icons-react';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
-import { PhysicalPosition, PhysicalSize, WebviewWindow } from '@tauri-apps/api/window';
+import { LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow } from '@tauri-apps/api/window';
 import { register, unregister } from '@tauri-apps/api/globalShortcut';
 import { resolve } from '@tauri-apps/api/path';
 import { UpdateResult } from '@tauri-apps/api/updater';
@@ -53,6 +53,8 @@ import {
 } from 'react';
 import { SignIn } from '@clerk/clerk-react';
 import { IdTokenClaims, useLogto } from '@logto/react';
+
+import { currentMonitor } from '@tauri-apps/api/window';
 // import logoHUB from './../assets/nier-hub-logo.png';
 
 // import nierAutomataLogo from './../assets/nier-automata-logo.png';
@@ -358,10 +360,10 @@ export default function MainScreen(props: Props) {
         return new Promise((resolve) => {
             const webview = new WebviewWindow("overlay-button", {
                 title: `NAO - Overlay Button | ${activeGame}`,
-                width: 55,
-                height: 75,
-                maxWidth: 55,
-                maxHeight: 75,
+                width: 100,
+                height: 100,
+                maxWidth: 100,
+                maxHeight: 100,
                 transparent: true,
                 decorations: false,
                 alwaysOnTop: true,
@@ -387,6 +389,8 @@ export default function MainScreen(props: Props) {
     const toggleOverlay = async (overlay: tauriWindow.WebviewWindow, overlayButton: tauriWindow.WebviewWindow) => {
         console.log('toggleOverlay');
 
+        const monitor = await currentMonitor();
+
         const overlayVisible = await overlay.isVisible();
 
         console.log('overlay visible', overlayVisible);
@@ -396,9 +400,9 @@ export default function MainScreen(props: Props) {
         } else {
             await overlayButton.minimize();
 
-            await overlay.setSize(new PhysicalSize(window.screen.width, window.screen.height));
+            await overlay.setSize(new PhysicalSize(monitor.size.width, monitor.size.height));
             await overlay.setPosition(new PhysicalPosition(0, 0));
-            
+
             setTimeout(async () => {
                 await overlay.show();
                 await overlay.setFocus();
@@ -421,7 +425,7 @@ export default function MainScreen(props: Props) {
             toggleOverlay(overlay, overlayButton);
         });
 
-        await overlayButton.setSize(new PhysicalSize(55, 75));
+        await overlayButton.setSize(new LogicalSize(55, 75));
         await overlayButton.minimize();
 
         setTimeout(async () => {
@@ -580,7 +584,7 @@ export default function MainScreen(props: Props) {
                                         </span>
 
                                         <span className='!text-[0.55rem] leading-[0.55rem]'>
-                                            {manifest.author.name}
+                                            {manifest.author?.name}
                                         </span>
                                     </div>
 

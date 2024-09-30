@@ -237,6 +237,7 @@ export default function OverlayScreen() {
             if (current_lobby) {
                 const { settings: {
                     input_delay,
+                    arena,
                     allow_podprograms,
                     allow_shooting,
                     pods_enabled,
@@ -249,6 +250,7 @@ export default function OverlayScreen() {
                 } } = current_lobby;
                 settingsReset();
                 setSettingsValue("input_delay", input_delay, { shouldDirty: false });
+                setSettingsValue("arena", arena, { shouldDirty: false });
                 setSettingsValue("allow_podprograms", allow_podprograms, { shouldDirty: false });
                 setSettingsValue("allow_shooting", allow_shooting, { shouldDirty: false });
                 setSettingsValue("pods_enabled", pods_enabled, { shouldDirty: false });
@@ -374,7 +376,7 @@ export default function OverlayScreen() {
     let isProd = import.meta.env.PROD;
 
     return (
-        <div className={classNames("relative w-screen h-screen overlay-background", activeGame)}>
+        <div className={classNames("w-screen h-screen overlay-background overflow-hidden fixed top-0 left-0", activeGame)}>
 
             <Modal
                 className={"nier-automata"}
@@ -417,7 +419,7 @@ export default function OverlayScreen() {
             </div>
 
             <div
-                className="top-[50%] left-[50%] fixed flex gap-3 rounded-lg w-auto h-[600px] overflow-hidden"
+                className="top-[50%] left-[50%] fixed flex gap-3 rounded-lg w-auto h-auto overflow-hidden"
                 style={{
                     transform: 'translate(-50%, -50%)'
                 }}
@@ -692,6 +694,7 @@ export default function OverlayScreen() {
                             </div>
 
                             <div className='flex flex-col gap-2 p-2 h-full'>
+
                                 <Controller
                                     control={settingsControl}
                                     name='input_delay'
@@ -713,6 +716,28 @@ export default function OverlayScreen() {
                                         </Select>
                                     )}
                                 />
+
+                                {/* <Controller
+                                    control={settingsControl}
+                                    name='arena'
+                                    render={({ field }) => (
+                                        <Select
+                                            label="Arena"
+                                            className="max-w-xs"
+                                            size='sm'
+                                            selectedKeys={field.value ? [String(field.value)] : []}
+                                            onChange={(e) => setSettingsValue("arena", e.target.value as keyof typeof Arena, { shouldDirty: true })}
+                                        >
+                                            {
+                                                Object.keys(Arena).map((p) => (
+                                                    <SelectItem key={p} value={p}>
+                                                        {Arena[p]}
+                                                    </SelectItem>
+                                                ))
+                                            }
+                                        </Select>
+                                    )}
+                                /> */}
 
                                 <Controller
                                     control={settingsControl}

@@ -138,7 +138,15 @@ export default function ModBox({
 
     const isReleased = useMemo(() => manifest && manifest.type === "mod-dll" ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
     const hasUpdate = useMemo(() => appData && manifest && manifest.type === "mod-dll" ? appData.version !== manifest?.variations.find((v) => v.id === appData.variation).version : false, [appData, manifest]);
-    const hasModLoaderUpdate = useMemo(() => installedModLoader ? installedModLoader.version !== getModLoaderById(installedModLoader.id).version : false, [appData, manifest]);
+    const hasModLoaderUpdate = useMemo(() => {
+        const modLoader = installedModLoader ? getModLoaderById(installedModLoader.id) : null;
+
+        if (!modLoader) {
+            return false;
+        }
+
+        return installedModLoader ? installedModLoader.version !== modLoader.version : false
+    }, [appData, manifest]);
 
     const variation = useMemo(() => {
         if (!appData || manifest.type === "mod-loader") {
