@@ -373,6 +373,19 @@ export default function OverlayScreen() {
         return "(S)";
     }
 
+    const currentLobbyHasEnoughPlayers = useMemo(() => {
+        if (import.meta.env.DEV) {
+            return true
+        }
+
+        if (sessionState === SessionState.Init) {
+            return currentLobby.players.length > 1
+        }
+
+        return true;
+
+    }, [currentLobby]);
+
     let isProd = import.meta.env.PROD;
 
     return (
@@ -917,7 +930,7 @@ export default function OverlayScreen() {
                                     <Button
                                         className='flex-1 tab-button'
                                         size='sm'
-                                        isDisabled={(currentLobby.players.length < 2 || currentLobby.players.length > 2) && !import.meta.env.DEV}
+                                        isDisabled={!currentLobbyHasEnoughPlayers}
                                         onClick={() => startGame()}
                                     >
 
