@@ -1,30 +1,36 @@
-import ScreenMain from './screens/main';
-import ScreenOverlay from './screens/overlay';
-import ScreenOverlayButton from './screens/overlay-button';
+import AuthScreen from './screens/auth';
+import MainScreen from './screens/main';
+import OverlayButtonScreen from './screens/overlay-button';
+import OverlayScreen from './screens/overlay';
+import SplashScreen from './screens/splash';
 import { NextUIProvider } from '@nextui-org/react';
 import { Toaster } from 'sonner';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { window as tauriWindow } from '@tauri-apps/api';
 import './App.css';
 
 function App() {
   const windowRef = useRef<tauriWindow.WebviewWindow>(tauriWindow.getCurrent());
 
-  const getScreen = () => {
+  const screen = useMemo(() => {
     switch (windowRef.current.label) {
+      case "splashscreen":
+        return <SplashScreen />
       case "main":
-        return <ScreenMain />
+        return <MainScreen />
       case "overlay-button":
-        return <ScreenOverlayButton />
+        return <OverlayButtonScreen />
       case "overlay":
-        return <ScreenOverlay />
+        return <OverlayScreen />
+      case "auth":
+        return <AuthScreen />
     }
-  }
+  }, [windowRef.current])
 
   return (
     <NextUIProvider>
       <Toaster position='top-center' richColors />
-      {getScreen()}
+      {screen}
     </NextUIProvider>
   );
 }

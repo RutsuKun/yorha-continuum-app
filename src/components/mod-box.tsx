@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import useOsType from '../hooks/use-os-type';
+// import useOsType from '../hooks/use-os-type';
 import { AppConfig, InstalledMod } from '../config';
 import {
     Avatar,
@@ -7,23 +7,43 @@ import {
     Card,
     CardBody,
     CardHeader,
-    Chip,
     Dropdown,
     DropdownItem,
     DropdownMenu,
+    DropdownSection,
     DropdownTrigger,
     Image,
     Input,
-    Skeleton
+    Modal,
+    ModalBody,
+    ModalContent,
+    Skeleton,
+    Spinner,
+    useDisclosure
 } from '@nextui-org/react';
 import { fetch } from '@tauri-apps/api/http';
 import {
+    IconArrowDown,
+    IconBrandDiscord,
+    IconBrandPatreon,
+    IconBrandPaypal,
+    IconBrandYoutube,
+    IconCash,
     IconCircleArrowDown,
+    IconCpu,
+    IconGitBranch,
     IconHome,
+    IconInfoCircle,
+    IconInfoCircleFilled,
+    IconInfoSmall,
+    IconMenu2,
     IconNews,
-    IconTrash
+    IconPlayerPlayFilled,
+    IconSettingsFilled,
+    IconTrashFilled,
+    IconX
 } from '@tabler/icons-react';
-import { ModDllManifest, ModManifest, ModManifestVariation } from '../interfaces';
+import { ModDllManifest, ModLoaderManifest, ModManifest, ModManifestLinkType, ModManifestVariation } from '../interfaces';
 import {
     ReactNode,
     useCallback,
@@ -31,6 +51,7 @@ import {
     useMemo,
     useState
 } from 'react';
+import { shell } from '@tauri-apps/api';
 
 interface MenuItem {
     id: string;
@@ -54,14 +75,19 @@ interface Props {
     activeGame: string;
     manifest: ModManifest;
     installedModLoader: InstalledMod;
+    isGameInitializing: boolean;
     isGameOpened: boolean;
     isOverlay: boolean;
+    gamePath: string;
+    isLoading: boolean;
+    getModLoaderById: (id: string) => ModLoaderManifest;
     installMod: (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
     updateMod: (mod: ModManifest, variation: ModManifestVariation) => Promise<void>;
     uninstallMod: (mod: ModManifest, appConfig: AppConfig) => Promise<void>;
     checkChecksumMod: (mod: ModManifest) => Promise<boolean>;
     runGame: () => void;
     setLoading: (loading: boolean) => void;
+    openSettings: () => void;
 }
 
 export default function ModBox({
@@ -70,13 +96,21 @@ export default function ModBox({
     activeGame,
     manifest,
     installedModLoader,
+    isGameInitializing,
     isGameOpened,
+    gamePath,
+    isLoading,
+    getModLoaderById,
     installMod,
     updateMod,
     uninstallMod,
-    setLoading
+    setLoading,
+    runGame,
+    openSettings
 }: Props) {
     const [activeTab, setActiveTab] = useState("mod");
+
+    const { isOpen: isInfoOpen, onOpen: onInfoOpen, onOpenChange: onInfoOpenChange } = useDisclosure();
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -104,6 +138,7 @@ export default function ModBox({
 
     const isReleased = useMemo(() => manifest && manifest.type === "mod-dll" ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
     const hasUpdate = useMemo(() => appData && manifest && manifest.type === "mod-dll" ? appData.version !== manifest?.variations.find((v) => v.id === appData.variation).version : false, [appData, manifest]);
+    const hasModLoaderUpdate = useMemo(() => installedModLoader ? installedModLoader.version !== getModLoaderById(installedModLoader.id).version : false, [appData, manifest]);
 
     const variation = useMemo(() => {
         if (!appData || manifest.type === "mod-loader") {
@@ -113,32 +148,33 @@ export default function ModBox({
         return manifest.variations.find((v) => v.id === appData.variation)
     }, [appData, manifest]);
 
+    const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isVerifying && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isVerifying, isGameOpened, gamePath]);
 
-    const osType = useOsType();
+    // const osType = useOsType();
 
 
-    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update' | 'check', variation: ModManifestVariation, appConfig: AppConfig) => {
+    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update' | 'check', manifest: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         try {
             setLoading(true);
             switch (action) {
                 case "install":
-                    setIsDownloading(true);
+                    setIsDownloading(() => true);
                     await installMod(manifest, variation, appConfig);
-                    setIsDownloading(false);
+                    setIsDownloading(() => false);
 
                     // setIsVerifying(true);
                     // await checkChecksumMod(manifest);
                     // setIsVerifying(false);
                     break;
                 case "uninstall":
-                    setIsUninstalling(true);
+                    setIsUninstalling(() => true);
                     await uninstallMod(manifest, appConfig);
-                    setIsUninstalling(false);
+                    setIsUninstalling(() => false);
                     break;
                 case "update":
-                    setIsDownloading(true);
+                    setIsDownloading(() => true);
                     await updateMod(manifest, variation);
-                    setIsDownloading(false);
+                    setIsDownloading(() => false);
 
                     // setIsVerifying(true);
                     // await checkChecksumMod(manifest);
@@ -153,6 +189,9 @@ export default function ModBox({
             setLoading(false);
         } catch (error) {
             console.log('error', error, manifest);
+            setLoading(false);
+            setIsDownloading(() => false);
+            setIsUninstalling(() => false);
         }
     }, [manifest, appConfig]);
 
@@ -226,13 +265,13 @@ export default function ModBox({
         fetchNews();
         fetchUpdates();
 
-        setIsDownloading(false);
-        setIsUninstalling(false);
+        setIsDownloading(() => false);
+        setIsUninstalling(() => false);
 
         if (isInstalled) {
-            onAction("check", variation, appConfig);
+            onAction("check", manifest, variation, appConfig);
         }
-    }, [manifest])
+    }, [manifest?.id])
 
     useEffect(() => {
         if (activeTab === "news") {
@@ -244,7 +283,7 @@ export default function ModBox({
         }
     }, [activeTab]);
 
-    const getManageModContent = useMemo(() => {
+    const getManageModButton = useMemo(() => {
 
         if (!manifest) {
             return null
@@ -252,125 +291,142 @@ export default function ModBox({
 
         if (manifest.type !== "mod-loader" && manifest.variations.length) {
             if (isInstalled) {
-                if (hasUpdate && !isVerifying) {
-                    return (
-                        <div className="flex gap-3 mt-4">
-                            <Button
-                                className="tab-button"
-                                size="md"
-                                radius="full"
-                                isLoading={isDownloading}
-                                isDisabled={isGameOpened}
-                                onClick={() => onAction('update', variation, appConfig)}
-                            >
-                                {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
-                                {isDownloading ? 'Updating the mod in progress' : `Update ${variation.version} (${variation.size})`}
-                            </Button>
-
-                            <Button
-                                className="tab-button"
-                                size="md"
-                                radius="full"
-                                isLoading={isUninstalling || isVerifying}
-                                isDisabled={isDownloading || isGameOpened}
-                                onClick={() => onAction('uninstall', variation, appConfig)}
-                            >
-                                {!isUninstalling && !isVerifying ? <IconTrash size={18} /> : null}
-                                {isVerifying ? 'Verifying the mod in progress' : `Uninstall (${appData.version})`}
-                            </Button>
-                        </div>
-                    )
-                }
-
-                return (
-                    <Button
-                        className="tab-button"
-                        size="md"
-                        radius="full"
-                        isLoading={isUninstalling || isVerifying || isDownloading}
-                        isDisabled={isDownloading || isGameOpened}
-                        onClick={() => onAction('uninstall', variation, appConfig)}
-                    >
-                        {!isUninstalling && !isVerifying && !isDownloading ? <IconTrash size={18} /> : null}
-                        {isVerifying ? 'Verifying the mod in progress' : isDownloading ? 'Installing the mod in progress' : `Uninstall (${appData.version})`}
-                    </Button>
-                )
-            } else {
-
-                if (manifest.variations.length === 1) {
+                if ((hasUpdate || hasModLoaderUpdate) && !isVerifying) {
                     return (
                         <Button
-                            className="tab-button"
-                            size="md"
+                            className="px-[10px] w-[250px] lg tab-button"
+                            size="lg"
                             radius="full"
-                            isLoading={isDownloading}
                             isDisabled={isGameOpened}
-                            onClick={() => onAction("install", manifest.variations[0], appConfig)}
+                            onClick={() => { if (!isDownloading) { hasModLoaderUpdate ? onAction('update', getModLoaderById(installedModLoader.id), variation, appConfig) : onAction('update', manifest, variation, appConfig) } }}
                         >
-                            {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
-                            {isDownloading ? 'Installing the mod in progress' : `Install`}
+                            <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
+                                {!isDownloading ? <IconArrowDown size={24} className='transition-all' /> : <Spinner size='sm' color='current' />}
+                            </div>
+
+                            <span>
+                                {isDownloading ? hasModLoaderUpdate ? "Updating Mod Loader" : 'Updating Mod' : hasModLoaderUpdate ? "Update Mod Loader" : "Update Mod"}
+                            </span>
                         </Button>
                     )
                 }
 
                 return (
-                    <Dropdown
-                        classNames={{ content: "max-w-[400px] min-w-[170px]" }}
-                        radius='sm'
-                        className={classNames("bg-light p-0", activeGame)}
-                        placement="top-start"
+                    <Button
+                        className="px-[10px] w-[250px] lg tab-button"
+                        radius="full"
+                        size="lg"
+                        isDisabled={!gamePath || isGameOpened}
+                        onClick={canRunGame ? runGame : null}
                     >
-                        <DropdownTrigger>
-                            <Button
-                                className="tab-button"
-                                size="md"
-                                radius="full"
-                                isLoading={isDownloading}
-                                isDisabled={isGameOpened}
-                            >
-                                {!isDownloading ? <IconCircleArrowDown size={18} /> : null}
-                                {isDownloading ? 'Installing the mod in progress' : `Install`}
-                            </Button>
-                        </DropdownTrigger>
-                        <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
-                            {
-                                manifest.variations.map((variation) => (
-                                    <DropdownItem
-                                        key={variation.id}
-                                        className='text-left outline-none tab-button'
-                                        as={Button}
-                                        onClick={() => onAction("install", variation, appConfig)}
-                                    >
-                                        <div className='flex flex-col'>
-                                            <span className='font-bold'>{variation.name} v{variation.version} ({variation.size})</span>
-                                            <span className='text-sm'>{variation.description}</span>
-                                        </div>
-                                    </DropdownItem>
-                                ))
-                            }
-                        </DropdownMenu>
-                    </Dropdown>
+
+                        <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
+                            {!isUninstalling && !isVerifying && !isDownloading ? <IconPlayerPlayFilled className='transition-all' size={24} /> : <Spinner size='sm' color='current' />}
+                        </div>
+                        <span>
+                            {isVerifying ? 'Verifying Mod' : isDownloading ? 'Installing Mod' : `Play Game`}
+                        </span>
+                    </Button>
+                )
+            } else {
+                return (
+                    <Button
+                        className="px-[10px] w-[250px] lg tab-button"
+                        size="lg"
+                        radius="full"
+                        isDisabled={isGameOpened}
+                        onClick={() => !isDownloading ? onAction("install", manifest, manifest.variations[0], appConfig) : null}
+                    >
+                        <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
+                            {!isDownloading ? <IconArrowDown className='transition-all' size={24} /> : <Spinner size='sm' color='current' />}
+                        </div>
+                        <span>
+                            {isDownloading ? 'Installing Mod' : `Install Mod`}
+                        </span>
+                    </Button>
                 )
             }
         }
 
         return (
-            <Button className="tab-button" size="md" radius="full" isDisabled>
-                Coming soon
+            <Button className="px-[10px] w-[250px] lg tab-button" size="lg" radius="full" isDisabled>
+                <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
+                    <IconInfoSmall className='transition-all' size={36} />
+                </div>
+                <span>
+                    Coming soon
+                </span>
             </Button>
         )
 
-    }, [appConfig, manifest, isReleased, isInstalled, isVerifying, isDownloading, isGameOpened, appData, hasUpdate])
+    }, [appConfig, manifest, isReleased, isInstalled, isVerifying, isDownloading, isGameOpened, appData, hasUpdate, hasModLoaderUpdate])
+
+    const openLinkInBrowser = (link: string) => {
+        shell.open(link);
+    }
+
+    const getIconByName = (name: string) => {
+        switch (name) {
+            case "discord":
+                return <IconBrandDiscord size={18} />
+            case "youtube":
+                return <IconBrandYoutube size={18} />
+            case "cash":
+                return <IconCash size={18} />
+            case "paypal":
+                return <IconBrandPaypal size={18} />
+            case "patreon":
+                return <IconBrandPatreon size={18} />
+            case "info-square-rounded":
+                return <IconInfoCircle size={18} />
+            default:
+                return null
+        }
+    }
+
+    const getManifestLink = (link: ModManifestLinkType, index: number) => {
+        switch (link.type) {
+            case "link":
+                return (
+                    <Button
+                        className="tab-button"
+                        size="sm"
+                        radius="full"
+                        onClick={() => openLinkInBrowser(link.link)}
+                        key={index}
+                    >
+                        {getIconByName(link.icon)}
+                        {link.name}
+                    </Button>
+                )
+            case "modal":
+                return (
+                    <Button
+                        className="tab-button"
+                        size="sm"
+                        radius="full"
+                        onClick={onInfoOpen}
+                        key={index}
+                        isIconOnly={!link.name}
+                    >
+                        {getIconByName(link.icon)}
+                        {link.name ? link.name : null}
+                    </Button>
+                )
+            default:
+                return null
+        }
+    }
 
     return (
         <div
             className="mod-box"
         >
             <div className="mod-bg"></div>
-            <div className="flex flex-col justify-between items-start gap-4 p-4 h-full cursor-default">
+            <div className="flex flex-col items-start gap-4 p-4 h-full cursor-default">
 
                 <div className="flex flex-row justify-between w-full">
-                    <div className="flex flex-row gap-3">
+                    <div className="flex gap-3">
                         {
                             menu.map((item) => (
                                 <Button
@@ -400,39 +456,163 @@ export default function ModBox({
                     </Button> */}
                 </div>
 
-                {activeTab === "mod" ? <div className='flex flex-col justify-between items-start gap-1 w-full h-full'>
+                {activeTab === "mod" ? <div className='flex flex-col items-start gap-4 w-full h-full'>
 
-                    <div className='relative rounded-xl overflow-hidden'>
+                    <div className='relative rounded-xl w-full overflow-hidden select-none'>
                         {manifest ? <Image
                             src={manifest?.image}
-                            height="280px"
-                        /> : <Skeleton className="rounded-lg w-[492px] h-[280px] skeleton" />}
+                            width="100%"
+                            height="360px"
+                            classNames={{ wrapper: "max-w-none" }}
+                            draggable={false}
+                            style={{
+                                width: "100%",
+                                height: "360px",
+                                objectFit: "cover"
+                            }}
+                        /> : <Skeleton className="rounded-lg w-[632px] h-[360px] skeleton" />}
 
-                        {manifest ? <div className='bottom-0 z-50 absolute px-2 py-4 w-full' style={{ background: "rgba(0,0,0,.4)" }}>
-                            <div className="font-extrabold text-white text-xl">
+                        {manifest ? <div className='bottom-0 z-50 absolute p-4 w-full' style={{ background: "rgba(78, 75, 66, 0.8)" }}>
+                            <div className="font-extrabold text-light text-xl">
                                 {manifest?.name}
                             </div>
 
-                            <p className="w-full max-w-[800px] text-left text-sm">{manifest?.description}</p>
+                            <p className="w-full max-w-[800px] text-left text-light text-sm">{manifest?.description}</p>
+
+                            {manifest && !!manifest.links?.length ? (
+                                <div className="flex justify-start gap-2 mt-4 w-auto">
+                                    {
+                                        manifest.links.map((link, index) => getManifestLink(link, index))
+                                    }
+                                </div>
+                            ) : null}
                         </div> : null}
                     </div>
 
                     {!isOverlay ? (
-                        <div className='flex justify-between items-end gap-5 w-full'>
-                            <div className='flex flex-col justify-end items-start gap-5'>
-                                {getManageModContent}
-                            </div>
-
+                        <div className='flex flex-1 justify-between items-end gap-2 w-full'>
 
                             {
-                                installedModLoader ? (
-                                    <Chip
-                                        className={classNames("tab-button chip")}
-                                        size='sm'
-                                        radius='sm'
-                                    >
-                                        Installed Mod Loader: {installedModLoader.version}
-                                    </Chip>
+                                manifest ? (
+                                    <div className='flex flex-wrap gap-2'>
+                                        {appConfig && !gamePath ? (
+                                            <div className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                                <IconInfoCircleFilled size={20} />
+                                                <div className='flex items-center text-sm'>
+                                                    Set game path in
+
+                                                    <Button
+                                                        className='ml-2 h-[18px] active tab-button'
+                                                        size='sm'
+                                                        radius='full'
+                                                        onClick={openSettings}
+                                                    >
+                                                        Settings
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : null}
+
+
+                                        {
+                                            appConfig && (installedModLoader || manifest && manifest.type !== "mod-loader" && manifest.variations.length > 1) ? (
+                                                <div className='flex justify-end gap-2 min-w-0 select-none'>
+                                                    {appConfig && installedModLoader ? (
+                                                        <div className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                                            <IconCpu size={20} />
+                                                            <div className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
+                                                                Mod Loader {installedModLoader.version}
+                                                            </div>
+                                                        </div>
+                                                    ) : null}
+
+                                                    {appConfig && manifest && manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
+                                                        <div className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md' title={variation.name}>
+                                                            <IconGitBranch size={20} style={{ flexShrink: "0" }} />
+                                                            <div className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
+                                                                {variation.name} {appData.version}
+                                                            </div>
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            ) : null}
+                                    </div>
+                                ) : null}
+
+                            {
+                                manifest ? (
+                                    <div className='flex justify-end gap-2'>
+
+                                        {getManageModButton}
+
+                                        <Dropdown
+                                            classNames={{ content: "max-w-[400px] min-w-[120px]" }}
+                                            radius='sm'
+                                            className={classNames("bg-light p-0", activeGame)}
+                                            placement="top-start"
+                                        >
+                                            <DropdownTrigger>
+                                                <Button
+                                                    className="active lg lg tab-button"
+                                                    size="md"
+                                                    radius="full"
+                                                    isDisabled={isGameOpened}
+                                                    isIconOnly
+                                                >
+                                                    <IconMenu2 size={26} />
+                                                </Button>
+                                            </DropdownTrigger>
+                                            <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                                                {isInstalled ? (
+                                                    <DropdownItem
+                                                        className='text-left outline-none tab-button'
+                                                        as={Button}
+                                                        startContent={<IconTrashFilled size={16} />}
+                                                        onClick={() => onAction("uninstall", manifest, variation, appConfig)}
+                                                    >
+                                                        <b>Uninstall</b>
+                                                    </DropdownItem>
+                                                ) : null
+                                                }
+
+                                                <DropdownItem
+                                                    className='text-left outline-none tab-button'
+                                                    as={Button}
+                                                    startContent={<IconSettingsFilled size={16} />}
+                                                    onClick={openSettings}
+                                                >
+                                                    <b>Settings</b>
+                                                </DropdownItem>
+
+                                                {
+                                                    manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
+                                                        <DropdownSection
+                                                            title="Switch to"
+                                                            classNames={{ heading: "text-light font-bold text-center", base: "bg-dark rounded-lg p-1 my-1 text-center" }}
+                                                        >
+                                                            {
+                                                                manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
+                                                                    <DropdownItem
+                                                                        key={variation.id}
+                                                                        className='text-left outline-none outlined tab-button-dark'
+                                                                        as={Button}
+                                                                        isDisabled={isDownloading}
+                                                                        onClick={() => onAction("install", manifest, variation, appConfig)}
+                                                                    >
+                                                                        <div className='flex flex-col'>
+                                                                            <span className='font-bold text-center'>{variation.name} {variation.version}</span>
+                                                                            {/* <span className='text-sm'>{variation.description}</span> */}
+                                                                        </div>
+                                                                    </DropdownItem>
+                                                                ))
+                                                            }
+
+                                                        </DropdownSection>
+                                                    ) : null
+                                                }
+                                            </DropdownMenu>
+                                        </Dropdown>
+                                    </div>
                                 ) : null
                             }
                         </div>
@@ -443,7 +623,6 @@ export default function ModBox({
                     (activeTab === "news" || activeTab === "updates") ? (
                         <div
                             className='w-full overflow-auto'
-                            style={{ height: osType === "macos" ? "329px" : '356px' }}
                         >
                             {
                                 changelogs.map((item, index) => (
@@ -531,6 +710,28 @@ export default function ModBox({
                     ) : null
                 }
             </div>
+
+            {/* INFO MODAL */}
+            <Modal
+                className={activeGame}
+                classNames={{ base: "modal" }}
+                isOpen={isInfoOpen}
+                onOpenChange={onInfoOpenChange}
+                scrollBehavior="inside"
+                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
+                size='2xl'
+            >
+                <ModalContent>
+                    {() => (
+                        <ModalBody
+                            className="gap-2 p-4 pt-2"
+                            dangerouslySetInnerHTML={{
+                                __html: manifest.links.find((link) => link.type === "modal")?.modal
+                            }}
+                        />
+                    )}
+                </ModalContent>
+            </Modal>
         </div>
     )
 }

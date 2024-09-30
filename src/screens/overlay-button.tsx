@@ -6,7 +6,7 @@ import { window as tauriWindow } from '@tauri-apps/api';
 import classNames from 'classnames';
 import { GameType } from '../interfaces';
 
-export default function ScreenOverlayButton() {
+export default function OverlayButtonScreen() {
     const [activeGame, setActiveGame] = useState<GameType>(null);
 
     const showOverlay = async () => {
@@ -19,9 +19,10 @@ export default function ScreenOverlayButton() {
         await overlay.setSize(new PhysicalSize(window.screen.width, window.screen.height));
         await overlay.setPosition(new PhysicalPosition(0, 0));
 
-        setTimeout(() => {
-            overlay.show();
-        }, 300);
+        setTimeout(async () => {
+            await overlay.show();
+            await overlay.setFocus();
+        }, 100);
     }
 
     const logo = {
@@ -38,7 +39,7 @@ export default function ScreenOverlayButton() {
         setActiveGame(game.trim() as any);
     }
 
-    
+
     useEffect(() => {
 
         init();
@@ -63,19 +64,34 @@ export default function ScreenOverlayButton() {
 
     return (
         <div className={classNames("flex flex-col justify-between items-center w-[55px] h-[75px] overflow-hidden", activeGame)}>
-            <button
-                data-tauri-drag-region
-                style={activeGame ? {
-                    background: `url(${logo[activeGame]})`,
-                    backgroundSize: "cover"
-                } : {}}
-                className='rounded-lg min-w-[55px] min-h-[55px] cursor-pointer outline-none'
-                onClick={showOverlay}
-            >
+            {
+                import.meta.env.DEV ? (
+                    <button
+                        data-tauri-drag-region
+                        style={activeGame ? {
+                            background: `url(${logo[activeGame]})`,
+                            backgroundSize: "cover"
+                        } : {}}
+                        className='rounded-lg min-w-[55px] min-h-[55px] cursor-pointer outline-none'
+                        onClick={showOverlay}
+                    >
 
-            </button>
+                    </button>
+                ) : (
+                    <button
+                        style={activeGame ? {
+                            background: `url(${logo[activeGame]})`,
+                            backgroundSize: "cover"
+                        } : {}}
+                        className='rounded-lg min-w-[55px] min-h-[55px] cursor-pointer outline-none'
+                        onClick={showOverlay}
+                    >
 
-            <span className="flex justify-center items-center bg-dark rounded-md w-full h-[16px] font-bold text-[0.65rem] text-center text-nier-light pointer-events-none">SHIFT + O</span>
+                    </button>
+                )
+            }
+
+            <span className="flex justify-center items-center bg-dark rounded-md w-full h-[16px] font-bold text-[0.65rem] text-center text-nier-light pointer-events-none">Insert</span>
         </div>
     )
 }

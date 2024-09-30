@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { LogtoProvider, LogtoConfig } from '@logto/react';
 
 Sentry.init({
   dsn: "https://f635b27460e474043f2c52267aba576d@o1089884.ingest.us.sentry.io/4507917619494912",
@@ -19,8 +20,16 @@ Sentry.init({
   replaysOnErrorSampleRate: 1.0, // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.
 });
 
+const config: LogtoConfig = {
+  endpoint: import.meta.env.DEV ? "https://n259sh.logto.app/" : "https://tbnf2e.logto.app/",
+  appId: import.meta.env.DEV ? "yesgxxbm1mv338rlxjmdv" : "ox1qalwhl2bbs03p6i7jz",
+};
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   // <React.StrictMode>
+  <LogtoProvider config={config}>
     <App />
+  </LogtoProvider>
+
   // </React.StrictMode>,
 );

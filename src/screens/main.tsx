@@ -10,13 +10,16 @@ import {
     app,
     dialog,
     invoke,
-    shell,
     updater,
     window as tauriWindow
 } from '@tauri-apps/api';
 import {
     Button,
     Chip,
+    Dropdown,
+    DropdownItem,
+    DropdownMenu,
+    DropdownTrigger,
     Image,
     Input,
     Modal,
@@ -26,21 +29,14 @@ import {
     ModalHeader,
     Skeleton,
     Spinner,
-    useDisclosure
+    useDisclosure,
+    User
 } from '@nextui-org/react';
-import { GameType, ModDllManifest, ModManifestLinkType } from '../interfaces';
+import { GameType, ModDllManifest } from '../interfaces';
 import {
-    IconBrandDiscord,
-    IconBrandPatreon,
-    IconBrandPaypal,
-    IconBrandYoutube,
-    IconCash,
     IconCircleArrowDown,
     IconFileFilled,
-    IconInfoCircle,
-    IconInfoSquareRoundedFilled,
-    IconPlayerPlayFilled,
-    IconSettingsFilled,
+    IconKey,
     IconX
 } from '@tabler/icons-react';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
@@ -55,6 +51,8 @@ import {
     useRef,
     useState
 } from 'react';
+import { SignIn } from '@clerk/clerk-react';
+import { IdTokenClaims, useLogto } from '@logto/react';
 // import logoHUB from './../assets/nier-hub-logo.png';
 
 // import nierAutomataLogo from './../assets/nier-automata-logo.png';
@@ -69,7 +67,7 @@ interface Props {
     isOverlay?: boolean;
 }
 
-export default function ScreenMain(props: Props) {
+export default function MainScreen(props: Props) {
     const { isOverlay } = props || { isOverlay: false };
 
     const mainRef = useRef<tauriWindow.WebviewWindow>();
@@ -79,7 +77,7 @@ export default function ScreenMain(props: Props) {
     const [appVersion, setAppVersion] = useState<string>();
 
     const [activeGame] = useState<GameType>("nier-automata");
-    const [activeTab, setActiveTab] = useState("pvp");
+    const [activeTab, setActiveTab] = useState("nao-pvp");
 
     const {
         manifests,
@@ -99,27 +97,29 @@ export default function ScreenMain(props: Props) {
         installMod,
         updateMod,
         uninstallMod,
-        checkUpdates,
         checkChecksumMod,
         setGamePath
     } = useAppData({ init: true, gameType: activeGame, manifests, modLoaders });
+
+    const { signOut, isAuthenticated, getIdTokenClaims } = useLogto();
+    const [user, setUser] = useState<IdTokenClaims>();
 
     const [isLoading, setIsLoading] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
 
     // const [appConfig, setAppConfig] = useState<AppConfig>();
-    const { isOpen: isInfoOpen, onOpen: onInfoOpen, onOpenChange: onInfoOpenChange } = useDisclosure();
+
     const { isOpen: isSettignsOpen, onOpen: onSettingsOpen, onOpenChange: onSettingsOpenChange } = useDisclosure();
     const { isOpen: isUpdaterOpen, onOpen: onUpdaterOpen, onOpenChange: onUpdaterChange, onClose: onUpdaterClose } = useDisclosure();
     const { isOpen: isInitializationOpen, onOpen: onInitializationOpen, onOpenChange: onInitializationChange, onClose: onInitializationClose } = useDisclosure();
+    const { isOpen: isAuthOpen, onOpenChange: onAuthChange } = useDisclosure();
     const [updaterManifest, setUpdaterManifest] = useState<UpdateResult["manifest"]>(null);
-    const [updaterUnlistenFn, setUpdaterUnlistenFn] = useState<UnlistenFn>();
 
     const [gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
     const [gameStatusUnlistenFn, setGameStatusUnlistenFn] = useState<UnlistenFn>();
 
-    // const [isEasterEggActive, setIsEasterEggActive] = useState(false);
+    const [isEasterEggActive, setIsEasterEggActive] = useState(false);
 
     // async function greet() {
     //   // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
@@ -184,9 +184,7 @@ export default function ScreenMain(props: Props) {
         }
     }
 
-    const openLinkInBrowser = (link: string) => {
-        shell.open(link);
-    }
+
 
     const checkGameStatus = async () => {
         if (gameStatusUnlistenFn && typeof gameStatusUnlistenFn === "function") {
@@ -231,10 +229,10 @@ export default function ScreenMain(props: Props) {
         } catch (error) { }
     }
 
-    const checkUpdate = async () => {
+    const checkAppUpdate = async () => {
         const result = await updater.checkUpdate();
 
-        console.log('[updater] result', result);
+        console.log('[APP UPDATER] result', result);
         if (result.shouldUpdate) {
             setUpdaterManifest(result.manifest);
             onUpdaterOpen();
@@ -252,37 +250,21 @@ export default function ScreenMain(props: Props) {
             return;
         }
 
-        checkUpdate();
-
-        const unlisten = await updater.onUpdaterEvent((result) => {
-            console.log('[updater] event', result);
-        });
-
-        setUpdaterUnlistenFn(unlisten);
-
+        checkAppUpdate();
         checkGameStatus();
     }
 
     const updateLauncher = async () => {
         await updater.installUpdate();
-        checkUpdate();
+        checkAppUpdate();
     }
 
     useEffect(() => {
-        // invoke("open_devtools");
-        // invoke("set_window_fullscreen");
-        // appWindow.getCurrent().maximize(); 
-
         init();
-
-        return () => {
-            if (!!updaterUnlistenFn && typeof updaterUnlistenFn === "function") {
-                updaterUnlistenFn();
-            }
-        }
     }, [])
 
     useEffect(() => {
+        console.log("DUPA8");
         const onContextMenu = (event: MouseEvent) => {
             event.preventDefault()
         }
@@ -293,25 +275,32 @@ export default function ScreenMain(props: Props) {
 
         mainRef.current = tauriWindow.getAll().find((w) => w.label === "main");
 
+        listen("authenticated", () => {
+            location.reload();
+        });
+
+        const check = () => {
+            console.log("[APP] CHECK LATEST DATA");
+            fetchManifests();
+            checkAppUpdate();
+        }
+
+        listen("tauri://focus", () => {
+            console.log("[APP] MAIN WINDOW FOCUS");
+            check();
+        });
+
+        const polling = setInterval(check, 10000);
+
         return () => {
             if (!import.meta.env.PROD) {
                 return;
             }
 
+            clearInterval(polling);
             document.removeEventListener('contextmenu', onContextMenu);
         }
     }, [])
-
-    useEffect(() => {
-
-        console.log('>>main checkUpdates', !!(appConfig && modLoaders))
-
-        if (!(appConfig && modLoaders)) {
-            return;
-        }
-
-        checkUpdates();
-    }, [!!(appConfig && modLoaders)]);
 
     useEffect(() => {
         if (initialization.inProgress) {
@@ -321,26 +310,42 @@ export default function ScreenMain(props: Props) {
         }
     }, [initialization])
 
-    useEffect(() => {
-        if (document.visibilityState === "visible") {
-            fetchManifests();
-            checkUpdate();
-        }
-    }, [document.visibilityState])
+    const createAuthWindow = (): Promise<tauriWindow.WebviewWindow> => {
+        return new Promise((resolve) => {
+            const webview = new WebviewWindow("auth", {
+                "title": "Auth - NieR Automata: Online",
+                "width": 400,
+                "height": import.meta.env.PROD ? 600 : 710,
+                "visible": true,
+                "resizable": false,
+                "focus": true,
+                "skipTaskbar": false,
+                "center": true,
+                "url": import.meta.env.PROD ? "https://tauri.localhost/auth" : "http://localhost:1420/auth"
+            });
+
+            webview.once('tauri://created', function () {
+                resolve(webview);
+            })
+        })
+    }
 
     const createOverlayWindow = (): Promise<tauriWindow.WebviewWindow> => {
         return new Promise((resolve) => {
             const webview = new WebviewWindow("overlay", {
-                "title": "NAO - Overlay",
-                "width": window.screen.width,
-                "height": window.screen.height,
-                "transparent": true,
-                "decorations": false,
-                "alwaysOnTop": true,
-                "visible": false,
-                "resizable": false,
-                "focus": true,
-                "skipTaskbar": true
+                title: "NAO - Overlay",
+                width: window.screen.width,
+                height: window.screen.height,
+                transparent: true,
+                decorations: false,
+                alwaysOnTop: true,
+                visible: false,
+                resizable: false,
+                skipTaskbar: true,
+                maximized: true,
+                fileDropEnabled: false,
+                x: 0,
+                y: 0
             });
 
             webview.once('tauri://created', function () {
@@ -352,20 +357,20 @@ export default function ScreenMain(props: Props) {
     const createOverlayButtonWindow = (activeGame: string): Promise<tauriWindow.WebviewWindow> => {
         return new Promise((resolve) => {
             const webview = new WebviewWindow("overlay-button", {
-                "title": `NAO - Overlay Button | ${activeGame}`,
-                "width": 55,
-                "height": 75,
-                "maxWidth": 55,
-                "maxHeight": 75,
-                "transparent": true,
-                "decorations": false,
-                "alwaysOnTop": true,
-                "visible": false,
-                "resizable": false,
-                "focus": true,
-                "skipTaskbar": true,
-                "x": window.screen.width - 55 - 20,
-                "y": 20
+                title: `NAO - Overlay Button | ${activeGame}`,
+                width: 55,
+                height: 75,
+                maxWidth: 55,
+                maxHeight: 75,
+                transparent: true,
+                decorations: false,
+                alwaysOnTop: true,
+                visible: false,
+                resizable: false,
+                skipTaskbar: true,
+                fileDropEnabled: false,
+                x: window.screen.width - 55 - 20,
+                y: 20
             });
 
             webview.once('tauri://created', function () {
@@ -393,7 +398,7 @@ export default function ScreenMain(props: Props) {
 
             await overlay.setSize(new PhysicalSize(window.screen.width, window.screen.height));
             await overlay.setPosition(new PhysicalPosition(0, 0));
-
+            
             setTimeout(async () => {
                 await overlay.show();
                 await overlay.setFocus();
@@ -412,7 +417,7 @@ export default function ScreenMain(props: Props) {
             await mainRef.current.hide();
         }
 
-        await register("Shift+O", async () => {
+        await register("Insert", async () => {
             toggleOverlay(overlay, overlayButton);
         });
 
@@ -428,6 +433,8 @@ export default function ScreenMain(props: Props) {
 
     const clearOverlay = useCallback(async (debug = false) => {
 
+        const splash = await tauriWindow.getAll().find((w) => w.label === "splashscreen");
+
         if (overlayButtonRef.current) {
             await overlayButtonRef.current.minimize();
             await overlayButtonRef.current.close();
@@ -440,12 +447,12 @@ export default function ScreenMain(props: Props) {
             overlayRef.current = null;
         }
 
-        if (mainRef.current && !debug) {
+        if (mainRef.current && !debug && !splash) {
             await mainRef.current.show();
             await mainRef.current.setFocus();
         }
 
-        unregister("Shift+O");
+        unregister("Insert");
 
     }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
 
@@ -461,7 +468,7 @@ export default function ScreenMain(props: Props) {
     }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
 
     useEffect(() => {
-        if (isOverlay || import.meta.env.PROD) {
+        if (isOverlay) {
             return;
         }
 
@@ -473,81 +480,87 @@ export default function ScreenMain(props: Props) {
         }
     }, [gameStatus]);
 
+    // useEffect(() => {
+    //     if (!manifests.length) {
+    //         return;
+    //     }
+
+    //     setActiveTab(manifests[0].id);
+    // }, [activeGame, manifests]);
+
     useEffect(() => {
-        if (!manifests.length) {
-            return;
+        (async () => {
+            if (isAuthenticated) {
+                const claims = await getIdTokenClaims();
+                setUser(claims);
+            }
+        })();
+    }, [getIdTokenClaims, isAuthenticated]);
+
+    useEffect(() => {
+        if (!isAuthenticated || !user) {
+            invoke('set_force_username', { username: "" });
+            return
         }
 
-        setActiveTab(manifests[0].id);
-    }, [activeGame, manifests]);
+        // const hasDiscordProvider = user.externalAccounts.find((a) => a.provider === "discord");
+
+        // if (!!hasDiscordProvider) {
+        //     invoke('set_force_username', { username: hasDiscordProvider.firstName ? `${hasDiscordProvider.firstName} (Discord)` : `${hasDiscordProvider.username} (Discord)` });
+        //     return;
+        // }
+
+        invoke('set_force_username', { username: user.name ? user.name : user.username });
+    }, [isAuthenticated, user]);
 
     const currentManifest = useMemo(() => manifests.length ? manifests.find((m) => m.id === activeTab) : null, [activeTab, manifests]);
 
-    const getIconByName = (name: string) => {
-        switch (name) {
-            case "discord":
-                return <IconBrandDiscord size={18} />
-            case "youtube":
-                return <IconBrandYoutube size={18} />
-            case "cash":
-                return <IconCash size={18} />
-            case "paypal":
-                return <IconBrandPaypal size={18} />
-            case "patreon":
-                return <IconBrandPatreon size={18} />
-            case "info-square-rounded":
-                return <IconInfoCircle size={18} />
-            default:
-                return null
-        }
-    }
+    const windowAction = (action: "minimize" | "close") => {
+        const main = tauriWindow.getCurrent();
 
-    const getManifestLink = (link: ModManifestLinkType, index: number) => {
-        switch (link.type) {
-            case "link":
-                return (
-                    <Button
-                        className="tab-button"
-                        size="sm"
-                        radius="full"
-                        onClick={() => openLinkInBrowser(link.link)}
-                        key={index}
-                    >
-                        {getIconByName(link.icon)}
-                        {link.name}
-                    </Button>
-                )
-            case "modal":
-                return (
-                    <Button
-                        className="tab-button"
-                        size="sm"
-                        radius="full"
-                        onClick={onInfoOpen}
-                        key={index}
-                        isIconOnly={!link.name}
-                    >
-                        {getIconByName(link.icon)}
-                        {link.name ? link.name : null}
-                    </Button>
-                )
-            default:
-                return null
+        switch (action) {
+            case "minimize":
+                main.minimize();
+                break;
+            case "close":
+                main.close();;
         }
     }
 
     return (
         <>
-            {!isOverlay ? <div data-tauri-drag-region style={{ width: '100%', height: getTitleVarHeightByOsType() }}></div> : null}
-            <div className={classNames("flex gap-4 app p-2", activeGame)} style={{ height: isOverlay ? '100%' : `calc(100vh - ${getTitleVarHeightByOsType()})` }}>
-                <div className="app-bg">
+            {!isOverlay ? <div data-tauri-drag-region className='top-0 z-20 fixed w-full h-6'></div> : null}
+            <div className={classNames("flex gap-4 app p-2 rounded-xl overflow-hidden", activeGame)} style={{ height: isOverlay ? '100%' : `calc(100vh - ${getTitleVarHeightByOsType()})` }}>
+                <div className="bg-dark app-bg rounded-xl overflow-hidden">
                     <img src={bg[activeGame]} />
+                </div>
+
+                <div className='top-4 right-4 z-30 absolute flex gap-2'>
+                    <Button
+                        className='tab-button'
+                        isIconOnly
+                        size='sm'
+                        onClick={() => windowAction("minimize")}
+                    >
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M17 12H11.5H6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+
+                    </Button>
+                    <Button
+                        className='tab-button'
+                        isIconOnly
+                        size='sm'
+                        onClick={() => windowAction("close")}
+                    >
+                        <IconX />
+                    </Button>
                 </div>
 
                 <div className='flex flex-col justify-between items-center p-2 rounded-xl w-[250px] min-w-[250px] h-full nav'>
 
-                    <div className='flex flex-col items-center gap-2 w-full'>
-                        <Image className='my-2 w-[235px]' radius='none' src={logoNAO} />
+                    <div className='flex flex-col items-center gap-2 w-full select-none'>
+                        <Image className='my-2 w-[235px]' radius='none' src={logoNAO} data-tauri-drag-region />
                     </div>
 
                     <div className="flex flex-col gap-3 w-full">
@@ -612,40 +625,64 @@ export default function ScreenMain(props: Props) {
                                 </div>
                             ) : null}
 
-                            {appConfig && !gamePath ? <div className='flex justify-center gap-1 w-full text-xs'>
-                                <IconInfoSquareRoundedFilled size={14} />
-                                Set game path in settings
-                            </div> : null}
-                            <Button
-                                className="flex-1 tab-button"
-                                radius="sm"
-                                size="lg"
-                                onClick={runGame}
-                                isDisabled={isLoading || isGameInitializing || isGameOpened || !gamePath || activeGame === "nier-replicant"}
-                            >
-                                PLAY
-                                <IconPlayerPlayFilled />
-                            </Button>
-                            <Button
-                                isIconOnly
-                                className="tab-button"
-                                radius="sm"
-                                onClick={onSettingsOpen}
-                                size="lg"
-                                isDisabled={activeGame === "nier-replicant"}
-                            >
-                                <IconSettingsFilled />
-                            </Button>
                         </div> : null}
+
+                        {
+                            (!isAuthenticated || !user) ? (
+                                <Button className='tab-button' size='sm' radius='sm' onClick={() => createAuthWindow()}>
+                                    <IconKey size={18} />
+                                    Sign In
+                                </Button>
+                            ) : (
+                                <Dropdown
+                                    placement="top-start"
+                                    classNames={{ content: "min-w-[234px]" }}
+                                    radius='sm'
+                                    className={classNames("bg-light p-0 select-none", activeGame)}>
+                                    <DropdownTrigger>
+                                        <User
+                                            as="button"
+                                            avatarProps={{
+                                                src: user.picture,
+                                                style: {
+                                                    width: "24px",
+                                                    height: "24px"
+                                                }
+                                            }}
+                                            className="justify-between p-2 transition-transform select-none tab-button"
+                                            classNames={{
+                                                wrapper: "flex-1 flex-row justify-center items-center flex-wrap",
+                                                name: "mr-2",
+                                                description: "text-none"
+                                            }}
+                                            name={user.name ? user.name : user.username}
+                                            description={user.name && user.username ? `(@${user.username})` : null}
+
+                                        />
+                                    </DropdownTrigger>
+                                    <DropdownMenu aria-label="User Actions" variant="flat">
+                                        <DropdownItem
+                                            key="logout"
+                                            color="danger"
+                                            onClick={() => signOut(import.meta.env.PROD ? "https://tauri.localhost" : "http://localhost:1420")}
+                                            className='tab-button'
+                                            as={Button}
+                                        >
+                                            Log Out
+                                        </DropdownItem>
+                                    </DropdownMenu>
+                                </Dropdown>
+                            )
+                        }
+
                     </div>
 
                 </div>
 
                 <div className="flex flex-col gap-4 pl-0 w-full h-full">
-                    {currentManifest && currentManifest.links ? (
-                        <div className="flex justify-between items-center">
-                            <div></div>
-                            {/* <Dropdown
+
+                    {/* <div className="flex justify-between items-center">
+                        <Dropdown
                             classNames={{ content: "min-w-[170px]" }}
                             radius='sm'
                             className={classNames("bg-light p-0", activeGame)}
@@ -680,15 +717,11 @@ export default function ScreenMain(props: Props) {
                                     ))
                                 }
                             </DropdownMenu>
-                        </Dropdown> */}
+                        </Dropdown>
 
-                            {currentManifest && !!currentManifest.links?.length ? <div className="flex justify-end gap-2 w-auto">
-                                {
-                                    currentManifest.links.map((link, index) => getManifestLink(link, index))
-                                }
-                            </div> : null}
-                        </div>
-                    ) : null}
+                        
+                    </div> */}
+
 
                     {activeTab ? (
                         <ModBox
@@ -697,49 +730,34 @@ export default function ScreenMain(props: Props) {
                             activeGame={activeGame}
                             manifest={currentManifest}
                             installedModLoader={currentManifest && currentManifest.type === "mod-dll" ? getModLoaderInstalledByModManifest(currentManifest) : null}
+                            isGameInitializing={isGameInitializing}
                             isGameOpened={isGameOpened}
+                            gamePath={gamePath}
+                            isLoading={isLoading}
+                            getModLoaderById={getModLoaderById}
                             installMod={installMod}
                             updateMod={updateMod}
                             uninstallMod={uninstallMod}
                             checkChecksumMod={checkChecksumMod}
                             setLoading={setIsLoading}
                             runGame={runGame}
+                            openSettings={onSettingsOpen}
                         />
                     ) : null}
                 </div>
 
                 {appVersion ? (
                     <div
-                        className="right-0 bottom-0 fixed flex items-center px-[8px] py-[0.5px] text-[var(--nier-bg-light)] text-xs"
+                        className="right-0 bottom-0 fixed flex items-center px-[8px] py-[0.5px] text-[var(--nier-bg-light)] text-xs select-none"
                         style={{ lineHeight: '20px' }}
-                    // onDoubleClick={() => setIsEasterEggActive(true)}
+                        onDoubleClick={() => setIsEasterEggActive(true)}
                     >
                         v{appVersion}
                     </div>
                 ) : null}
             </div>
 
-            {/* INFO MODAL */}
-            <Modal
-                className={activeGame}
-                classNames={{ base: "modal" }}
-                isOpen={isInfoOpen}
-                onOpenChange={onInfoOpenChange}
-                scrollBehavior="inside"
-                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
-                size='2xl'
-            >
-                <ModalContent>
-                    {() => (
-                        <ModalBody
-                            className="gap-2 p-4 pt-2"
-                            dangerouslySetInnerHTML={{
-                                __html: currentManifest.links.find((link) => link.type === "modal")?.modal
-                            }}
-                        />
-                    )}
-                </ModalContent>
-            </Modal>
+
 
             {/* SETTINGS MODAL */}
             <Modal
@@ -757,6 +775,37 @@ export default function ScreenMain(props: Props) {
                                 <span className="h-6">Settings</span>
                             </ModalHeader>
                             <ModalBody className="p-4 pt-2">
+                                {isEasterEggActive ? (
+                                    <Button
+                                        onClick={() => invoke('open_devtools')}
+                                    >
+                                        Open DevTools
+                                    </Button>
+                                ) : null}
+                                {isEasterEggActive ? (
+                                    <Input
+                                        label="Build MODE"
+                                        defaultValue={import.meta.env.MODE}
+                                        isDisabled
+                                        size="sm"
+                                    />
+                                ) : null}
+                                {isEasterEggActive ? (
+                                    <Input
+                                        label="Meta URL"
+                                        defaultValue={import.meta.url}
+                                        isDisabled
+                                        size="sm"
+                                    />
+                                ) : null}
+                                {isEasterEggActive ? (
+                                    <Input
+                                        label="Location HREF"
+                                        defaultValue={window.location.href}
+                                        isDisabled
+                                        size="sm"
+                                    />
+                                ) : null}
                                 <Input
                                     label="App Data Path"
                                     defaultValue={appDataPath}
@@ -845,6 +894,40 @@ export default function ScreenMain(props: Props) {
                                     Update Launcher
                                 </Button>
                             </ModalFooter>
+                        </>
+                    )}
+                </ModalContent>
+            </Modal>
+
+            {/* AUTH MODAL */}
+            <Modal
+                className={activeGame}
+                classNames={{ base: "modal !my-2" }}
+                isOpen={isAuthOpen}
+                onOpenChange={onAuthChange}
+                scrollBehavior="outside"
+                closeButton={<Button variant="bordered" size="sm" isIconOnly className='top-2 right-2 z-50 absolute' style={{ zIndex: "16" }}><IconX /></Button>}
+            >
+                <ModalContent>
+                    {() => (
+                        <>
+                            <SignIn
+                                appearance={{
+                                    elements: {
+                                        rootBox: "w-full",
+                                        cardBox: "w-full",
+                                        card: "bg-light",
+                                        headerTitle: "text-dark",
+                                        headerSubtitle: "text-dark",
+                                        dividerLine: "bg-dark",
+                                        dividerText: "text-dark",
+                                        socialButtonsBlockButton: "bg-dark text-light",
+                                        footer: "bg-light",
+                                        footerActionText: "text-dark",
+                                        footerActionLink: "text-dark"
+                                    }
+                                }}
+                            />
                         </>
                     )}
                 </ModalContent>

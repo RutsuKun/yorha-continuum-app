@@ -1,7 +1,7 @@
 {
   "name": "tauri-app",
   "private": true,
-  "version": "1.1.4",
+  "version": "1.1.7",
   "type": "commonjs",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@clerk/clerk-react": "^5.8.2",
+    "@logto/react": "^3.0.16",
     "@nextui-org/react": "^2.4.6",
     "@sentry/react": "^8.28.0",
     "@sentry/vite-plugin": "^2.22.4",
@@ -21,8 +23,10 @@
     "js-md5": "^0.8.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-hook-form": "^7.53.0",
     "sonner": "^1.5.0",
-    "tailwind-merge": "^1.14.0"
+    "tailwind-merge": "^1.14.0",
+    "tauri-plugin-gamepad-api": "^0.0.4"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^1.6.0",

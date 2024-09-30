@@ -4,8 +4,13 @@
 mod discord;
 mod injector;
 mod ipc;
+mod pad_controller;
+
+use ::ipc::command::IpcServerCommand;
+use ::ipc::connection::IpcConnection;
 use discord::*;
 use ipc::*;
+use pad_controller::init_pad_controller;
 
 use std::panic;
 use std::process::Command;
@@ -15,21 +20,35 @@ use std::thread::{self};
 use tracing::{error, info, Level};
 use tracing_subscriber::FmtSubscriber;
 
-use tauri::{CustomMenuItem, Manager, State, SystemTray, SystemTrayEvent, SystemTrayMenu};
+use tauri::{Manager, State};
 
 use steamlocate::SteamDir;
 
-struct PresenceState {
+struct DiscordState {
     is_active: Arc<Mutex<bool>>,
     start_time: Arc<Mutex<Option<i64>>>,
-    username: Arc<Mutex<Option<String>>>, // party_id: Arc<Mutex<Option<String>>>,
-                                          // party_size: Arc<Mutex<Option<(i32, i32)>>>,
+    username: Arc<Mutex<Option<String>>>,
+}
+
+struct AppState {
+    discord: DiscordState,
+    force_username: Arc<Mutex<bool>>,
+    username: Arc<Mutex<Option<String>>>,
+    ipc_connection: Arc<Mutex<Option<IpcConnection>>>,
+    // party_id: Arc<Mutex<Option<String>>>,
+    // party_size: Arc<Mutex<Option<(i32, i32)>>>,
 }
 
 // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+#[tauri::command]
+fn open_devtools(app: tauri::AppHandle) {
+    let window = app.get_window("main").unwrap();
+    let _ = window.open_devtools();
 }
 
 #[tauri::command]
@@ -63,13 +82,13 @@ fn detect_steam_game_path() -> String {
 
 #[tauri::command]
 #[cfg(target_os = "windows")]
-fn is_game_opened(state: State<PresenceState>, app: tauri::AppHandle) -> bool {
+fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use dll_syringe::process::OwnedProcess;
 
-    let mut is_active = state.is_active.lock().unwrap();
-    let mut start_time = state.start_time.lock().unwrap();
+    let mut is_active = state.discord.is_active.lock().unwrap();
+    let mut start_time = state.discord.start_time.lock().unwrap();
 
     if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
         if start_time.is_none() {
@@ -159,6 +178,51 @@ fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
     }
 }
 
+#[tauri::command]
+fn set_force_username(username: String, app: tauri::AppHandle) {
+    info!("set_force_username({:?}, app)", username);
+
+    let force_username = app.state::<AppState>().force_username.clone();
+    let current_username = app.state::<AppState>().username.clone();
+
+    let mut force_username_lock = force_username.lock().unwrap();
+    let mut username_lock = current_username.lock().unwrap();
+
+    if username.len() == 0 {
+        *force_username_lock = false;
+        *username_lock = None;
+        info!("set_force_username: NEW USERNAME: None");
+    } else {
+        let current_username = if username_lock.is_none() == true {
+            "".to_owned()
+        } else {
+            username_lock.clone().unwrap().to_string()
+        };
+
+        if current_username != username {
+            *force_username_lock = true;
+            *username_lock = Some(username);
+
+            info!(
+                "set_force_username: NEW USERNAME: {}",
+                username_lock.clone().unwrap().to_string()
+            );
+        }
+    }
+
+    drop(force_username_lock);
+    drop(username_lock);
+}
+
+#[tauri::command]
+async fn ipc_send_command(command: IpcServerCommand, app: tauri::AppHandle) {
+    let connection = app.state::<AppState>().ipc_connection.clone();
+
+    let connection = connection.clone().lock().unwrap().to_owned().unwrap();
+
+    let _ = connection.send_command::<IpcServerCommand>(command).await;
+}
+
 pub fn init_panic_handler() {
     unsafe {
         std::env::set_var("RUST_BACKTRACE", "1");
@@ -203,7 +267,7 @@ fn init_logger() {
 }
 
 #[cfg(target_os = "windows")]
-fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHandle) {
+fn start_check_if_game_is_opened(state: State<AppState>, app: tauri::AppHandle) {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use dll_syringe::process::OwnedProcess;
@@ -211,8 +275,8 @@ fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHan
 
     info!("start_check_if_game_is_opened()");
 
-    let is_active = Arc::clone(&state.is_active);
-    let start_time = Arc::clone(&state.start_time);
+    let is_active = Arc::clone(&state.discord.is_active);
+    let start_time = Arc::clone(&state.discord.start_time);
 
     let app = app.clone();
 
@@ -264,8 +328,9 @@ fn start_check_if_game_is_opened(state: State<PresenceState>, app: tauri::AppHan
         }
     });
 }
-#[tokio::main(flavor = "multi_thread", worker_threads = 1)]
-async fn main() {
+
+// #[tokio::main(flavor = "multi_thread", worker_threads = 1)]
+fn main() {
     init_panic_handler();
     init_logger();
 
@@ -287,12 +352,16 @@ async fn main() {
             info!("{}, {argv:?}, {cwd}", app.package_info().name);
             app.trigger_global("single-instance", Some("yes".to_string()))
         }))
-        .manage(PresenceState {
-            is_active: Arc::new(Mutex::new(false)),
-            start_time: Arc::new(Mutex::new(None)),
+        .manage(AppState {
+            discord: DiscordState {
+                is_active: Arc::new(Mutex::new(false)),
+                start_time: Arc::new(Mutex::new(None)),
+                username: Arc::new(Mutex::new(Some("".to_owned()))),
+            },
+            force_username: Arc::new(Mutex::new(false)),
             username: Arc::new(Mutex::new(Some("".to_owned()))),
-            // party_id: Arc::new(Mutex::new(None)),
-            // party_size: Arc::new(Mutex::new(None)),
+            ipc_connection: Arc::new(Mutex::new(None)), // party_id: Arc::new(Mutex::new(None)),
+                                                        // party_size: Arc::new(Mutex::new(None)),
         })
         // .system_tray(tray)
         // .on_system_tray_event(|app, event| match event {
@@ -310,15 +379,12 @@ async fn main() {
         //     } => {
         //         let item_handle = app.tray_handle().get_item("hide");
         //         let window = app.get_window("main").unwrap();
-
         //         let overlay_button = app.get_window("overlay-button");
-
         //         if let Some(overlay_button) = overlay_button {
         //             info!(
         //                 "overlayButton visible {}",
         //                 overlay_button.is_visible().unwrap()
         //             );
-
         //             if overlay_button.is_visible().unwrap() == false {
         //                 item_handle.set_title("Hide").unwrap();
         //                 window.unminimize().unwrap();
@@ -343,7 +409,6 @@ async fn main() {
         //             "hide" => {
         //                 let window = app.get_window("main").unwrap();
         //                 let overlay_button = app.get_window("overlay-button");
-
         //                 if window.is_visible().unwrap() {
         //                     if cfg!(target_os = "windows") {
         //                         window.hide().unwrap();
@@ -357,7 +422,6 @@ async fn main() {
         //                             "overlayButton visible {}",
         //                             overlay_button.is_visible().unwrap()
         //                         );
-
         //                         if overlay_button.is_visible().unwrap() == false {
         //                             if cfg!(target_os = "windows") {
         //                                 window.show().unwrap();
@@ -395,80 +459,86 @@ async fn main() {
         //     _ => {}
         // })
         .setup(|app| {
-            let main_window = app.get_window("main").unwrap().clone();
-            let is_active = app.state::<PresenceState>().is_active.clone();
-            let start_time = app.state::<PresenceState>().start_time.clone();
-            let username = app.state::<PresenceState>().username.clone();
+            // let main_window = app.get_window("main").unwrap().clone();
+            let is_active = app.state::<AppState>().discord.is_active.clone();
+            let start_time = app.state::<AppState>().discord.start_time.clone();
+            let discord_username = app.state::<AppState>().discord.username.clone();
+            let force_username = app.state::<AppState>().force_username.clone();
 
-            app.listen_global("single-instance", move |_event| {
-                match main_window.is_minimized() {
-                    Ok(is_minimized) => {
-                        if is_minimized {
-                            match main_window.unminimize() {
-                                Ok(_) => {
-                                    let _ = main_window.set_focus();
-                                }
-                                Err(_) => {}
-                            }
-                        }
-                    }
-                    Err(_) => {}
-                }
+            let app_state = app.state::<AppState>();
+            let app_handle = app.app_handle().clone();
 
-                match main_window.is_visible() {
-                    Ok(is_visible) => {
-                        if is_visible == false {
-                            match main_window.show() {
-                                Ok(_) => {
-                                    let _ = main_window.set_focus();
-                                }
-                                Err(_) => {}
-                            }
-                        }
-                    }
-                    Err(_) => {}
-                }
-            });
+            // app.listen_global("single-instance", move |_event| {
+            //     match main_window.is_minimized() {
+            //         Ok(is_minimized) => {
+            //             if is_minimized {
+            //                 match main_window.unminimize() {
+            //                     Ok(_) => {
+            //                         let _ = main_window.set_focus();
+            //                     }
+            //                     Err(_) => {}
+            //                 }
+            //             }
+            //         }
+            //         Err(_) => {}
+            //     }
 
-            init_ipc(username.clone());
+            //     match main_window.is_visible() {
+            //         Ok(is_visible) => {
+            //             if is_visible == false {
+            //                 match main_window.show() {
+            //                     Ok(_) => {
+            //                         let _ = main_window.set_focus();
+            //                     }
+            //                     Err(_) => {}
+            //                 }
+            //             }
+            //         }
+            //         Err(_) => {}
+            //     }
+            // });
+
+            init_ipc(app_state, app_handle.clone());
 
             app.listen_global("discord-username", move |_event| {
-                let mut username_lock = username.lock().unwrap();
+                let mut discord_username_lock = discord_username.lock().unwrap();
+                let force_username_lock = force_username.lock().unwrap().to_owned();
 
-                if username_lock.clone().unwrap().to_string()
-                    != _event.payload().unwrap().to_string()
+                if force_username_lock == false
+                    && discord_username_lock.clone().unwrap().to_string()
+                        != _event.payload().unwrap().to_string()
                 {
-                    *username_lock = Some(_event.payload().unwrap().to_string());
+                    *discord_username_lock = Some(_event.payload().unwrap().to_string());
 
                     info!(
-                        "NEW USERNAME {}",
-                        username_lock.clone().unwrap().to_string()
+                        "NEW DISCORD USERNAME {}",
+                        discord_username_lock.clone().unwrap().to_string()
                     );
                 }
 
-                drop(username_lock);
+                drop(discord_username_lock);
             });
 
-            match init_discord_client() {
-                Ok(client) => {
-                    info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
-                    start_discord_presence(is_active, start_time, client);
+            tauri::async_runtime::spawn(async move {
+                match init_discord_client() {
+                    Ok(client) => {
+                        info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
+                        start_discord_presence(is_active, start_time, client);
+                    }
+                    Err(err) => {
+                        error!(
+                            "[Discord Rich Presence] start_discord_presence() - ERROR - {}",
+                            err.to_string()
+                        );
+                    }
                 }
-                Err(err) => {
-                    error!(
-                        "[Discord Rich Presence] start_discord_presence() - ERROR - {}",
-                        err.to_string()
-                    );
-                }
-            }
-
-            let app_cloned = app.app_handle().clone();
-
-            tokio::task::spawn(async {
-                init_discord_username(app_cloned).await;
             });
 
-            let state = app.state::<PresenceState>();
+            init_discord_username(app_handle.clone());
+
+            // init_pad_controller(app_handle.clone());
+
+            let state = app.state::<AppState>();
 
             start_check_if_game_is_opened(state, app.handle());
 
@@ -476,19 +546,25 @@ async fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             greet,
+            open_devtools,
             set_window_fullscreen,
             detect_steam_game_path,
-            run_game
+            run_game,
+            set_force_username,
+            ipc_send_command
         ]);
 
     #[cfg(target_os = "windows")]
     {
         builder = builder.invoke_handler(tauri::generate_handler![
             greet,
+            open_devtools,
             set_window_fullscreen,
             detect_steam_game_path,
             run_game,
-            is_game_opened
+            set_force_username,
+            is_game_opened,
+            ipc_send_command
         ]);
     }
 

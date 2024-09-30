@@ -3,7 +3,8 @@
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
     "devPath": "http://localhost:1420",
-    "distDir": "../dist"
+    "distDir": "../dist",
+    "withGlobalTauri": true
   },
   "package": {
     "productName": "NieR Automata Online",
@@ -62,10 +63,11 @@
         "all": true
       },
       "http": {
-        "all": false,
+        "all": true,
         "request": true,
         "scope": [
-          "https://git.yasupa.de/*"
+          "https://git.yasupa.de/*",
+          "https://n259sh.logto.app/*"
         ]
       },
       "globalShortcut": {
@@ -76,14 +78,27 @@
       {
         "label": "main",
         "title": "NieR Automata: Online",
-        "width": 900,
-        "height": 500,
+        "width": 1050,
+        "height": 550,
         "resizable": false,
         "maximizable": false,
         "titleBarStyle": "Overlay",
+        "visible": false,
+        "center": true,
+        "decorations": false,
+        "transparent": true
+      },
+      {
+        "label": "splashscreen",
+        "title": "NieR Automata: Online",
+        "width": 400,
+        "height": 300,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": false,
         "focus": true,
-        "visible": true,
-        "center": true
+        "center": true,
+        "transparent": true
       }
     ],
     "security": {

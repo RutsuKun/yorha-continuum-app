@@ -84,10 +84,10 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
 
         exists(appPath).then(async (exists) => {
             if (!exists) {
-                setInitialization({
+                setInitialization(() => ({
                     inProgress: true,
                     message: 'Pre-configuration in progress'
-                });
+                }));
                 await createDir(appPath);
                 console.log('app dir created');
             }
@@ -95,10 +95,10 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
 
         exists(_modsPath).then(async (exists) => {
             if (!exists) {
-                setInitialization({
+                setInitialization(() => ({
                     inProgress: true,
                     message: 'Pre-configuration in progress'
-                });
+                }));
                 await createDir(_modsPath);
                 console.log('mods dir created');
             }
@@ -106,10 +106,10 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
 
         exists(_modLoadersPath).then(async (exists) => {
             if (!exists) {
-                setInitialization({
+                setInitialization(() => ({
                     inProgress: true,
                     message: 'Pre-configuration in progress'
-                });
+                }));
                 await createDir(_modLoadersPath);
                 console.log('mod loaders dir created');
             }
@@ -123,10 +123,10 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
                 console.log('content', JSON.parse(config));
                 setAppConfig(JSON.parse(config));
             } else {
-                setInitialization({
+                setInitialization(() => ({
                     inProgress: true,
                     message: 'Pre-configuration in progress'
-                });
+                }));
                 const gamePath = await invoke('detect_steam_game_path') as string;
                 const initialConfig: AppConfig = {
                     gamePath: gamePath !== "null" ? gamePath : null,
@@ -141,10 +141,12 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
             }
         })
 
-        setInitialization({
-            inProgress: false,
-            message: null
-        });
+        setTimeout(() => {
+            setInitialization(() => ({
+                inProgress: false,
+                message: null
+            }));
+        }, 1500);
 
         // const tray = await TrayIcon.new({ tooltip: 'awesome tray tooltip' });
         // tray.setTooltip('new tooltip');
@@ -202,7 +204,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
                     installed: {
                         ...newConfig.installed,
                         mods: [
-                            ...newConfig.installed.mods,
+                            ...newConfig.installed.mods.filter((m) => m.id !== mod.id),
                             {
                                 id: mod.id,
                                 variation: variation.id,
@@ -221,7 +223,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
                     installed: {
                         ...newConfig.installed,
                         modLoaders: [
-                            ...newConfig.installed.modLoaders,
+                            ...newConfig.installed.modLoaders.filter((m) => m.id !== mod.id),
                             {
                                 id: mod.id,
                                 variation: null,
@@ -348,34 +350,6 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         }
     }, [appConfig, manifests, modLoaders])
 
-    const checkUpdates = useCallback(() => {
-        const modLoadersToUpdate = appConfig.installed.modLoaders.filter((m) => getModLoaderById(m.id).version !== m.version);
-
-        console.log('>> checkUpdates')
-        console.log('>> appConfig.installed.modLoaders ', appConfig.installed.modLoaders);
-        console.log('>> modLoadersToUpdate ', modLoadersToUpdate);
-
-        if (modLoadersToUpdate.length) {
-
-            setInitialization(() => ({
-                inProgress: true,
-                message: 'Updating mod loader in progress'
-            }));
-
-            Promise.all(
-                modLoadersToUpdate.map((m) => updateMod(getModLoaderById(m.id), null))
-            ).then(() => {
-                console.log('ALL MOD LOADERS UPDATED');
-
-                setInitialization(() => ({
-                    inProgress: false,
-                    message: null
-                }));
-            });
-        }
-
-    }, [appConfig, modLoaders]);
-
     const checkChecksumMod = (mod: ModManifest) => {
         return new Promise<boolean>(async (res) => {
             if (mod.type === "mod-dll") {
@@ -485,7 +459,6 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         installMod,
         updateMod,
         uninstallMod,
-        checkUpdates,
         checkChecksumMod
     }
 }

@@ -2439,11 +2439,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "macrodbg"
-version = "0.1.0"
-source = "git+https://git.yasupa.de/lzardy/NAMS-rs#4b66da900639dba3828c58fe8fb47474f2873969"
-
-[[package]]
 name = "malloc_buf"
 version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2543,7 +2538,6 @@ dependencies = [
 name = "mp-middleware"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "async-trait",
  "bitcode",
  "crossbeam-skiplist",
@@ -2552,23 +2546,28 @@ dependencies = [
  "float-derive",
  "futures",
  "inventory",
- "macrodbg",
  "nier-rpc",
  "nier-rpc-proc",
  "serde",
- "serde_json",
  "struct_iterable_derive",
  "struct_iterable_internal 0.1.1",
+ "strum",
+ "strum_macros",
  "tokio",
  "tokio-serde",
- "tokio-stream",
  "tokio-util",
  "tracing",
  "tracing-mutex",
  "typetag",
+]
+
+[[package]]
+name = "multiinput"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53f15c51cba0cc1234ace7ee6848df669a6da0d6a8bfc5fccd4a3f376a136e2f"
+dependencies = [
  "winapi",
- "windows 0.51.1",
- "windows-core 0.51.1",
 ]
 
 [[package]]
@@ -3897,18 +3896,18 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.204"
+version = "1.0.210"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc76f558e0cbb2a839d37354c575f1dc3fdc6546b5be373ba43d95f231bf7c12"
+checksum = "c8e3592472072e6e22e0a54d5904d9febf8508f65fb8552499a1abc7d1078c3a"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.204"
+version = "1.0.210"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0cd7e117be63d3c3678776753929474f3b04a43a080c744d6b0ae2a8c28e222"
+checksum = "243902eda00fad750862fc144cea25caca5e20d615af0a81bee94ca738f1df1f"
 dependencies = [
  "proc-macro2",
  "quote 1.0.36",
@@ -4253,6 +4252,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9426b2a0c03e6cc2ea8dbc0168dbbf943f88755e409fb91bcb8f6a268305f4a"
 
 [[package]]
+name = "strum"
+version = "0.26.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fec0f0aef304996cf250b31b5a10dee7980c85da9d759361292b8bca5a18f06"
+
+[[package]]
+name = "strum_macros"
+version = "0.26.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c6bee85a5a24955dc440386795aa378cd9cf82acd5f764469152d2270e581be"
+dependencies = [
+ "heck 0.5.0",
+ "proc-macro2",
+ "quote 1.0.36",
+ "rustversion",
+ "syn 2.0.72",
+]
+
+[[package]]
 name = "syn"
 version = "0.11.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4425,7 +4443,7 @@ dependencies = [
 
 [[package]]
 name = "tao-app"
-version = "1.1.1"
+version = "1.1.7"
 dependencies = [
  "discord-presence",
  "discord-rich-presence",
@@ -4433,6 +4451,7 @@ dependencies = [
  "dll-syringe",
  "ipc",
  "mp-middleware",
+ "multiinput",
  "rfd 0.14.1",
  "serde",
  "serde_json",
@@ -4857,18 +4876,6 @@ dependencies = [
  "futures-sink",
  "pin-project",
  "serde",
-]
-
-[[package]]
-name = "tokio-stream"
-version = "0.1.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f4e6ce100d0eb49a2734f8c0812bcd324cf357d21810932c5df6b96ef2b86f1"
-dependencies = [
- "futures-core",
- "pin-project-lite",
- "tokio",
- "tokio-util",
 ]
 
 [[package]]
@@ -5512,16 +5519,6 @@ dependencies = [
 
 [[package]]
 name = "windows"
-version = "0.51.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca229916c5ee38c2f2bc1e9d8f04df975b4bd93f9955dc69fabb5d91270045c9"
-dependencies = [
- "windows-core 0.51.1",
- "windows-targets 0.48.5",
-]
-
-[[package]]
-name = "windows"
 version = "0.54.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9252e5725dbed82865af151df558e754e4a3c2c30818359eb17465f1346a1b49"
@@ -5548,15 +5545,6 @@ checksum = "68003dbd0e38abc0fb85b939240f4bce37c43a5981d3df37ccbaaa981b47cb41"
 dependencies = [
  "windows-metadata",
  "windows-tokens",
-]
-
-[[package]]
-name = "windows-core"
-version = "0.51.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1f8cf84f35d2db49a46868f947758c7a1138116f7fac3bc844f43ade1292e64"
-dependencies = [
- "windows-targets 0.48.5",
 ]
 
 [[package]]

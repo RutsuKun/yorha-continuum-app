@@ -1,6 +1,6 @@
 [package]
 name = "tao-app"
-version = "1.1.1"
+version = "1.1.7"
 description = "NieR Automata: Online"
 authors = ["RutsuKun <mateusz@henicz.pl>"]
 edition = "2021"
@@ -12,9 +12,9 @@ tauri-build = { version = "1", features = [] }
 
 [dependencies]
 tauri = { version = "1", features = [
+    "http-all",
     "global-shortcut-all",
     "system-tray",
-    "http-request",
     "app-all",
     "updater",
     "notification-all",
@@ -25,6 +25,7 @@ tauri = { version = "1", features = [
     "os-all",
     "shell-open",
     "dialog",
+    "devtools",
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -50,6 +51,7 @@ ipc = { path = "../../NAMS-mp/ipc" }
 mp-middleware = { path = "../../NAMS-mp/Middleware" }
 discord-sdk = "0.3.8"
 rfd = "0.14.1"
+multiinput = { version = "0.1.0" }
 
 [features]
 # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!

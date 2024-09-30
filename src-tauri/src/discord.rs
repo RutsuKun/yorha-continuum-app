@@ -88,48 +88,52 @@ pub fn start_discord_presence(
     });
 }
 
-pub async fn init_discord_username(app: AppHandle) {
-    info!("[Discord Rich Presence] init_discord_username()");
+pub fn init_discord_username(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        info!("[Discord Rich Presence] init_discord_username()");
 
-    let (wheel, handler) = ds::wheel::Wheel::new(Box::new(|err| {
-        error!(error = ?err, "encountered an error");
-    }));
+        let (wheel, handler) = ds::wheel::Wheel::new(Box::new(|err| {
+            error!(error = ?err, "encountered an error");
+        }));
 
-    let mut user = wheel.user();
+        let mut user = wheel.user();
 
-    let _discord = ds::Discord::new(
-        ds::DiscordApp::PlainId(1267800792811835446),
-        ds::Subscriptions::USER,
-        Box::new(handler),
-    )
-    .expect("unable to create discord client");
+        let _discord = ds::Discord::new(
+            ds::DiscordApp::PlainId(1267800792811835446),
+            ds::Subscriptions::USER,
+            Box::new(handler),
+        )
+        .expect("unable to create discord client");
 
-    user.0.changed().await.unwrap();
+        user.0.changed().await.unwrap();
 
-    let mut interval = interval(tokio::time::Duration::from_secs(2));
+        let mut interval = interval(tokio::time::Duration::from_secs(2));
 
-    loop {
-        interval.tick().await;
+        loop {
+            interval.tick().await;
 
-        let user_borrow = user.0.borrow();
+            let user_borrow = user.0.borrow();
 
-        let user = match &*user_borrow {
-            ds::wheel::UserState::Connected(user) => Ok(user.clone()),
-            ds::wheel::UserState::Disconnected(err) => {
-                error!("failed to connect to Discord: {}", err);
-                Err(err)
-            }
-        };
+            let user = match &*user_borrow {
+                ds::wheel::UserState::Connected(user) => Ok(user.clone()),
+                ds::wheel::UserState::Disconnected(err) => {
+                    error!("failed to connect to Discord: {}", err);
+                    Err(err)
+                }
+            };
 
-        // info!("[DISCORD] local user is {:#?}", user);
+            // info!("[DISCORD] local user is {:#?}", user);
 
-        match user {
-            Ok(user) => {
-                app.trigger_global("discord-username", Some(user.username));
-            }
-            Err(err) => {
-                app.trigger_global("discord-username", Some("".to_owned()));
+            match user {
+                Ok(user) => {
+                    let mut username = user.username;
+                    username.push_str(" (Discord)");
+                    app.trigger_global("discord-username", Some(username));
+                }
+                Err(_err) => {
+                    app.trigger_global("discord-username", Some("".to_owned()));
+                }
             }
         }
-    }
+    });
 }
