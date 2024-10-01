@@ -538,7 +538,7 @@ export default function OverlayScreen() {
 
                         <Controller
                             control={loadoutControl}
-                            name='wp3'
+                            name='wp4'
                             render={({ field }) => (
                                 <Select
                                     label="Weapon No. 4"
