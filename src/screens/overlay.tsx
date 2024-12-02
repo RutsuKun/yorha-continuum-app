@@ -1,22 +1,44 @@
 // import { gamepadsPolyfill } from "./../services/gamepads";
-import { Avatar, Button, Card, Checkbox, Input, Modal, ModalBody, ModalContent, Select, SelectItem, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow, useDisclosure } from '@nextui-org/react';
-import { IconCircleArrowRightFilled, IconCirclePlusFilled, IconCoffin, IconDeviceGamepad2, IconLogout, IconPlayerPlay, IconRefresh, IconTrophy, IconX } from '@tabler/icons-react';
+import { Avatar, Button, Card, CardBody, Checkbox, Input, Modal, ModalBody, ModalContent, Select, SelectItem, Spinner, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow, useDisclosure } from '@nextui-org/react';
+import { IconCircleArrowRightFilled, IconCirclePlusFilled, IconCoffin, IconDeviceGamepad2, IconLogout, IconPlayerPlay, IconRefresh, IconReload, IconTrophy, IconX } from '@tabler/icons-react';
 import { invoke, window as tauriWindow } from '@tauri-apps/api';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Character, GameType, Loadout, LobbiesState, Lobby, LobbySettings, Player, PlayerInfo, PodProgram, SessionState, Weapon } from '../interfaces';
+import { useEffect, useMemo, useState } from 'react';
+import { Arena, Character, GameType, IpcClientCommand, IpcServerCommand, Loadout, LobbiesState, Lobby, LobbySettings, Player, PlayerInfo, PodProgram, SessionState, Weapon } from '../interfaces';
 import classNames from 'classnames';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { IdTokenClaims, useLogto } from '@logto/react';
 import { useForm, Controller } from "react-hook-form";
 
-// gamepadsPolyfill();
+class IpcCommand<Payload = unknown> {
+    command: IpcClientCommand;
+    payload: Payload;
+
+    constructor(initializer: object | string) {
+        if (typeof initializer === "string") {
+            this.command = initializer as IpcClientCommand;
+        }
+
+        if (typeof initializer === "object") {
+            let keys = Object.keys(initializer);
+
+            if (keys.length) {
+
+
+                this.command = keys[0] as IpcClientCommand;
+                // @ts-ignore
+                this.payload = initializer[keys[0]] as Payload;
+            }
+        }
+    }
+}
 
 export default function OverlayScreen() {
-    const [activeGame, setActiveGame] = useState<GameType>(null);
+    const [activeGame] = useState<GameType>("nier-automata");
 
     const { isAuthenticated, getIdTokenClaims } = useLogto();
-    const [, setUser] = useState<IdTokenClaims>();
+    const [user, setUser] = useState<IdTokenClaims>();
 
+    const [modState, setModState] = useState<"uninitialized" | "checking" | "connected" | "disconnected">("uninitialized");
 
     const [sessionState, setSessionState] = useState<SessionState>();
     const [players, setPlayers] = useState<Player[]>([]);
@@ -25,10 +47,8 @@ export default function OverlayScreen() {
     const [currentLobby, setCurrentLobby] = useState<Lobby>(null);
     const [winnerState, setWinnerState] = useState<{ winner_id: number }>(null);
 
-    const [UnlistenShowOverlay, setUnlistenShowOverlay] = useState<UnlistenFn>();
-    const [UnlistenGetPlayerInfo, setUnlistenGetPlayerInfo] = useState<UnlistenFn>();
-    const [UnlistenSetLobbiesState, setUnlistenSetLobbiesState] = useState<UnlistenFn>();
-    const [UnlistenControllerAction, setUnlistenControllerAction] = useState<UnlistenFn>();
+    const [UnlistenIpcCommand, setUnlistenIpcCommand] = useState<UnlistenFn>();
+    // const [UnlistenControllerAction, setUnlistenControllerAction] = useState<UnlistenFn>();
 
     const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
 
@@ -55,7 +75,7 @@ export default function OverlayScreen() {
     } = useForm<LobbySettings>();
 
     const hideOverlay = async () => {
-        console.log('hideOverlay');
+        console.log('[OVERLAY] hide');
         const overlayButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
         const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
 
@@ -64,7 +84,7 @@ export default function OverlayScreen() {
     }
 
     const showOverlay = async () => {
-        console.log('showOverlay');
+        console.log('[OVERLAY] show');
         const overlayButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
         const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
 
@@ -87,7 +107,7 @@ export default function OverlayScreen() {
         return sessionState;
     }, [sessionState]);
 
-    useLayoutEffect(() => {
+    useEffect(() => {
         if (sessionState && (sessionState === SessionState.Load || sessionState === SessionState.WaitReady || sessionState === SessionState.Ready || sessionState === SessionState.Playing)) {
             hideOverlay();
         }
@@ -99,197 +119,205 @@ export default function OverlayScreen() {
         }
     }
 
-    const init = async () => {
-        const currentButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
-        const title = await currentButton.title();
+    const sendCommand = (command: IpcServerCommand, payload?: any) => {
+        if (payload) {
+            console.log(`[IPC] send command: (${command}) with payload: `, payload);
+        } else {
+            console.log(`[IPC] send command: (${command})`);
+        }
 
-        const game = title.replace(" ", "").split("|")[1];
+        switch (command) {
+            case "Ping":
+                invoke("ipc_send_command", {
+                    command: "Ping"
+                });
+                break;
+            case 'UpdatePlayerInfo':
+                invoke("ipc_send_command", {
+                    command: {
+                        UpdatePlayerInfo: payload
+                    }
+                })
+                break;
+            case 'UpdateLoadout':
+                invoke("ipc_send_command", {
+                    command: {
+                        UpdateLoadout: payload
+                    }
+                })
+                break;
+            case "CreateLobby":
+                invoke("ipc_send_command", {
+                    command: "CreateLobby"
+                })
+                break;
 
-        setActiveGame(game.trim() as any);
+            case "JoinLobby":
+                invoke("ipc_send_command", {
+                    command: {
+                        JoinLobby: payload
+                    }
+                })
+                break;
+            case "LeaveLobby":
+                invoke("ipc_send_command", {
+                    command: "LeaveLobby"
+                })
+                break;
+            case "UpdateLobbySettings":
+                invoke("ipc_send_command", {
+                    command: {
+                        UpdateLobbySettings: payload
+                    }
+                })
+                break;
+            case "StartPracticeMode":
+                invoke("ipc_send_command", {
+                    command: "StartPracticeMode"
+                })
+                break;
+            case "StartGame":
+                invoke("ipc_send_command", {
+                    command: "StartGame"
+                })
+                break;
+
+            default:
+                break;
+        }
     }
 
-    const sendPlayerInfo = (user: IdTokenClaims) => {
-        invoke("ipc_send_command", {
-            command: {
-                UpdatePlayerInfo: {
+    // const subscribeControllerAction = async () => {
+    //     const unlisten = await listen<{ button: "A" | "B" | "X" | "Y" | "DOWN" | "UP" | "LEFT" | "RIGHT" }>("controller-action", (event) => {
+    //         const button = event.payload.button;
+    //         console.log("[CONTROLLER ACTION] button: ", button);
+
+    //         if (button === "UP") {
+    //             showOverlay();
+    //         }
+
+    //         if (button === "DOWN") {
+    //             window.dispatchEvent(new KeyboardEvent("keyup", {
+    //                 key: "Escape"
+    //             }));
+    //         }
+
+    //     });
+
+    //     // window.addEventListener("keydown", (event) => console.log(event.type));
+
+    //     setUnlistenControllerAction(() => unlisten);
+    // }
+
+    const subscribeIpcCommand = async () => {
+        const unlisten = await listen("IpcCommand", (event) => {
+            let { command, payload } = new IpcCommand(event.payload as object);
+
+            if (payload) {
+                console.log(`[IPC] received command: (${command}) with payload: `, payload);
+            } else {
+                console.log(`[IPC] received command: (${command})`);
+            }
+
+            if (command === "Pong") {
+                setTimeout(() => {
+                    setModState(() => "connected");
+                }, 1000);
+            }
+
+            if (command === "GetPlayerInfo") {
+                sendCommand("UpdatePlayerInfo", {
                     id: user ? user.sub : null,
                     name: user ? user.name ? user.name : user.username : null,
                     avatar: user ? user.picture : null,
                     country: null
-                } as PlayerInfo
+                } as PlayerInfo);
             }
-        })
-    }
 
-    const updateLoadout = (loadout: Loadout) => {
-        invoke("ipc_send_command", {
-            command: {
-                UpdateLoadout: loadout
-            }
-        })
-    }
-
-    const updateLobbySettings = (settings: LobbySettings) => {
-        invoke("ipc_send_command", {
-            command: {
-                UpdateLobbySettings: settings
-            }
-        })
-    }
-
-    const createLobby = () => {
-        invoke("ipc_send_command", {
-            command: "CreateLobby"
-        })
-    }
-
-    const joinLobby = (uid: number) => {
-        invoke("ipc_send_command", {
-            command: {
-                JoinLobby: uid
-            }
-        })
-    }
-
-    const startGame = () => {
-        invoke("ipc_send_command", {
-            command: "StartGame"
-        })
-    }
-
-    const startPracticeMode = () => {
-        invoke("ipc_send_command", {
-            command: "StartPracticeMode"
-        })
-    }
-
-    const leaveLobby = () => {
-        invoke("ipc_send_command", {
-            command: "LeaveLobby"
-        })
-    }
-
-    const subscribeControllerAction = async () => {
-        const unlisten = await listen<{ button: "A" | "B" | "X" | "Y" | "DOWN" | "UP" | "LEFT" | "RIGHT" }>("controller-action", (event) => {
-            const button = event.payload.button;
-            console.log("[CONTROLLER ACTION] button: ", button);
-
-            if (button === "UP") {
+            if (command === "ShowOverlay") {
                 showOverlay();
+
+                // @ts-ignore
+                const p: { winner_id: number } = payload;
+
+
+                if (p.winner_id !== null) {
+                    setWinnerState({
+                        winner_id: p.winner_id
+                    });
+
+                    onOpen();
+
+                    setTimeout(() => {
+                        onClose();
+                    }, 2500);
+                }
             }
 
-            if (button === "DOWN") {
-                window.dispatchEvent(new KeyboardEvent("keyup", {
-                    key: "Escape"
-                }));
-            }
+            if (command === "SetLobbiesState") {
+                // @ts-ignore
+                let p: LobbiesState = payload;
 
+                const loadout = p.loadout;
+                const session_state = p.session_state;
+                const players = p.players;
+                const lobbies = p.lobbies;
+                const local_player = p.local_player;
+                const current_lobby = p.current_lobby;
+
+                if (current_lobby) {
+                    const { settings: {
+                        input_delay,
+                        arena,
+                        allow_podprograms,
+                        allow_shooting,
+                        pods_enabled,
+                        pvp,
+                        health,
+                        timescale,
+                        xp,
+                        iframe_cap_in_frames,
+                        target_fps
+                    } } = current_lobby;
+                    settingsReset();
+                    setSettingsValue("input_delay", input_delay, { shouldDirty: false });
+                    setSettingsValue("arena", arena, { shouldDirty: false });
+                    setSettingsValue("allow_podprograms", allow_podprograms, { shouldDirty: false });
+                    setSettingsValue("allow_shooting", allow_shooting, { shouldDirty: false });
+                    setSettingsValue("pods_enabled", pods_enabled, { shouldDirty: false });
+                    setSettingsValue("pvp", pvp, { shouldDirty: false });
+                    setSettingsValue("health", health, { shouldDirty: false });
+                    setSettingsValue("timescale", timescale, { shouldDirty: false });
+                    setSettingsValue("xp", xp, { shouldDirty: false });
+                    setSettingsValue("iframe_cap_in_frames", iframe_cap_in_frames, { shouldDirty: false });
+                    setSettingsValue("target_fps", target_fps, { shouldDirty: false });
+                }
+
+                if (loadout) {
+                    loadoutReset();
+                    setLoadoutValue("plobj_id", loadout.plobj_id, { shouldDirty: false });
+                    setLoadoutValue("podprogram", loadout.podprogram, { shouldDirty: false });
+                    setLoadoutValue("wp1", loadout.wp1, { shouldDirty: false });
+                    setLoadoutValue("wp2", loadout.wp2, { shouldDirty: false });
+                    setLoadoutValue("wp3", loadout.wp3, { shouldDirty: false });
+                    setLoadoutValue("wp4", loadout.wp4, { shouldDirty: false });
+                }
+
+                setSessionState(() => session_state);
+                setPlayers(() => players);
+                setLobbies(() => lobbies);
+                setLocalPlayer((localPlayer) => localPlayer && import.meta.env.DEV ? localPlayer : local_player);
+                setCurrentLobby(() => current_lobby);
+            }
         });
 
-        // window.addEventListener("keydown", (event) => console.log(event.type));
-
-        setUnlistenControllerAction(() => unlisten);
-    }
-
-    const subscribeGetPlayerInfo = async (user: IdTokenClaims) => {
-        const unlisten = await listen("GetPlayerInfo", () => {
-            sendPlayerInfo(user);
-        });
-
-        setUnlistenGetPlayerInfo(() => unlisten);
-    }
-
-    const subscribeShowOverlay = async () => {
-        const unlisten = await listen<{ winner_id: number }>("ShowOverlay", (event) => {
-
-            console.log("ShowOverlay", event);
-
-
-            showOverlay();
-
-            if (event.payload.winner_id !== null) {
-                setWinnerState({
-                    winner_id: event.payload.winner_id
-                });
-
-                onOpen();
-
-                setTimeout(() => {
-                    onClose();
-                }, 2500);
-            }
-
-        });
-
-        setUnlistenShowOverlay(() => unlisten);
-    }
-
-    const subscribeSetLobbiesState = async () => {
-        const unlisten = await listen<LobbiesState>("SetLobbiesState", (event) => {
-            console.log("SetLobbiesState event: ", event.payload);
-            const loadout = event.payload.loadout;
-            const session_state = event.payload.session_state;
-            const players = event.payload.players;
-            const lobbies = event.payload.lobbies;
-            const local_player = event.payload.local_player;
-            const current_lobby = event.payload.current_lobby;
-
-            if (current_lobby) {
-                const { settings: {
-                    input_delay,
-                    arena,
-                    allow_podprograms,
-                    allow_shooting,
-                    pods_enabled,
-                    pvp,
-                    health,
-                    timescale,
-                    xp,
-                    iframe_cap_in_frames,
-                    target_fps
-                } } = current_lobby;
-                settingsReset();
-                setSettingsValue("input_delay", input_delay, { shouldDirty: false });
-                setSettingsValue("arena", arena, { shouldDirty: false });
-                setSettingsValue("allow_podprograms", allow_podprograms, { shouldDirty: false });
-                setSettingsValue("allow_shooting", allow_shooting, { shouldDirty: false });
-                setSettingsValue("pods_enabled", pods_enabled, { shouldDirty: false });
-                setSettingsValue("pvp", pvp, { shouldDirty: false });
-                setSettingsValue("health", health, { shouldDirty: false });
-                setSettingsValue("timescale", timescale, { shouldDirty: false });
-                setSettingsValue("xp", xp, { shouldDirty: false });
-                setSettingsValue("iframe_cap_in_frames", iframe_cap_in_frames, { shouldDirty: false });
-                setSettingsValue("target_fps", target_fps, { shouldDirty: false });
-            }
-
-            if (loadout) {
-                loadoutReset();
-                setLoadoutValue("plobj_id", loadout.plobj_id, { shouldDirty: false });
-                setLoadoutValue("podprogram", loadout.podprogram, { shouldDirty: false });
-                setLoadoutValue("wp1", loadout.wp1, { shouldDirty: false });
-                setLoadoutValue("wp2", loadout.wp2, { shouldDirty: false });
-                setLoadoutValue("wp3", loadout.wp3, { shouldDirty: false });
-                setLoadoutValue("wp4", loadout.wp4, { shouldDirty: false });
-            }
-
-            setSessionState(() => session_state);
-            setPlayers(() => players);
-            setLobbies(() => lobbies);
-            setLocalPlayer((localPlayer) => localPlayer && import.meta.env.DEV ? localPlayer : local_player);
-            setCurrentLobby(() => current_lobby);
-        });
-
-        setUnlistenSetLobbiesState(() => unlisten);
+        setUnlistenIpcCommand(() => unlisten);
     }
 
     useEffect(() => {
 
-        init();
-
-        subscribeControllerAction()
-        subscribeShowOverlay();
-        subscribeSetLobbiesState();
-
+        subscribeIpcCommand();
+        // subscribeControllerAction()
 
         const onContextMenu = (event: MouseEvent) => {
             event.preventDefault()
@@ -301,6 +329,14 @@ export default function OverlayScreen() {
 
         window.addEventListener('keyup', onKeyUp);
 
+        setModState(() => "checking");
+        sendCommand("Ping");
+
+        const pingInterval = setInterval(() => {
+            setModState(() => "checking");
+            sendCommand("Ping");
+        }, 5000);
+
         return () => {
             if (import.meta.env.PROD) {
                 document.removeEventListener('contextmenu', onContextMenu);
@@ -308,49 +344,54 @@ export default function OverlayScreen() {
 
             window.removeEventListener('keyup', onKeyUp);
 
-            if (UnlistenControllerAction) {
-                UnlistenControllerAction();
+            if (UnlistenIpcCommand) {
+                UnlistenIpcCommand();
             }
 
-            if (UnlistenShowOverlay) {
-                UnlistenShowOverlay();
-            }
+            // if (UnlistenControllerAction) {
+            //     UnlistenControllerAction();
+            // }
 
-            if (UnlistenSetLobbiesState) {
-                UnlistenSetLobbiesState();
+            if (pingInterval) {
+                clearInterval(pingInterval);
             }
         }
     }, []);
 
     useEffect(() => {
-
         (async () => {
             if (isAuthenticated) {
                 const claims = await getIdTokenClaims();
-                setUser(claims);
-                subscribeGetPlayerInfo(claims);
-                sendPlayerInfo(claims);
+                setUser(() => claims);
+
+                sendCommand("UpdatePlayerInfo", {
+                    id: claims ? claims.sub : null,
+                    name: claims ? claims.name ? claims.name : claims.username : null,
+                    avatar: claims ? claims.picture : null,
+                    country: null
+                } as PlayerInfo);
+
             }
         })();
-
-        return () => {
-            if (UnlistenGetPlayerInfo) {
-                UnlistenGetPlayerInfo();
-            }
-        }
     }, [getIdTokenClaims, isAuthenticated]);
 
     useEffect(() => {
         if (loadoutIsDirty && Object.keys(loadoutDirtyFields).length) {
-            updateLoadout(loadoutWatch());
+            console.log("[OVERLAY] new loadout: ", loadoutWatch());
+            sendCommand("UpdateLoadout", loadoutWatch());
         }
     }, [loadoutWatch()]);
 
     useEffect(() => {
         if (settingsIsDirty && Object.keys(settingsDirtyFields).length) {
-            updateLobbySettings(settingsWatch());
+            console.log("[OVERLAY] new settings: ", loadoutWatch());
+            sendCommand("UpdateLobbySettings", settingsWatch());
         }
     }, [settingsWatch()]);
+
+    const reloadOverlay = () => {
+        window.location.reload();
+    }
 
     const pings = Array.from({ length: 30 }).map((_, index) => ({
         key: index,
@@ -374,6 +415,10 @@ export default function OverlayScreen() {
     }
 
     const currentLobbyHasEnoughPlayers = useMemo(() => {
+        if (!currentLobby) {
+            return null;
+        }
+
         if (import.meta.env.DEV) {
             return true
         }
@@ -389,7 +434,12 @@ export default function OverlayScreen() {
     let isProd = import.meta.env.PROD;
 
     return (
-        <div className={classNames("w-screen h-screen overlay-background overflow-hidden fixed top-0 left-0", activeGame)}>
+        <div
+            className={
+                classNames("w-screen h-screen overflow-hidden fixed top-0 left-0 p-5", activeGame)
+            }
+            style={{ background: "rgba(0, 0, 0, .5)" }}
+        >
 
             <Modal
                 className={"nier-automata"}
@@ -431,6 +481,24 @@ export default function OverlayScreen() {
                 </div>
             </div>
 
+            <div className='flex fixed right-5 top-5 gap-2'>
+                <Card className='bg-light text-dark'>
+                    <CardBody className='uppercase font-bold flex-row gap-2'>
+                        {modState} {modState === "checking" ? <Spinner className='text-dark' size='sm' color='current' /> : null}
+                    </CardBody>
+                </Card>
+
+                <Button
+                    variant='solid'
+                    size='lg'
+                    className='tab-button'
+                    isIconOnly
+                    onClick={() => reloadOverlay()}
+                >
+                    <IconReload />
+                </Button>
+            </div>
+
             <div
                 className="top-[50%] left-[50%] fixed flex gap-3 rounded-lg w-auto h-auto overflow-hidden"
                 style={{
@@ -453,7 +521,7 @@ export default function OverlayScreen() {
                                     className="max-w-xs"
                                     size='sm'
                                     selectedKeys={field.value ? [String(field.value)] : []}
-                                    onChange={(e) => setLoadoutValue("plobj_id", e.target.value as keyof typeof Character, { shouldDirty: true })}
+                                    onChange={(e) => e.target.value ? setLoadoutValue("plobj_id", e.target.value as keyof typeof Character, { shouldDirty: true }) : null}
                                 >
                                     {
                                         Object.keys(Character).map((p) => (
@@ -475,12 +543,12 @@ export default function OverlayScreen() {
                                     label="Weapon No. 1"
                                     className="max-w-xs"
                                     size='sm'
-                                    selectedKeys={field.value ? [String(field.value)] : []}
-                                    onChange={(e) => setLoadoutValue("wp1", e.target.value as keyof typeof Weapon, { shouldDirty: true })}
+                                    selectedKeys={field.value ? [String("wp1:" + field.value)] : []}
+                                    onChange={(e) => e.target.value ? setLoadoutValue("wp1", e.target.value.replace("wp1:", "") as keyof typeof Weapon, { shouldDirty: true }) : null}
                                 >
                                     {
                                         Object.keys(Weapon).map((p) => (
-                                            <SelectItem key={p} value={p}>
+                                            <SelectItem key={'wp1:' + p} value={p}>
                                                 { /** @ts-ignore */}
                                                 {Weapon[p]}
                                             </SelectItem>
@@ -498,12 +566,12 @@ export default function OverlayScreen() {
                                     label="Weapon No. 2"
                                     className="max-w-xs"
                                     size='sm'
-                                    selectedKeys={field.value ? [String(field.value)] : []}
-                                    onChange={(e) => setLoadoutValue("wp2", e.target.value as keyof typeof Weapon, { shouldDirty: true })}
+                                    selectedKeys={field.value ? [String("wp2:" + field.value)] : []}
+                                    onChange={(e) => e.target.value ? setLoadoutValue("wp2", e.target.value.replace("wp2:", "") as keyof typeof Weapon, { shouldDirty: true }) : null}
                                 >
                                     {
                                         Object.keys(Weapon).map((p) => (
-                                            <SelectItem key={p} value={p}>
+                                            <SelectItem key={'wp2:' + p} value={p}>
                                                 { /** @ts-ignore */}
                                                 {Weapon[p]}
                                             </SelectItem>
@@ -521,12 +589,12 @@ export default function OverlayScreen() {
                                     label="Weapon No. 3"
                                     className="max-w-xs"
                                     size='sm'
-                                    selectedKeys={field.value ? [String(field.value)] : []}
-                                    onChange={(e) => setLoadoutValue("wp3", e.target.value as keyof typeof Weapon, { shouldDirty: true })}
+                                    selectedKeys={field.value ? [String("wp3:" + field.value)] : []}
+                                    onChange={(e) => e.target.value ? setLoadoutValue("wp3", e.target.value.replace("wp3:", "") as keyof typeof Weapon, { shouldDirty: true }) : null}
                                 >
                                     {
                                         Object.keys(Weapon).map((p) => (
-                                            <SelectItem key={p} value={p}>
+                                            <SelectItem key={'wp3:' + p} value={p}>
                                                 { /** @ts-ignore */}
                                                 {Weapon[p]}
                                             </SelectItem>
@@ -544,12 +612,12 @@ export default function OverlayScreen() {
                                     label="Weapon No. 4"
                                     className="max-w-xs"
                                     size='sm'
-                                    selectedKeys={field.value ? [String(field.value)] : []}
-                                    onChange={(e) => setLoadoutValue("wp4", e.target.value as keyof typeof Weapon, { shouldDirty: true })}
+                                    selectedKeys={field.value ? [String("wp4:" + field.value)] : []}
+                                    onChange={(e) => e.target.value ? setLoadoutValue("wp4", e.target.value.replace("wp4:", "") as keyof typeof Weapon, { shouldDirty: true }) : null}
                                 >
                                     {
                                         Object.keys(Weapon).map((p) => (
-                                            <SelectItem key={p} value={p}>
+                                            <SelectItem key={'wp4:' + p} value={p}>
                                                 { /** @ts-ignore */}
                                                 {Weapon[p]}
                                             </SelectItem>
@@ -568,7 +636,7 @@ export default function OverlayScreen() {
                                     className="max-w-xs"
                                     size='sm'
                                     selectedKeys={field.value ? [String(field.value)] : []}
-                                    onChange={(e) => setLoadoutValue("podprogram", e.target.value as keyof typeof PodProgram, { shouldDirty: true })}
+                                    onChange={(e) => e.target.value ? setLoadoutValue("podprogram", e.target.value as keyof typeof PodProgram, { shouldDirty: true }) : null}
                                 >
                                     {
                                         Object.keys(PodProgram).map((p) => (
@@ -594,7 +662,7 @@ export default function OverlayScreen() {
                             <div className='flex flex-col gap-1 p-2'>
                                 {
                                     players.map((player) => (
-                                        <Card className='p-2 flex flex-row items-center gap-2 font-bold' radius='sm'>
+                                        <Card className='p-2 flex flex-row items-center gap-2 font-bold' radius='sm' key={'player-' + player.session_id}>
                                             <Avatar showFallback size='sm' src={player.player_info.avatar} />
                                             {player.player_info.name} {getPlayerSuffix(player)}
                                             {player.session_id === localPlayer.session_id ? <span className='text-xs'>(you)</span> : null}
@@ -618,7 +686,7 @@ export default function OverlayScreen() {
                                             size='sm'
                                             className="!py-0 h-5 active tab-button"
                                             radius="sm"
-                                            onClick={() => createLobby()}
+                                            onClick={() => sendCommand("CreateLobby")}
                                         >
                                             Create
                                             <IconCirclePlusFilled size={16} />
@@ -653,7 +721,7 @@ export default function OverlayScreen() {
                                                                 className="tab-button"
                                                                 radius="sm"
                                                                 isDisabled={!!lobby.players.find((p) => p.session_id === localPlayer.session_id)}
-                                                                onClick={() => joinLobby(lobby.uid)}
+                                                                onClick={() => sendCommand("JoinLobby", lobby.uid)}
                                                             >
                                                                 Join
                                                                 <IconCircleArrowRightFilled size={16} />
@@ -687,7 +755,7 @@ export default function OverlayScreen() {
                             <div className='flex flex-col gap-1 p-2'>
                                 {
                                     currentLobby.players.map((player) => (
-                                        <Card className='p-2 flex flex-row items-center gap-2 font-bold' radius='sm'>
+                                        <Card className='p-2 flex flex-row items-center gap-2 font-bold' radius='sm' key={'lobby-player-' + player.session_id}>
                                             <Avatar showFallback size='sm' src={player.player_info.avatar} />
                                             {player.player_info.name} {getPlayerSuffix(player)}
                                             {player.session_id === localPlayer.session_id ? <span className='text-xs'>(you)</span> : null}
@@ -717,7 +785,7 @@ export default function OverlayScreen() {
                                             className="max-w-xs"
                                             size='sm'
                                             selectedKeys={field.value !== undefined ? [String(field.value)] : []}
-                                            onChange={(e) => setSettingsValue("input_delay", Number(e.target.value), { shouldDirty: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("input_delay", Number(e.target.value), { shouldDirty: true }) : null}
                                         >
                                             {
                                                 pings.map((ping) => (
@@ -730,7 +798,7 @@ export default function OverlayScreen() {
                                     )}
                                 />
 
-                                {/* <Controller
+                                <Controller
                                     control={settingsControl}
                                     name='arena'
                                     render={({ field }) => (
@@ -739,18 +807,19 @@ export default function OverlayScreen() {
                                             className="max-w-xs"
                                             size='sm'
                                             selectedKeys={field.value ? [String(field.value)] : []}
-                                            onChange={(e) => setSettingsValue("arena", e.target.value as keyof typeof Arena, { shouldDirty: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("arena", e.target.value as keyof typeof Arena, { shouldDirty: true }) : null}
                                         >
                                             {
                                                 Object.keys(Arena).map((p) => (
                                                     <SelectItem key={p} value={p}>
+                                                        { /** @ts-ignore */}
                                                         {Arena[p]}
                                                     </SelectItem>
                                                 ))
                                             }
                                         </Select>
                                     )}
-                                /> */}
+                                />
 
                                 <Controller
                                     control={settingsControl}
@@ -844,7 +913,7 @@ export default function OverlayScreen() {
                                             min={1}
                                             value={String(field.value)}
                                             isDisabled={isProd}
-                                            onChange={(e) => setSettingsValue("health", Number(e.target.value), { shouldDirty: true, shouldValidate: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("health", Number(e.target.value), { shouldDirty: true, shouldValidate: true }) : null}
                                         />
                                     )}
                                 />
@@ -859,7 +928,7 @@ export default function OverlayScreen() {
                                             type='number'
                                             value={String(field.value)}
                                             isDisabled={isProd}
-                                            onChange={(e) => setSettingsValue("timescale", Number(e.target.value), { shouldDirty: true, shouldValidate: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("timescale", Number(e.target.value), { shouldDirty: true, shouldValidate: true }) : null}
                                         />
                                     )}
                                 />
@@ -874,7 +943,7 @@ export default function OverlayScreen() {
                                             type='number'
                                             value={String(field.value)}
                                             isDisabled={isProd}
-                                            onChange={(e) => setSettingsValue("xp", Number(e.target.value), { shouldDirty: true, shouldValidate: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("xp", Number(e.target.value), { shouldDirty: true, shouldValidate: true }) : null}
                                         />
                                     )}
                                 />
@@ -889,7 +958,7 @@ export default function OverlayScreen() {
                                             type='number'
                                             value={String(field.value)}
                                             isDisabled={isProd}
-                                            onChange={(e) => setSettingsValue("iframe_cap_in_frames", Number(e.target.value), { shouldDirty: true, shouldValidate: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("iframe_cap_in_frames", Number(e.target.value), { shouldDirty: true, shouldValidate: true }) : null}
                                         />
                                     )}
                                 />
@@ -904,7 +973,7 @@ export default function OverlayScreen() {
                                             type='number'
                                             value={String(field.value)}
                                             isDisabled={isProd}
-                                            onChange={(e) => setSettingsValue("target_fps", Number(e.target.value), { shouldDirty: true, shouldValidate: true })}
+                                            onChange={(e) => e.target.value ? setSettingsValue("target_fps", Number(e.target.value), { shouldDirty: true, shouldValidate: true }) : null}
                                         />
                                     )}
                                 />
@@ -918,7 +987,7 @@ export default function OverlayScreen() {
                                                 className='tab-button w-full'
                                                 size='sm'
                                                 isDisabled={(currentLobby.players.length !== 1) && !import.meta.env.DEV}
-                                                onClick={() => startPracticeMode()}
+                                                onClick={() => sendCommand("StartPracticeMode")}
                                             >
 
                                                 <IconDeviceGamepad2 size={14} />
@@ -931,7 +1000,7 @@ export default function OverlayScreen() {
                                         className='flex-1 tab-button'
                                         size='sm'
                                         isDisabled={!currentLobbyHasEnoughPlayers}
-                                        onClick={() => startGame()}
+                                        onClick={() => sendCommand("StartGame")}
                                     >
 
                                         {sessionState === SessionState.Init ? <IconPlayerPlay size={14} /> : <IconRefresh size={14} />}
@@ -942,7 +1011,7 @@ export default function OverlayScreen() {
                                         className=''
                                         size='sm'
                                         color='danger'
-                                        onClick={() => leaveLobby()}
+                                        onClick={() => sendCommand("LeaveLobby")}
                                         isDisabled={
                                             sessionState !== SessionState.Playing
                                             //  && sessionState !== SessionState.Init

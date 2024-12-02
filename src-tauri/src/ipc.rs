@@ -30,18 +30,7 @@ pub fn init_ipc(state: State<'_, AppState>, app: AppHandle) {
                                 *ipc_connection_locked = Some(connection_clone.clone());
                             }
 
-                            match command {
-                                IpcClientCommand::ShowOverlay(winner) => {
-                                    let _ = app.emit_to("overlay", "ShowOverlay", winner);
-                                }
-                                IpcClientCommand::GetPlayerInfo => {
-                                    let _ = app.emit_to("overlay", "GetPlayerInfo", Some("".to_owned()));
-                                }
-                                IpcClientCommand::SetLobbiesState(state) => {
-                                    let _ = app.emit_to("overlay", "SetLobbiesState", state);
-                                },
-                                _ => {}
-                            }
+                            let _ = app.emit_to("main", "IpcCommand", command.clone());
                         }
                         Err(e) => {
                             error!("Failed to receive command: {}", e);

@@ -10,7 +10,7 @@ use ::ipc::command::IpcServerCommand;
 use ::ipc::connection::IpcConnection;
 use discord::*;
 use ipc::*;
-use pad_controller::init_pad_controller;
+// use pad_controller::init_pad_controller;
 
 use std::panic;
 use std::process::Command;
@@ -247,9 +247,9 @@ pub fn test_panic_error() {
     });
 
     if result.is_err() {
-        println!("Panic handler został wywołany poprawnie.");
+        println!("Panic handler was called correctly.");
     } else {
-        println!("Panic nie wystąpił.");
+        println!("Panic did not occur.");
     }
 }
 
@@ -459,7 +459,7 @@ fn main() {
         //     _ => {}
         // })
         .setup(|app| {
-            // let main_window = app.get_window("main").unwrap().clone();
+            let main_window = app.get_window("main").unwrap().clone();
             let is_active = app.state::<AppState>().discord.is_active.clone();
             let start_time = app.state::<AppState>().discord.start_time.clone();
             let discord_username = app.state::<AppState>().discord.username.clone();
@@ -468,73 +468,73 @@ fn main() {
             let app_state = app.state::<AppState>();
             let app_handle = app.app_handle().clone();
 
-            // app.listen_global("single-instance", move |_event| {
-            //     match main_window.is_minimized() {
-            //         Ok(is_minimized) => {
-            //             if is_minimized {
-            //                 match main_window.unminimize() {
-            //                     Ok(_) => {
-            //                         let _ = main_window.set_focus();
-            //                     }
-            //                     Err(_) => {}
-            //                 }
-            //             }
-            //         }
-            //         Err(_) => {}
-            //     }
+            app.listen_global("single-instance", move |_event| {
+                match main_window.is_minimized() {
+                    Ok(is_minimized) => {
+                        if is_minimized {
+                            match main_window.unminimize() {
+                                Ok(_) => {
+                                    let _ = main_window.set_focus();
+                                }
+                                Err(_) => {}
+                            }
+                        }
+                    }
+                    Err(_) => {}
+                }
 
-            //     match main_window.is_visible() {
-            //         Ok(is_visible) => {
-            //             if is_visible == false {
-            //                 match main_window.show() {
-            //                     Ok(_) => {
-            //                         let _ = main_window.set_focus();
-            //                     }
-            //                     Err(_) => {}
-            //                 }
-            //             }
+                match main_window.is_visible() {
+                    Ok(is_visible) => {
+                        if is_visible == false {
+                            match main_window.show() {
+                                Ok(_) => {
+                                    let _ = main_window.set_focus();
+                                }
+                                Err(_) => {}
+                            }
+                        }
+                    }
+                    Err(_) => {}
+                }
+            });
+
+            // init_ipc(app_state, app_handle.clone());
+            // 
+            // app.listen_global("discord-username", move |_event| {
+            //     let mut discord_username_lock = discord_username.lock().unwrap();
+            //     let force_username_lock = force_username.lock().unwrap().to_owned();
+            // 
+            //     if force_username_lock == false
+            //         && discord_username_lock.clone().unwrap().to_string()
+            //             != _event.payload().unwrap().to_string()
+            //     {
+            //         *discord_username_lock = Some(_event.payload().unwrap().to_string());
+            // 
+            //         info!(
+            //             "NEW DISCORD USERNAME {}",
+            //             discord_username_lock.clone().unwrap().to_string()
+            //         );
+            //     }
+            // 
+            //     drop(discord_username_lock);
+            // });
+            // 
+            // tauri::async_runtime::spawn(async move {
+            //     match init_discord_client() {
+            //         Ok(client) => {
+            //             info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
+            //             start_discord_presence(is_active, start_time, client);
             //         }
-            //         Err(_) => {}
+            //         Err(err) => {
+            //             error!(
+            //                 "[Discord Rich Presence] start_discord_presence() - ERROR - {}",
+            //                 err.to_string()
+            //             );
+            //         }
             //     }
             // });
-
-            init_ipc(app_state, app_handle.clone());
-
-            app.listen_global("discord-username", move |_event| {
-                let mut discord_username_lock = discord_username.lock().unwrap();
-                let force_username_lock = force_username.lock().unwrap().to_owned();
-
-                if force_username_lock == false
-                    && discord_username_lock.clone().unwrap().to_string()
-                        != _event.payload().unwrap().to_string()
-                {
-                    *discord_username_lock = Some(_event.payload().unwrap().to_string());
-
-                    info!(
-                        "NEW DISCORD USERNAME {}",
-                        discord_username_lock.clone().unwrap().to_string()
-                    );
-                }
-
-                drop(discord_username_lock);
-            });
-
-            tauri::async_runtime::spawn(async move {
-                match init_discord_client() {
-                    Ok(client) => {
-                        info!("[Discord Rich Presence] init_discord_client() - SUCCESS");
-                        start_discord_presence(is_active, start_time, client);
-                    }
-                    Err(err) => {
-                        error!(
-                            "[Discord Rich Presence] start_discord_presence() - ERROR - {}",
-                            err.to_string()
-                        );
-                    }
-                }
-            });
-
-            init_discord_username(app_handle.clone());
+            // 
+            // init_discord_username(app_handle.clone());
 
             // init_pad_controller(app_handle.clone());
 

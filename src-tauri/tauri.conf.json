@@ -20,7 +20,7 @@
       "dialog": false,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQUI4NTM4OUYxRjEwQUEKUldTcUVCK2ZPSVdydnJkUUJFWWRGRGdUOXYvTHlDZThCRFIvSTNMa05lQWt6ZUowN25adWxuRlEK",
       "endpoints": [
-        "https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/nier-hub/launcher.json"
+        "https://gitlab.yasupa.de/nams/releases/-/raw/master/launcher.json?ref_type=heads"
       ],
       "windows": {
         "installMode": "quiet",
@@ -67,6 +67,7 @@
         "request": true,
         "scope": [
           "https://git.yasupa.de/*",
+          "https://gitlab.yasupa.de/*",
           "https://n259sh.logto.app/*"
         ]
       },
