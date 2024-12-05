@@ -1,16 +1,16 @@
-use ipc::command::IpcServerCommand;
-use tauri::{Manager, State, Emitter};
-use tracing::info;
 use crate::{injector, AppState};
+use ipc::command::IpcServerCommand;
+use tauri::{Emitter, Manager, State};
+use tracing::info;
 
-use std::{
-    process::Command,
-    thread::{self},
-};
 #[cfg(target_os = "linux")]
 use fork::{daemon, Fork};
 #[cfg(target_os = "linux")]
-use std::{fs::metadata, path::PathBuf}; // dep: fork = "0.1"
+use std::{fs::metadata, path::PathBuf};
+use std::{
+    process::Command,
+    thread::{self},
+}; // dep: fork = "0.1"
 
 use steamlocate::SteamDir;
 
@@ -108,8 +108,6 @@ pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use dll_syringe::process::OwnedProcess;
-
-
 
     let mut is_active = state.discord.is_active.lock().unwrap();
     let mut start_time = state.discord.start_time.lock().unwrap();

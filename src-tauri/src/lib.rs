@@ -1,7 +1,7 @@
+mod commands;
 mod discord;
 mod injector;
 mod ipc;
-mod commands;
 
 use crate::commands::*;
 use crate::discord::*;
@@ -9,12 +9,12 @@ use crate::ipc::*;
 
 use ::ipc::connection::IpcConnection;
 use std::sync::{Arc, Mutex};
-use tracing::{error, info};
 use tauri::{Manager, State};
+use tracing::{error, info};
 
 struct DiscordState {
     is_active: Arc<Mutex<bool>>,
-    start_time: Arc<Mutex<Option<i64>>>
+    start_time: Arc<Mutex<Option<i64>>>,
 }
 
 struct AppState {
@@ -23,7 +23,6 @@ struct AppState {
     // party_id: Arc<Mutex<Option<String>>>,
     // party_size: Arc<Mutex<Option<(i32, i32)>>>,
 }
-
 
 #[cfg(target_os = "windows")]
 fn start_check_if_game_is_opened(state: State<AppState>, app: tauri::AppHandle) {
@@ -94,6 +93,7 @@ pub fn run() {
     let dir = std::env::temp_dir();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())

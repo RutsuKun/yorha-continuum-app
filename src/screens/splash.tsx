@@ -5,31 +5,42 @@ import logoNAO from './../assets/nier-automata-online-logo.png';
 import { useEffect, useState } from "react";
 import { webviewWindow, app } from "@tauri-apps/api";
 
-import { IconCircleArrowDown } from "@tabler/icons-react";
+import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
 import * as updater from "@tauri-apps/plugin-updater"
+import { open } from "@tauri-apps/plugin-shell";
+import { relaunch, exit } from '@tauri-apps/plugin-process';
 
 export default function SplashScreen() {
     const [appVersion, setAppVersion] = useState<string>();
-    // const [updateStatus, setUpdateStatus] = useState<UpdateStatusResult>(null);
-    const [updateResult, setUpdateResult] = useState<updater.Update>();
+    const [updateProgress, setUpdateProgress] = useState<updater.DownloadEvent>(null);
+    const [updateError, setUpdateError] = useState(false);
+    const [updateResult, setUpdateResult] = useState<updater.Update>(undefined);
 
 
     const checkUpdate = async () => {
-        const result = await updater.check();
-
-        console.log("[TAURI UPDATER] result: ", result);
-
-        setUpdateResult(result);
+        updater.check().then((result) => {
+            console.log("[TAURI UPDATER] result: ", result);
+            setUpdateResult(() => result);
+        }).catch((err) => {
+            console.log("[UPDATER] error:", err);
+            setUpdateResult(() => undefined);
+            setUpdateError(() => true);
+        });
     }
 
     const updateLauncher = async () => {
         console.log("updateLauncher()");
 
-        updateResult.downloadAndInstall().then(() => {
-            console.log("A");
+        updateResult.download((progress) => {
+            setUpdateProgress(() => progress);
+            console.log("[UPDATER] progress: ", progress);
+        }).then(() => {
+            setUpdateProgress(() => null);
+            updateResult.install();
         }).catch((err) => {
-            console.log("B", err);
+            console.log("[UPDATER] error:", err);
+            setUpdateError(() => true);
         });
     }
 
@@ -86,7 +97,9 @@ export default function SplashScreen() {
 
     useEffect(() => {
         if (updateResult === null) {
-            onUpToDate();
+            setTimeout(() => {
+                onUpToDate();
+            }, 300);
         }
     }, [updateResult]);
 
@@ -95,7 +108,7 @@ export default function SplashScreen() {
             data-tauri-drag-region
             className={
                 classNames("flex flex-col items-center rounded-xl w-full min-h-screen select-none nier-automata transition-all relative",
-                    updateResult && updateResult.available ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
+                    (updateResult && updateResult.available || updateError) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
                 )
             }
             style={{
@@ -105,18 +118,34 @@ export default function SplashScreen() {
             <Image
                 className='w-[300px]'
                 classNames={{
-                    wrapper: classNames("select-none transition-all", updateResult && updateResult.available ? "w-[200px] absolute" : "w-[300px]")
+                    wrapper: classNames("select-none transition-all", (updateResult && updateResult.available || updateError) ? "w-[200px] absolute" : "w-[300px]")
                 }}
                 radius='none' src={logoNAO}
                 data-tauri-drag-region
             />
 
             {
-                (!updateResult) ? <Spinner classNames={{ wrapper: "text-light select-none pointer-events-none" }} size="lg" color="current" data-tauri-drag-region /> : null
+                (updateResult === undefined && !updateError) ? (
+                    <Spinner
+                        classNames={{ wrapper: "text-light select-none pointer-events-none" }}
+                        size="lg"
+                        color="current"
+                        data-tauri-drag-region
+                    />
+                ) : null
             }
 
             {
-                !updateResult ? (
+                (updateResult === null && !updateError) ? (
+                    <IconCircleCheck
+                        size={40}
+                        className="text-light pointer-events-none select-none"
+                    />
+                ) : null
+            }
+
+            {
+                updateResult === undefined && !updateError ? (
                     <span className="flex flex-col justify-center items-center gap-4 text-light">
                         Checking updates
                     </span>
@@ -124,49 +153,97 @@ export default function SplashScreen() {
             }
 
             {
-                updateResult && !updateResult.available ? (
+                updateResult === null ? (
                     <span className="flex flex-col justify-center items-center gap-4 text-light">
-                        App up to date, launching now...
-                    </span>
-                ) : null
-            }
-
-            {/* {
-                updateStatus && updateStatus.status === "PENDING" ? (
-                    <span className="flex flex-col justify-center items-center gap-4 text-light">
-                        Downloading update...
-                    </span>
-                ) : null
-            } */}
-
-            {
-                updateResult && updateResult.available ? (
-                    <span className="flex flex-col justify-center items-center gap-4 text-light">
-                        Ready to update
-
-                        <Button color="primary" className="tab-button">
-                            Update Launcher
-                        </Button>
+                        Launching now...
                     </span>
                 ) : null
             }
 
             {
-                updateResult && updateResult.available ? (
-                    <div className="flex flex-col flex-1 justify-center items-center gap-4" data-tauri-drag-region>
-                        <span className="flex items-center gap-2 h-6 font-bold text-light" data-tauri-drag-region>
-                            <IconCircleArrowDown data-tauri-drag-region />
-                            Update Available - {appVersion} {"->"} {updateResult.version}
+                updateResult && updateResult.available && !updateError ? (
+                    <div className="flex flex-col flex-1 justify-center items-center gap-2" data-tauri-drag-region>
+                        <IconCircleArrowDown data-tauri-drag-region size={30} className="text-light" />
+                        <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
+
+                            <span>
+                                Update Available
+                            </span>
+
+                            <span className="flex flex-row items-center gap-2">
+                                {appVersion} <IconArrowRight stroke={3} size={18} /> {updateResult.version}
+                            </span>
                         </span>
 
-                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] text-dark text-small" data-tauri-drag-region>
+                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] max-h-[130px] text-dark text-small overflow-auto" data-tauri-drag-region>
                             <p><b data-tauri-drag-region>Notes:</b></p>
                             <p data-tauri-drag-region dangerouslySetInnerHTML={{ __html: updateResult.body }}></p>
                         </div>
 
-                        <Button color="primary" size="sm" className="tab-button" onClick={updateLauncher}>
-                            Update Launcher
+                        <Button
+                            color="primary"
+                            size="sm"
+                            className="mt-4 tab-button"
+                            onClick={updateLauncher}
+                            isLoading={!!updateProgress}
+                        >
+                            {updateProgress ? "Updating" : "Update Launcher"}
                         </Button>
+                    </div>
+                ) : null
+            }
+
+            {
+                updateError ? (
+                    <div className="flex flex-col flex-1 justify-center items-center gap-2" data-tauri-drag-region>
+                        <IconX data-tauri-drag-region size={30} className="text-light" />
+                        <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
+                            <span>
+                                An error occurred
+                            </span>
+                        </span>
+
+                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] max-h-[130px] text-dark text-small overflow-auto" data-tauri-drag-region>
+                            <p data-tauri-drag-region>
+                                Check your Internet connection, if the problem persists report it on the&nbsp;
+                                <a
+                                    href="#"
+                                    className="font-bold hover:underline"
+                                    onClick={() => open("https://discord.com/channels/1082424815803179089/1269686336416387218")}
+                                >
+                                    Discord channel
+                                </a>.<br />
+                                If you do not have access to the channel,&nbsp;
+                                <a
+                                    href="#"
+                                    className="font-bold hover:underline"
+                                    onClick={() => open("https://discord.com/invite/ybrNMCRT5G")}
+                                >
+                                    there is an invitation
+                                </a> to the server.
+
+                            </p>
+                        </div>
+
+                        <div className="flex gap-2 mt-4">
+                            <Button
+                                color="primary"
+                                size="sm"
+                                className="tab-button"
+                                onClick={() => relaunch()}
+                            >
+                                Restart Launcher
+                            </Button>
+
+                            <Button
+                                color="primary"
+                                size="sm"
+                                className="tab-button"
+                                onClick={() => exit()}
+                            >
+                                Exit Launcher
+                            </Button>
+                        </div>
                     </div>
                 ) : null
             }

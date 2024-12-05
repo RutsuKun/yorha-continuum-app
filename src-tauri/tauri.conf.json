@@ -25,7 +25,10 @@
     "windows": {
       "allowDowngrades": false,
       "nsis": {
-        "installMode": "perMachine"
+        "installMode": "perMachine",
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/installer-sidebar-image.bmp",
+        "displayLanguageSelector": true
       },
       "webviewInstallMode": {
         "silent": true,

@@ -128,10 +128,12 @@ pub fn init_discord_username(app: AppHandle) {
                 Ok(user) => {
                     let mut username = user.username;
                     username.push_str(" (Discord)");
-                    app.emit_to::<&str, Option<String>>("main", "discord-username", Some(username)).ok();
+                    app.emit_to::<&str, Option<String>>("main", "discord-username", Some(username))
+                        .ok();
                 }
                 Err(_err) => {
-                    app.emit_to::<&str, Option<String>>("main", "discord-username", None).ok();
+                    app.emit_to::<&str, Option<String>>("main", "discord-username", None)
+                        .ok();
                 }
             }
         }
