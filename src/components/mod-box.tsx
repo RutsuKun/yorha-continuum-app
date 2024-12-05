@@ -1,6 +1,6 @@
 import classNames from 'classnames';
 // import useOsType from '../hooks/use-os-type';
-import {AppConfig, InstalledMod} from '../config';
+import { AppConfig, InstalledMod } from '../config';
 import {
     Avatar,
     Button,
@@ -12,7 +12,6 @@ import {
     DropdownMenu,
     DropdownSection,
     DropdownTrigger,
-    Input,
     Modal,
     ModalBody,
     ModalContent,
@@ -20,7 +19,7 @@ import {
     Spinner,
     useDisclosure
 } from '@nextui-org/react';
-import {fetch} from '@tauri-apps/api/http';
+import { fetch } from '@tauri-apps/plugin-http';
 import {
     IconArrowDown,
     IconBrandDiscord,
@@ -42,7 +41,7 @@ import {
     IconTrashFilled,
     IconX
 } from '@tabler/icons-react';
-import {ModDllManifest, ModLoaderManifest, ModManifest, ModManifestLinkType, ModManifestVariation} from '../interfaces';
+import { ModDllManifest, ModLoaderManifest, ModManifest, ModManifestLinkType, ModManifestVariation } from '../interfaces';
 import {
     ReactNode,
     useCallback,
@@ -50,7 +49,7 @@ import {
     useMemo,
     useState
 } from 'react';
-import {shell} from '@tauri-apps/api';
+import * as shell from "@tauri-apps/plugin-shell"
 
 interface MenuItem {
     id: string;
@@ -71,12 +70,10 @@ interface NewsItem {
 
 interface Props {
     appConfig: AppConfig;
-    activeGame: string;
     manifest: ModManifest;
     installedModLoader: InstalledMod;
     isGameInitializing: boolean;
     isGameOpened: boolean;
-    isOverlay: boolean;
     gamePath: string;
     isLoading: boolean;
     getModLoaderById: (id: string) => ModLoaderManifest;
@@ -90,26 +87,24 @@ interface Props {
 }
 
 export default function ModBox({
-                                   isOverlay,
-                                   appConfig,
-                                   activeGame,
-                                   manifest,
-                                   installedModLoader,
-                                   isGameInitializing,
-                                   isGameOpened,
-                                   gamePath,
-                                   isLoading,
-                                   getModLoaderById,
-                                   installMod,
-                                   updateMod,
-                                   uninstallMod,
-                                   setLoading,
-                                   runGame,
-                                   openSettings
-                               }: Props) {
+    appConfig,
+    manifest,
+    installedModLoader,
+    isGameInitializing,
+    isGameOpened,
+    gamePath,
+    isLoading,
+    getModLoaderById,
+    installMod,
+    updateMod,
+    uninstallMod,
+    setLoading,
+    runGame,
+    openSettings
+}: Props) {
     const [activeTab, setActiveTab] = useState("mod");
 
-    const {isOpen: isInfoOpen, onOpen: onInfoOpen, onOpenChange: onInfoOpenChange} = useDisclosure();
+    const { isOpen: isInfoOpen, onOpen: onInfoOpen, onOpenChange: onInfoOpenChange } = useDisclosure();
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -206,7 +201,7 @@ export default function ModBox({
         const list = [
             {
                 id: "mod",
-                icon: <IconHome size={20}/>,
+                icon: <IconHome size={20} />,
                 name: "Mod"
             }
         ];
@@ -214,7 +209,7 @@ export default function ModBox({
         if (manifest && manifest.type !== "mod-loader" && manifest.news) {
             list.push({
                 id: "news",
-                icon: <IconNews size={20}/>,
+                icon: <IconNews size={20} />,
                 name: `News (${news.length})`
             });
         }
@@ -222,7 +217,7 @@ export default function ModBox({
         if (manifest && manifest.type !== "mod-loader" && manifest.updates) {
             list.push({
                 id: "updates",
-                icon: <IconCircleArrowDown size={20}/>,
+                icon: <IconCircleArrowDown size={20} />,
                 name: `Updates (${updates.length})`
             });
         }
@@ -236,14 +231,18 @@ export default function ModBox({
             return;
         }
 
-        const {data} = await fetch<NewsItem[]>((manifest as ModDllManifest).news, {method: "GET"});
+        const response = await fetch((manifest as ModDllManifest).news, { method: "GET" });
 
-        if (data) {
-            setNews(data);
-            return;
-        }
+        try {
+            const data: NewsItem[] = await response.json();
 
-        setNews([]);
+            if (data) {
+                setNews(data);
+                return;
+            }
+
+            setNews([]);
+        } catch (error) { }
     }
 
     const fetchUpdates = async () => {
@@ -252,14 +251,20 @@ export default function ModBox({
             return;
         }
 
-        const {data} = await fetch<NewsItem[]>((manifest as ModDllManifest).updates, {method: "GET"});
+        const response = await fetch((manifest as ModDllManifest).updates, { method: "GET" });
 
-        if (data) {
-            setUpdates(data);
-            return;
+        try {
+            const data: NewsItem[] = await response.json();
+
+            if (data) {
+                setUpdates(data);
+                return;
+            }
+
+            setUpdates([]);
+        } catch (error) {
+
         }
-
-        setUpdates([]);
     }
 
     useEffect(() => {
@@ -301,7 +306,7 @@ export default function ModBox({
                 if ((hasUpdate || hasModLoaderUpdate) && !isVerifying) {
                     return (
                         <Button
-                            className="px-[10px] w-[250px] lg tab-button rounded-l-lg"
+                            className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
                             size="lg"
                             radius="none"
                             isDisabled={isGameOpened}
@@ -313,8 +318,8 @@ export default function ModBox({
                         >
                             <div
                                 className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                                {!isDownloading ? <IconArrowDown size={24} className='transition-all'/> :
-                                    <Spinner size='sm' color='current'/>}
+                                {!isDownloading ? <IconArrowDown size={24} className='transition-all' /> :
+                                    <Spinner size='sm' color='current' />}
                             </div>
 
                             <span>
@@ -326,7 +331,7 @@ export default function ModBox({
 
                 return (
                     <Button
-                        className="px-[10px] w-[250px] lg tab-button rounded-l-lg"
+                        className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
                         radius="none"
                         size="lg"
                         isDisabled={!gamePath || isGameOpened}
@@ -335,8 +340,8 @@ export default function ModBox({
 
                         <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
                             {!isUninstalling && !isVerifying && !isDownloading ?
-                                <IconPlayerPlayFilled className='transition-all' size={24}/> :
-                                <Spinner size='sm' color='current'/>}
+                                <IconPlayerPlayFilled className='transition-all' size={24} /> :
+                                <Spinner size='sm' color='current' />}
                         </div>
                         <span>
                             {isVerifying ? 'Verifying Mod' : isDownloading ? 'Installing Mod' : isGameOpened ? 'Game Started' : `Play Game`}
@@ -346,15 +351,15 @@ export default function ModBox({
             } else {
                 return (
                     <Button
-                        className="px-[10px] w-[250px] lg tab-button rounded-l-lg"
+                        className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
                         size="lg"
                         radius="none"
                         isDisabled={isGameOpened}
                         onClick={() => !isDownloading ? onAction("install", manifest, manifest.variations[0], appConfig) : null}
                     >
                         <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                            {!isDownloading ? <IconArrowDown className='transition-all' size={24}/> :
-                                <Spinner size='sm' color='current'/>}
+                            {!isDownloading ? <IconArrowDown className='transition-all' size={24} /> :
+                                <Spinner size='sm' color='current' />}
                         </div>
                         <span>
                             {isDownloading ? 'Installing Mod' : `Install Mod`}
@@ -366,13 +371,13 @@ export default function ModBox({
 
         return (
             <Button
-                className="px-[10px] w-[250px] lg tab-button rounded-l-lg"
+                className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
                 size="lg"
                 radius="none"
                 isDisabled
             >
                 <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                    <IconInfoSmall className='transition-all' size={36}/>
+                    <IconInfoSmall className='transition-all' size={36} />
                 </div>
                 <span>
                     Coming soon
@@ -389,17 +394,17 @@ export default function ModBox({
     const getIconByName = (name: string) => {
         switch (name) {
             case "discord":
-                return <IconBrandDiscord size={18}/>
+                return <IconBrandDiscord size={18} />
             case "youtube":
-                return <IconBrandYoutube size={18}/>
+                return <IconBrandYoutube size={18} />
             case "cash":
-                return <IconCash size={18}/>
+                return <IconCash size={18} />
             case "paypal":
-                return <IconBrandPaypal size={18}/>
+                return <IconBrandPaypal size={18} />
             case "patreon":
-                return <IconBrandPatreon size={18}/>
+                return <IconBrandPatreon size={18} />
             case "info-square-rounded":
-                return <IconInfoCircle size={18}/>
+                return <IconInfoCircle size={18} />
             default:
                 return null
         }
@@ -477,9 +482,9 @@ export default function ModBox({
                     </Button> */}
                 </div>
 
-                {activeTab === "mod" ? <div className='flex-1 grid grid-rows-[1fr_57px] items-start gap-4 w-full'>
+                {activeTab === "mod" ? <div className='flex-1 items-start gap-4 grid grid-rows-[1fr_57px] w-full'>
 
-                    <div className='relative rounded-xl w-full overflow-hidden select-none h-full'>
+                    <div className='relative rounded-xl w-full h-full overflow-hidden select-none'>
                         {manifest ? <div
                             draggable={false}
                             style={{
@@ -489,10 +494,10 @@ export default function ModBox({
                                 backgroundSize: "cover",
                                 backgroundPosition: "center"
                             }}
-                        /> : <Skeleton className="rounded-lg w-full skeleton"/>}
+                        /> : <Skeleton className="rounded-lg w-full skeleton" />}
 
                         {manifest ? <div className='bottom-0 z-50 absolute p-4 w-full'
-                                         style={{background: "rgba(78, 75, 66, 0.5)"}}>
+                            style={{ background: "rgba(78, 75, 66, 0.5)" }}>
                             <div className="font-extrabold text-light text-xl">
                                 {manifest?.name}
                             </div>
@@ -509,149 +514,147 @@ export default function ModBox({
                         </div> : null}
                     </div>
 
-                    {!isOverlay ? (
-                        <div className='flex flex-1 justify-between items-end gap-2 w-full'>
+                    <div className='flex flex-1 justify-between items-end gap-2 w-full'>
 
-                            {
-                                manifest ? (
-                                    <div className='flex flex-wrap gap-2'>
-                                        {appConfig && !gamePath ? (
-                                            <div
-                                                className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md'>
-                                                <IconInfoCircleFilled size={20}/>
-                                                <div className='flex items-center text-sm'>
-                                                    Set game path in
+                        {
+                            manifest ? (
+                                <div className='flex flex-wrap gap-2'>
+                                    {appConfig && !gamePath ? (
+                                        <div
+                                            className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                            <IconInfoCircleFilled size={20} />
+                                            <div className='flex items-center text-sm'>
+                                                Set game path in
 
-                                                    <Button
-                                                        className='ml-2 h-[18px] active tab-button'
-                                                        size='sm'
-                                                        radius='full'
-                                                        onClick={openSettings}
-                                                    >
-                                                        Settings
-                                                    </Button>
-                                                </div>
+                                                <Button
+                                                    className='ml-2 h-[18px] active tab-button'
+                                                    size='sm'
+                                                    radius='full'
+                                                    onClick={openSettings}
+                                                >
+                                                    Settings
+                                                </Button>
                                             </div>
-                                        ) : null}
+                                        </div>
+                                    ) : null}
 
 
-                                        {
-                                            appConfig && (installedModLoader || manifest && manifest.type !== "mod-loader" && manifest.variations.length > 1) ? (
-                                                <div
-                                                    className='flex flex-col bg-light rounded-lg justify-end gap-1 min-w-0 select-none px-2 py-1'>
-                                                    {appConfig && installedModLoader ? (
+                                    {
+                                        appConfig && (installedModLoader) ? (
+                                            <div
+                                                className='flex flex-col justify-end gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
+                                                {appConfig && installedModLoader ? (
+                                                    <div
+                                                        className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                                        <IconCpu size={20} />
                                                         <div
-                                                            className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
-                                                            <IconCpu size={20}/>
+                                                            className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
+                                                            Mod Loader: {installedModLoader.version}
+                                                        </div>
+                                                    </div>
+                                                ) : null}
+
+
+                                                {appConfig && manifest && manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
+                                                    <>
+                                                        <Divider className="bg-dark opacity-30" />
+                                                        <div
+                                                            className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'
+                                                            title={variation.name}>
+                                                            <IconGitBranch size={20} style={{ flexShrink: "0" }} />
                                                             <div
                                                                 className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
-                                                                Mod Loader: {installedModLoader.version}
+                                                                Variation: {variation.name} {appData.version}
                                                             </div>
                                                         </div>
-                                                    ) : null}
+                                                    </>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+                                </div>
+                            ) : null}
 
+                        {
+                            manifest ? (
+                                <div className='flex justify-end'>
 
-                                                    {appConfig && manifest && manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
-                                                        <>
-                                                            <Divider className="bg-dark opacity-30"/>
-                                                            <div
-                                                                className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'
-                                                                title={variation.name}>
-                                                                <IconGitBranch size={20} style={{flexShrink: "0"}}/>
-                                                                <div
-                                                                    className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
-                                                                    Variation: {variation.name} {appData.version}
-                                                                </div>
-                                                            </div>
-                                                        </>
-                                                    ) : null}
-                                                </div>
-                                            ) : null}
-                                    </div>
-                                ) : null}
+                                    {getManageModButton}
 
-                            {
-                                manifest ? (
-                                    <div className='flex justify-end'>
-
-                                        {getManageModButton}
-
-                                        <Dropdown
-                                            classNames={{content: "max-w-[400px] min-w-[120px]"}}
-                                            radius='sm'
-                                            className={classNames("bg-light p-0", activeGame)}
-                                            placement="top-start"
-                                        >
-                                            <DropdownTrigger>
-                                                <Button
-                                                    className="active lg lg tab-button rounded-r-lg"
-                                                    size="md"
-                                                    radius="none"
-                                                    isDisabled={isGameOpened}
-                                                    isIconOnly
-                                                >
-                                                    <IconMenu2 size={26}/>
-                                                </Button>
-                                            </DropdownTrigger>
-                                            <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
-                                                {isInstalled ? (
-                                                    <DropdownItem
-                                                        className='text-left outline-none tab-button'
-                                                        as={Button}
-                                                        startContent={<IconTrashFilled size={16}/>}
-                                                        onClick={() => onAction("uninstall", manifest, variation, appConfig)}
-                                                    >
-                                                        <b>Uninstall</b>
-                                                    </DropdownItem>
-                                                ) : null
-                                                }
-
+                                    <Dropdown
+                                        classNames={{ content: "max-w-[400px] min-w-[120px]" }}
+                                        radius='sm'
+                                        className={classNames("bg-light p-0 nier-automata")}
+                                        placement="top-start"
+                                    >
+                                        <DropdownTrigger>
+                                            <Button
+                                                className="rounded-r-lg active lg lg tab-button"
+                                                size="md"
+                                                radius="none"
+                                                isDisabled={isGameOpened}
+                                                isIconOnly
+                                            >
+                                                <IconMenu2 size={26} />
+                                            </Button>
+                                        </DropdownTrigger>
+                                        <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                                            {isInstalled ? (
                                                 <DropdownItem
                                                     className='text-left outline-none tab-button'
                                                     as={Button}
-                                                    startContent={<IconSettingsFilled size={16}/>}
-                                                    onClick={openSettings}
+                                                    startContent={<IconTrashFilled size={16} />}
+                                                    onClick={() => onAction("uninstall", manifest, variation, appConfig)}
                                                 >
-                                                    <b>Settings</b>
+                                                    <b>Uninstall</b>
                                                 </DropdownItem>
+                                            ) : null
+                                            }
 
-                                                {
-                                                    manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
-                                                        <DropdownSection
-                                                            title="Switch to"
-                                                            classNames={{
-                                                                heading: "text-light font-bold text-center",
-                                                                base: "bg-dark rounded-lg p-1 my-1 text-center"
-                                                            }}
-                                                        >
-                                                            {
-                                                                manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
-                                                                    <DropdownItem
-                                                                        key={variation.id}
-                                                                        className='text-left outline-none outlined tab-button-dark'
-                                                                        as={Button}
-                                                                        isDisabled={isDownloading}
-                                                                        onClick={() => onAction("install", manifest, variation, appConfig)}
-                                                                    >
-                                                                        <div className='flex flex-col'>
-                                                                            <span
-                                                                                className='font-bold text-center'>{variation.name} {variation.version}</span>
-                                                                            {/* <span className='text-sm'>{variation.description}</span> */}
-                                                                        </div>
-                                                                    </DropdownItem>
-                                                                ))
-                                                            }
+                                            <DropdownItem
+                                                className='text-left outline-none tab-button'
+                                                as={Button}
+                                                startContent={<IconSettingsFilled size={16} />}
+                                                onClick={openSettings}
+                                            >
+                                                <b>Settings</b>
+                                            </DropdownItem>
 
-                                                        </DropdownSection>
-                                                    ) : null
-                                                }
-                                            </DropdownMenu>
-                                        </Dropdown>
-                                    </div>
-                                ) : null
-                            }
-                        </div>
-                    ) : null}
+                                            {
+                                                manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
+                                                    <DropdownSection
+                                                        title="Switch to"
+                                                        classNames={{
+                                                            heading: "text-light font-bold text-center",
+                                                            base: "bg-dark rounded-lg p-1 my-1 text-center"
+                                                        }}
+                                                    >
+                                                        {
+                                                            manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
+                                                                <DropdownItem
+                                                                    key={variation.id}
+                                                                    className='text-left outline-none outlined tab-button-dark'
+                                                                    as={Button}
+                                                                    isDisabled={isDownloading}
+                                                                    onClick={() => onAction("install", manifest, variation, appConfig)}
+                                                                >
+                                                                    <div className='flex flex-col'>
+                                                                        <span
+                                                                            className='font-bold text-center'>{variation.name} {variation.version}</span>
+                                                                        {/* <span className='text-sm'>{variation.description}</span> */}
+                                                                    </div>
+                                                                </DropdownItem>
+                                                            ))
+                                                        }
+
+                                                    </DropdownSection>
+                                                ) : null
+                                            }
+                                        </DropdownMenu>
+                                    </Dropdown>
+                                </div>
+                            ) : null
+                        }
+                    </div>
                 </div> : null}
 
                 {
@@ -662,11 +665,11 @@ export default function ModBox({
                             {
                                 changelogs.map((item, index) => (
                                     <Card className="w-full nier-card"
-                                          style={{marginBottom: changelogs.length - 1 !== index ? "1rem" : null}}
-                                          key={'news' + index}>
+                                        style={{ marginBottom: changelogs.length - 1 !== index ? "1rem" : null }}
+                                        key={'news' + index}>
                                         <CardHeader className="justify-between">
                                             <div className="flex gap-3">
-                                                <Avatar radius="full" size="md" src={item.author.avatar}/>
+                                                <Avatar radius="full" size="md" src={item.author.avatar} />
                                                 <div className="flex flex-col justify-center items-start gap-1">
                                                     <h4 className="font-bold text-nier-dark text-small leading-none">
                                                         {item.author.name}
@@ -683,7 +686,7 @@ export default function ModBox({
                                         </CardHeader>
                                         <CardBody className="px-3 pt-0 h-full text-small">
                                             <h2 className='mb-3 font-bold text-lg'>{item.title}</h2>
-                                            <p dangerouslySetInnerHTML={{__html: item.message}}></p>
+                                            <p dangerouslySetInnerHTML={{ __html: item.message }}></p>
                                         </CardBody>
                                         {/* <CardFooter className="gap-3">
                                             <div className="flex gap-1">
@@ -701,63 +704,16 @@ export default function ModBox({
                         </div>
                     ) : null
                 }
-
-                {
-                    activeTab === "settings" ? (
-                        <div
-                            className='flex flex-col justify-between items-start p-3 rounded-[10px] w-full h-full nier-card'>
-                            <div>
-                                <div className='flex flex-row gap-3 max-w-[300px]'>
-                                    <Input
-                                        label="Server Host"
-                                        size="sm"
-                                        classNames={{
-                                            inputWrapper: "bg-dark",
-                                            label: "text-light",
-                                            description: "text-dark font-semibold"
-                                        }}
-                                        maxLength={15}
-                                        description="e.g. 127.0.0.1"
-                                    />
-
-                                    <Input
-                                        label="Server Port"
-                                        size="sm"
-                                        className='max-w-[100px]'
-                                        classNames={{
-                                            inputWrapper: "bg-dark",
-                                            label: "text-light",
-                                            description: "text-dark font-semibold"
-                                        }}
-                                        maxLength={5}
-                                        description="e.g. 12345"
-                                    />
-                                </div>
-                            </div>
-
-                            <Button
-                                className="active tab-button"
-                                variant="solid"
-                                radius='full'
-                                size='sm'
-                                onClick={() => {
-                                }}
-                            >
-                                Save
-                            </Button>
-                        </div>
-                    ) : null
-                }
             </div>
 
             {/* INFO MODAL */}
             <Modal
-                className={activeGame}
-                classNames={{base: "modal"}}
+                className="nier-automata"
+                classNames={{ base: "modal" }}
                 isOpen={isInfoOpen}
                 onOpenChange={onInfoOpenChange}
                 scrollBehavior="inside"
-                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX/></Button>}
+                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
                 size='2xl'
             >
                 <ModalContent>

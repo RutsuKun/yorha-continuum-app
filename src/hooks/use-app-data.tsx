@@ -1,21 +1,21 @@
 import { AppConfig, InstalledMod } from '../config';
 import {
-    createDir,
     exists,
     readTextFile,
-    removeFile,
-    writeTextFile
-} from '@tauri-apps/api/fs';
-import { fs, invoke, notification } from '@tauri-apps/api';
+    remove,
+    writeFile,
+    writeTextFile,
+    mkdir
+} from '@tauri-apps/plugin-fs';
 import {
-    GameType,
     ModDllManifest,
     ModLoaderManifest,
     ModManifest,
     ModManifestVariation
 } from '../interfaces';
-import { getClient, ResponseType } from '@tauri-apps/api/http';
 import { homeDir, resolve } from '@tauri-apps/api/path';
+import { invoke } from '@tauri-apps/api/core';
+import { fetch } from '@tauri-apps/plugin-http';
 import { toast } from 'sonner';
 import {
     useCallback,
@@ -26,14 +26,11 @@ import {
 
 interface Props {
     init: boolean;
-    gameType: GameType;
     manifests: ModManifest[];
     modLoaders: ModLoaderManifest[];
 }
 
-const isNaoApp = true;
-
-export default function useAppData({ init, gameType, manifests, modLoaders }: Props) {
+export default function useAppData({ init, manifests, modLoaders }: Props) {
     const [appDataPath, setAppDataPath] = useState<string>();
     const [appConfigPath, setAppConfigPath] = useState<string>();
     const [modLoadersPath, setModLoadersPath] = useState<string>();
@@ -73,9 +70,9 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
 
         const appDataPath = await resolve(homePath, 'AppData', 'Roaming');
         const appPath = await resolve(appDataPath, "nao-app");
-        const _appConfigPath = await resolve(appPath, `${gameType}-config.json`);
-        const _modLoadersPath = await resolve(appPath, `${gameType}-mod-loaders`);
-        const _modsPath = await resolve(appPath, isNaoApp ? 'mods' : `${gameType}-mods`);
+        const _appConfigPath = await resolve(appPath, `nier-automata-config.json`);
+        const _modLoadersPath = await resolve(appPath, `nier-automata-mod-loaders`);
+        const _modsPath = await resolve(appPath, 'mods');
 
         setAppDataPath(appPath);
         setAppConfigPath(_appConfigPath);
@@ -88,7 +85,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
                     inProgress: true,
                     message: 'Pre-configuration in progress'
                 }));
-                await createDir(appPath);
+                await mkdir(appPath);
                 console.log('app dir created');
             }
         });
@@ -99,7 +96,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
                     inProgress: true,
                     message: 'Pre-configuration in progress'
                 }));
-                await createDir(_modsPath);
+                await mkdir(_modsPath);
                 console.log('mods dir created');
             }
         });
@@ -110,7 +107,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
                     inProgress: true,
                     message: 'Pre-configuration in progress'
                 }));
-                await createDir(_modLoadersPath);
+                await mkdir(_modLoadersPath);
                 console.log('mod loaders dir created');
             }
         });
@@ -160,18 +157,9 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         }
 
         await saveAppConfig(appConfigPath, newConfig);
-
-        if (await notification.isPermissionGranted()) {
-            notification.sendNotification({ title: 'Saved Game Path', body: 'The path ' + path + ' was set as game path', sound: "Default" })
-        } else {
-            notification.requestPermission().then(() => {
-                notification.sendNotification({ title: 'Saved Game Path', body: 'The path ' + path + ' was set as game path', sound: "Default" })
-            })
-        }
     }
 
     const installMod = useCallback(async (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => {
-        const client = await getClient();
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
 
         console.log('[INSTALL MOD] ', mod);
@@ -184,114 +172,122 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
 
             console.log('[INSTALL MOD] file path: ', filePath);
 
-            console.log('[INSTALL MOD] start download');
+            console.log('[INSTALL MOD] start download', mod.type === "mod-loader" ? mod.url : variation.url);
 
-            const { data } = await client.get<Uint8Array>(mod.type === "mod-loader" ? mod.url : variation.url, {
-                responseType: ResponseType.Binary,
-            })
+            const response = await fetch(mod.type === "mod-loader" ? mod.url : variation.url, { mode: "no-cors", });
 
-            console.log('[INSTALL MOD] complete download');
-            console.log('[INSTALL MOD] start install');
+            try {
 
-            await fs.writeBinaryFile(
-                filePath, // Change this to where the file should be saved
-                data
-            );
+                const data = await response.arrayBuffer();
 
-            if (mod.type === "mod-dll") {
-                newConfig = {
-                    ...newConfig,
-                    installed: {
-                        ...newConfig.installed,
-                        mods: [
-                            ...newConfig.installed.mods.filter((m) => m.id !== mod.id),
-                            {
-                                id: mod.id,
-                                variation: variation.id,
-                                version: variation.version
-                            }
-                        ]
+                const arr = new Uint8Array(data);
+
+                console.log('[INSTALL MOD] complete download');
+                console.log('[INSTALL MOD] start install');
+
+                await writeFile(
+                    filePath, // Change this to where the file should be saved
+                    arr
+                );
+
+                if (mod.type === "mod-dll") {
+                    newConfig = {
+                        ...newConfig,
+                        installed: {
+                            ...newConfig.installed,
+                            mods: [
+                                ...newConfig.installed.mods.filter((m) => m.id !== mod.id),
+                                {
+                                    id: mod.id,
+                                    variation: variation.id,
+                                    version: variation.version
+                                }
+                            ]
+                        }
                     }
+
+                    await saveAppConfig(appConfigPath, newConfig);
                 }
 
-                await saveAppConfig(appConfigPath, newConfig);
-            }
-
-            if (mod.type === "mod-loader") {
-                newConfig = {
-                    ...newConfig,
-                    installed: {
-                        ...newConfig.installed,
-                        modLoaders: [
-                            ...newConfig.installed.modLoaders.filter((m) => m.id !== mod.id),
-                            {
-                                id: mod.id,
-                                variation: null,
-                                version: mod.version
-                            }
-                        ]
+                if (mod.type === "mod-loader") {
+                    newConfig = {
+                        ...newConfig,
+                        installed: {
+                            ...newConfig.installed,
+                            modLoaders: [
+                                ...newConfig.installed.modLoaders.filter((m) => m.id !== mod.id),
+                                {
+                                    id: mod.id,
+                                    variation: null,
+                                    version: mod.version
+                                }
+                            ]
+                        }
                     }
+
+                    await saveAppConfig(appConfigPath, newConfig);
                 }
 
-                await saveAppConfig(appConfigPath, newConfig);
-            }
-
-            if (mod.type === "mod-dll" && mod.requiredModLoader && !modLoaderInstalled) {
-                await installMod(getModLoaderById(mod.requiredModLoader), null, newConfig);
-            }
+                if (mod.type === "mod-dll" && mod.requiredModLoader && !modLoaderInstalled) {
+                    await installMod(getModLoaderById(mod.requiredModLoader), null, newConfig);
+                }
 
 
-            if (mod.id !== "nao-modloader") {
-                toast.success("Mod installed successfully");
-            }
+                if (mod.id !== "nao-modloader") {
+                    toast.success("Mod installed successfully");
+                }
 
-            console.log('[INSTALL MOD] complete install');
+                console.log('[INSTALL MOD] complete install');
+            } catch (error) { }
         }
 
     }, [appConfig, modLoaders]);
 
     const updateMod = async (mod: ModManifest, variation: ModManifestVariation) => {
-        const client = await getClient();
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
 
         if (mod.type === "mod-dll" || mod.type === "mod-loader") {
             const filePath = await resolve(mod.type === "mod-dll" ? modsPath : modLoadersPath, mod.file);
 
-            const { data } = await client.get<Uint8Array>(mod.type === "mod-loader" ? mod.url : variation.url, {
-                responseType: ResponseType.Binary,
-            })
+            const response = await fetch(mod.type === "mod-loader" ? mod.url : variation.url);
 
-            await fs.writeBinaryFile(
-                filePath, // Change this to where the file should be saved
-                data
-            );
+            try {
+                const data = await response.blob();
 
-            if (mod.type === "mod-dll") {
-                newConfig = {
-                    ...newConfig,
-                    installed: {
-                        modLoaders: appConfig.installed.modLoaders,
-                        mods: JSON.parse(JSON.stringify(appConfig.installed.mods)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = variation.version; m.variation = variation.id; } return m })
-                    }
-                }
-            }
+                const arr = new Uint8Array(await data.arrayBuffer());
 
-            if (mod.type === "mod-loader") {
-                newConfig = {
-                    ...newConfig,
-                    installed: {
-                        modLoaders: JSON.parse(JSON.stringify(appConfig.installed.modLoaders)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = mod.version; m.variation = null; } return m }),
-                        mods: newConfig.installed.mods
+                await writeFile(
+                    filePath, // Change this to where the file should be saved
+                    arr
+                );
+
+                if (mod.type === "mod-dll") {
+                    newConfig = {
+                        ...newConfig,
+                        installed: {
+                            modLoaders: appConfig.installed.modLoaders,
+                            mods: JSON.parse(JSON.stringify(appConfig.installed.mods)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = variation.version; m.variation = variation.id; } return m })
+                        }
                     }
                 }
 
-            }
+                if (mod.type === "mod-loader") {
+                    newConfig = {
+                        ...newConfig,
+                        installed: {
+                            modLoaders: JSON.parse(JSON.stringify(appConfig.installed.modLoaders)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = mod.version; m.variation = null; } return m }),
+                            mods: newConfig.installed.mods
+                        }
+                    }
 
-            await saveAppConfig(appConfigPath, newConfig);
+                }
 
-            if (mod.id !== "nao-modloader") {
-                toast.success("Mod updated successfully");
-            }
+                await saveAppConfig(appConfigPath, newConfig);
+
+                if (mod.id !== "nao-modloader") {
+                    toast.success("Mod updated successfully");
+                }
+            } catch (error) { }
         }
 
 
@@ -307,7 +303,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         if (mod.type === "mod-dll" || mod.type === "mod-loader") {
             const fileToRemove = await resolve(mod.type === "mod-dll" ? modsPath : modLoadersPath, mod.file);
 
-            removeFile(fileToRemove).then(async () => {
+            remove(fileToRemove).then(async () => {
 
                 if (mod.type === "mod-dll") {
                     newConfig = {
@@ -431,7 +427,7 @@ export default function useAppData({ init, gameType, manifests, modLoaders }: Pr
         }
 
         onInit()
-    }, [manifests, modLoaderManifest, gameType]);
+    }, [manifests, modLoaderManifest]);
 
     useEffect(() => {
         if (!init) {

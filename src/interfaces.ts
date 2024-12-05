@@ -1,5 +1,3 @@
-export type GameType = "nier-automata" | "nier-replicant";
-
 interface ModManifestBase {
     id: string;
     name: string;

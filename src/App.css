@@ -199,7 +199,7 @@ div[data-overlay-container] {
       color: var(--nier-bg-light);
     }
 
-    &>div.chip {
+    div.chip {
       background: var(--nier-bg-light);
       color: var(--nier-bg-dark);
     }
@@ -268,7 +268,7 @@ div[data-overlay-container] {
       color: var(--nier-bg-dark);
     }
 
-    &>div.chip {
+    div.chip {
       background: var(--nier-bg-dark);
       color: var(--nier-bg-light);
     }

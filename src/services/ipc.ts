@@ -1,5 +1,6 @@
-import {IpcServerCommand} from "../interfaces.ts";
-import {invoke} from "@tauri-apps/api";
+import { invoke } from "@tauri-apps/api/core";
+import { IpcServerCommand } from "../interfaces.ts";
+
 
 interface IpcResponse<Payload> {
     command: string;
@@ -8,7 +9,7 @@ interface IpcResponse<Payload> {
 
 export const parseIpcCommand = <Payload>(command: object | string): IpcResponse<Payload> => {
     if (typeof command === "string") {
-        return {command, payload: null}
+        return { command, payload: null }
     }
 
     if (typeof command === "object") {

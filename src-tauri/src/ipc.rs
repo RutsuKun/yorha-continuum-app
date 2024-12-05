@@ -1,7 +1,7 @@
 use crate::AppState;
 use ipc::{command::IpcClientCommand, connection::IpcConnection};
 use std::{thread, time::Duration};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tracing::*;
 
 pub fn init_ipc(state: State<'_, AppState>, app: AppHandle) {
@@ -9,11 +9,9 @@ pub fn init_ipc(state: State<'_, AppState>, app: AppHandle) {
 
     let ipc_connection = state.ipc_connection.clone();
 
-
     tauri::async_runtime::spawn(async move {
         match IpcConnection::new(true).await {
             Ok(connection) => {
-
                 let mut connection_clone = connection.clone();
 
                 {
@@ -24,7 +22,6 @@ pub fn init_ipc(state: State<'_, AppState>, app: AppHandle) {
                 loop {
                     match connection_clone.receive_command::<IpcClientCommand>().await {
                         Ok(command) => {
-
                             {
                                 let mut ipc_connection_locked = ipc_connection.lock().unwrap();
                                 *ipc_connection_locked = Some(connection_clone.clone());

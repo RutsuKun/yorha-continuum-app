@@ -7,27 +7,25 @@ edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "nao_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
-tauri-build = { version = "1", features = [] }
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "1", features = [
-    "http-all",
-    "global-shortcut-all",
-    "system-tray",
-    "app-all",
-    "updater",
-    "notification-all",
-    "dialog-all",
-    "fs-all",
-    "window-all",
-    "path-all",
-    "os-all",
-    "shell-open",
-    "dialog",
-    "devtools",
-] }
-serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = ["devtools", "tray-icon"] }
+tauri-plugin-fs = "2"
+tauri-plugin-os = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-http = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1"
 winapi = { version = "0.3", features = [
     "winuser",
@@ -43,16 +41,23 @@ dll-syringe = "0.15.2"
 steamlocate = "1.2.1"
 tokio = "1.39.2"
 discord-presence = "1.2.0"
-tauri-plugin-single-instance = { git = "https://github.com/tauri-apps/plugins-workspace", branch = "v1" }
+tauri-plugin-single-instance = { version = "2" }
 discord-rich-presence = "0.2.4"
 tracing = "0.1.40"
 tracing-subscriber = "0.3.18"
 ipc = { path = "../../NAMS-mp/ipc" }
-mp-middleware = { path = "../../NAMS-mp/Middleware" }
 discord-sdk = "0.3.8"
 rfd = "0.14.1"
-multiinput = { version = "0.1.0" }
+tauri-plugin-log = "2"
+log = "0.4"
+mime = "0.3.17"
+# multiinput = { version = "0.1.0" }
 
-[features]
-# This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
-custom-protocol = ["tauri/custom-protocol"]
+
+# [features]
+# # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
+# custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"

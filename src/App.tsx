@@ -6,11 +6,11 @@ import SplashScreen from './screens/splash';
 import { NextUIProvider } from '@nextui-org/react';
 import { Toaster } from 'sonner';
 import { useMemo, useRef } from 'react';
-import { window as tauriWindow } from '@tauri-apps/api';
+import { webviewWindow } from '@tauri-apps/api';
 import './App.css';
 
 function App() {
-  const windowRef = useRef<tauriWindow.WebviewWindow>(tauriWindow.getCurrent());
+  const windowRef = useRef<webviewWindow.WebviewWindow>(webviewWindow.getCurrentWebviewWindow());
 
   const screen = useMemo(() => {
     switch (windowRef.current.label) {

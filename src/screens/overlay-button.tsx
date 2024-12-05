@@ -1,50 +1,40 @@
-import nierAutomataLogo from './../assets/nier-automata-logo.png';
-import nierReplicantLogo from './../assets/nier-replicant-logo.png';
-import { currentMonitor, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
-import { useEffect, useState } from 'react';
-import { window as tauriWindow } from '@tauri-apps/api';
+import { useEffect } from 'react';
 import classNames from 'classnames';
-import { GameType } from '../interfaces';
 
 export default function OverlayButtonScreen() {
-    const [activeGame, setActiveGame] = useState<GameType>(null);
+    // const [activeGame, setActiveGame] = useState<GameType>(null);
 
-    const showOverlay = async () => {
-        console.log('showOverlay', tauriWindow.getAll());
-        const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
-        const currentButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
+    // const showOverlay = async () => {
 
-        const monitor = await currentMonitor();
-        
-        await currentButton.minimize();
+    //     const overlay = tauriWindow.getAll().find((w) => w.label === "overlay");
+    //     const currentButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
 
-        await overlay.setSize(new PhysicalSize(monitor.size.width, monitor.size.height));
-        await overlay.setPosition(new PhysicalPosition(0, 0));
+    //     const monitor = await currentMonitor();
 
-        setTimeout(async () => {
-            await overlay.show();
-            await overlay.setFocus();
-        }, 100);
-    }
+    //     await currentButton.minimize();
 
-    const logo = {
-        "nier-automata": nierAutomataLogo,
-        "nier-replicant": nierReplicantLogo
-    }
+    //     await overlay.setSize(new PhysicalSize(monitor.size.width, monitor.size.height));
+    //     await overlay.setPosition(new PhysicalPosition(0, 0));
 
-    const init = async () => {
-        const currentButton = tauriWindow.getAll().find((w) => w.label === "overlay-button");
-        const title = await currentButton.title();
+    //     setTimeout(async () => {
+    //         await overlay.show();
+    //         await overlay.setFocus();
+    //     }, 100);
+    // }
 
-        const game = title.replace(" ", "").split("|")[1];
+    // const init = async () => {
+    //     const currentButton = webviewWindow.getCurrentWebviewWindow();
+    //     const title = await currentButton.title();
 
-        setActiveGame(game.trim() as any);
-    }
+    //     // const game = title.replace(" ", "").split("|")[1];
+
+    //     // setActiveGame(game.trim() as any);
+    // }
 
 
     useEffect(() => {
 
-        init();
+        // init();
 
         const onContextMenu = (event: MouseEvent) => {
             event.preventDefault()
@@ -65,28 +55,28 @@ export default function OverlayButtonScreen() {
 
 
     return (
-        <div className={classNames("flex flex-col justify-between items-center w-[55px] h-[75px] overflow-hidden", activeGame)}>
+        <div className={classNames("flex flex-col justify-between items-center w-[55px] h-[75px] overflow-hidden")}>
             {
                 import.meta.env.DEV ? (
                     <button
                         data-tauri-drag-region
-                        style={activeGame ? {
-                            background: `url(${logo[activeGame]})`,
-                            backgroundSize: "cover"
-                        } : {}}
+                        // style={activeGame ? {
+                        //     background: `url(${logo[activeGame]})`,
+                        //     backgroundSize: "cover"
+                        // } : {}}
                         className='rounded-lg min-w-[55px] min-h-[55px] cursor-pointer outline-none'
-                        onClick={showOverlay}
+                    // onClick={showOverlay}
                     >
 
                     </button>
                 ) : (
                     <button
-                        style={activeGame ? {
-                            background: `url(${logo[activeGame]})`,
-                            backgroundSize: "cover"
-                        } : {}}
+                        // style={activeGame ? {
+                        //     background: `url(${logo[activeGame]})`,
+                        //     backgroundSize: "cover"
+                        // } : {}}
                         className='rounded-lg min-w-[55px] min-h-[55px] cursor-pointer outline-none'
-                        onClick={showOverlay}
+                    // onClick={showOverlay}
                     >
 
                     </button>

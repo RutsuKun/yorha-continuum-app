@@ -1,7 +1,7 @@
 import { useHandleSignInCallback, useLogto } from "@logto/react";
 import { Spinner } from "@nextui-org/react";
 
-import { window as tauriWindow } from "@tauri-apps/api"
+import { webviewWindow } from "@tauri-apps/api"
 import { emit } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 
@@ -10,7 +10,7 @@ export default function AuthScreen() {
 
     const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
         console.log("aaaaa");
-        const current = tauriWindow.getCurrent();
+        const current = webviewWindow.getCurrentWebviewWindow();
         await emit("authenticated");
         current.close();
     });
@@ -26,7 +26,7 @@ export default function AuthScreen() {
     useEffect(() => {
         if(location.pathname.includes("/auth")) {
             setTimeout(() => {
-                signIn(import.meta.env.PROD ? "https://tauri.localhost/callback" : "http://localhost:1420/callback");
+                signIn(import.meta.env.PROD ? "http://tauri.localhost/callback" : "http://localhost:1420/callback");
             }, 1000);
         }
     }, []);

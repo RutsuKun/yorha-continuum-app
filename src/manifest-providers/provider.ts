@@ -1,37 +1,50 @@
-import { fetch } from '@tauri-apps/api/http';
-import { GameType, ModLoaderManifest, ModManifest } from "../interfaces";
+import { fetch } from '@tauri-apps/plugin-http';
+import { ModLoaderManifest, ModManifest } from "../interfaces";
 
 type ProviderType = "YASUPA_DE_GIT" | "NEXUS_MODS";
 
 interface ManifestProviderBase {
-    fetchManifest(gameType: GameType, manifestId: string): Promise<ModManifest>;
-    fetchModLoaderManifest(gameType: GameType, manifestId: string): Promise<ModLoaderManifest>;
+    fetchManifest(manifestId: string): Promise<ModManifest>;
+    fetchModLoaderManifest(manifestId: string): Promise<ModLoaderManifest>;
 }
 
 class ProviderYasupaDeGit implements ManifestProviderBase {
-    public async fetchManifest(gameType: GameType, manifestId: string) {
-        const { data } = await fetch<ModManifest>(`https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/nier-hub/${gameType}/mods/${manifestId}/manifest.json`, { method: "GET" });
-        console.log('FETCHED MANIFEST: ', data.id);
-        return data
+    public async fetchManifest(manifestId: string) {
+        const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/master/mods/${manifestId}/manifest.json`, { method: "GET" });
+
+        try {
+            const data = await response.json();
+
+            console.log('FETCHED MANIFEST: ', data.id);
+            return data
+        } catch (error) {
+
+        }
+
     }
 
-    public async fetchModLoaderManifest(gameType: GameType, manifestId: string) {
-        const { data } = await fetch<ModLoaderManifest>(`https://git.yasupa.de/RutsuKun/nams-releases/raw/branch/nier-hub/${gameType}/mod-loaders/${manifestId}/manifest.json`, { method: "GET" });
-        console.log('FETCHED MOD LOADER MANIFEST: ', data.id);
-        return data
+    public async fetchModLoaderManifest(manifestId: string) {
+        const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/master/mod-loaders/${manifestId}/manifest.json`, { method: "GET" });
+
+        try {
+            const data = await response.json();
+
+            console.log('FETCHED MOD LOADER MANIFEST: ', data.id);
+            return data
+        } catch (error) { }
     }
 }
 
 class ProviderNexusMods implements ManifestProviderBase {
     // @ts-ignore
-    public async fetchManifest(gameType: GameType, manifestId: string): Promise<ModManifest> {
+    public async fetchManifest(manifestId: string): Promise<ModManifest> {
         throw new Error("Not implemented") as unknown as ModManifest;
     }
 
-     // @ts-ignore
-     public async fetchModLoaderManifest(gameType: GameType, manifestId: string): Promise<ModLoaderManifest> {
-         throw new Error("Not implemented") as unknown as ModLoaderManifest;
-     }
+    // @ts-ignore
+    public async fetchModLoaderManifest(manifestId: string): Promise<ModLoaderManifest> {
+        throw new Error("Not implemented") as unknown as ModLoaderManifest;
+    }
 }
 
 

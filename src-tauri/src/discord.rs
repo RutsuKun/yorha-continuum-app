@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 pub use discord_sdk as ds;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter};
 use tokio::time::interval;
 use tracing::{error, info};
 
@@ -128,10 +128,10 @@ pub fn init_discord_username(app: AppHandle) {
                 Ok(user) => {
                     let mut username = user.username;
                     username.push_str(" (Discord)");
-                    app.trigger_global("discord-username", Some(username));
+                    app.emit_to::<&str, Option<String>>("main", "discord-username", Some(username)).ok();
                 }
                 Err(_err) => {
-                    app.trigger_global("discord-username", Some("".to_owned()));
+                    app.emit_to::<&str, Option<String>>("main", "discord-username", None).ok();
                 }
             }
         }
