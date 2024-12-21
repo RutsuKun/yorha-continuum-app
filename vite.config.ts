@@ -1,20 +1,26 @@
-import { defineConfig } from "vite";
+import { defineConfig, PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
-// import { sentryVitePlugin } from "@sentry/vite-plugin";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 
 // https://vitejs.dev/config/
+
+let plugins: PluginOption[] = [
+  react(),
+];
+
+if (process.env.NODE_ENV === "production") {
+  plugins.push(sentryVitePlugin({
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    org: "rutsudev",
+    project: "nier-automata-online-app",
+  }));
+}
+
 export default defineConfig(async () => ({
-  // build: {
-  //   sourcemap: true
-  // },
-  plugins: [
-    react(),
-    // sentryVitePlugin({
-    //   authToken: process.env.SENTRY_AUTH_TOKEN,
-    //   org: "rutsudev",
-    //   project: "nier-automata-online-app",
-    // }),
-  ],
+  build: {
+    sourcemap: true
+  },
+  plugins,
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

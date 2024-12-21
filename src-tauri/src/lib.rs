@@ -114,15 +114,16 @@ pub fn run() {
         )
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             info!("{}, {argv:?}, {cwd}", app.package_info().name);
-            let main_window = app.get_webview_window("main").unwrap().clone();
 
-            let is_minimized = main_window.is_minimized().ok();
+            if let Some(main_window) = app.get_webview_window("main").clone() {
+                let is_minimized = main_window.is_minimized().ok();
 
-            if is_minimized == Some(true) {
-                main_window.unminimize().ok();
+                if is_minimized == Some(true) {
+                    main_window.unminimize().ok();
+                }
+
+                main_window.set_focus().ok();
             }
-
-            main_window.set_focus().ok();
         }))
         .manage(AppState {
             discord: DiscordState {

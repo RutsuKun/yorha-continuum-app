@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { LogtoProvider, LogtoConfig } from '@logto/react';
+import { LogtoProvider, LogtoConfig, UserScope, ReservedScope } from '@logto/react';
 
 Sentry.init({
   dsn: "https://f635b27460e474043f2c52267aba576d@o1089884.ingest.us.sentry.io/4507917619494912",
@@ -21,8 +21,17 @@ Sentry.init({
 });
 
 const config: LogtoConfig = {
-  endpoint: import.meta.env.DEV ? "https://n259sh.logto.app/" : "https://tbnf2e.logto.app/",
-  appId: import.meta.env.DEV ? "yesgxxbm1mv338rlxjmdv" : "ox1qalwhl2bbs03p6i7jz",
+  endpoint: import.meta.env.VITE_LOGTO_ENDPOINT,
+  appId: import.meta.env.VITE_LOGTO_APP_ID,
+  scopes: [
+    ReservedScope.OpenId,
+    ReservedScope.OfflineAccess,
+    UserScope.Email,
+    UserScope.CustomData,
+    UserScope.Identities,
+    UserScope.Organizations,
+    UserScope.Roles
+  ],
 };
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

@@ -1,11 +1,15 @@
 {
   "name": "tauri-app",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "commonjs",
   "scripts": {
+    "start": "tauri dev",
+    "start:beta": "tauri dev --config \"src-tauri/tauri.conf.beta.json\"",
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:beta": "tauri build --config \"src-tauri/tauri.conf.beta.json\"",
+    "build:stable": "tauri build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

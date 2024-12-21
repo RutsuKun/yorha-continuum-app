@@ -554,8 +554,7 @@ export default function ModBox({
                                                     </div>
                                                 ) : null}
 
-
-                                                {appConfig && manifest && manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
+                                                {appConfig && manifest && manifest.type !== "mod-loader" && variation ? (
                                                     <>
                                                         <Divider className="bg-dark opacity-30" />
                                                         <div

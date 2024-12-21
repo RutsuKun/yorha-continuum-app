@@ -1,0 +1,91 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeDevCommand": "npm run dev -- --mode beta",
+    "beforeBuildCommand": "npm run build -- --mode beta",
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420"
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "app"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "NieR Automata: Online",
+    "copyright": "NieR Automata: Online",
+    "category": "ActionGame",
+    "windows": {
+      "allowDowngrades": false,
+      "nsis": {
+        "installMode": "perMachine",
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/installer-sidebar-image.bmp",
+        "displayLanguageSelector": true
+      },
+      "webviewInstallMode": {
+        "silent": true,
+        "type": "downloadBootstrapper"
+      }
+    },
+    "createUpdaterArtifacts": "v1Compatible"
+  },
+  "productName": "NAO (BETA)",
+  "mainBinaryName": "NieR Automata Online BETA",
+  "version": "./../package.json",
+  "identifier": "online.nier-automata.beta",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://gitlab.yasupa.de/nams/releases/-/raw/master/launcher-beta.json"
+      ],
+      "windows": {
+        "installMode": "quiet",
+        "installerArgs": []
+      },
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQUI4NTM4OUYxRjEwQUEKUldTcUVCK2ZPSVdydnJkUUJFWWRGRGdUOXYvTHlDZThCRFIvSTNMa05lQWt6ZUowN25adWxuRlEK"
+    }
+  },
+  "app": {
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "splashscreen",
+        "title": "NAO (BETA)",
+        "width": 400,
+        "height": 300,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": false,
+        "focus": true,
+        "center": true,
+        "transparent": true,
+        "shadow": false
+      },
+      {
+        "label": "main",
+        "title": "NAO (BETA)",
+        "width": 1050,
+        "height": 550,
+        "resizable": false,
+        "maximizable": false,
+        "titleBarStyle": "Overlay",
+        "visible": false,
+        "center": true,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import classNames from 'classnames';
 import logoNAO from './../assets/nier-automata-online-logo.png';
 import ModBox from '../components/mod-box';
 import nierAutomataBg from './../assets/bg.png';
+import useApi from '../hooks/use-api.tsx';
 import useAppData from '../hooks/use-app-data';
 import useManifests from '../hooks/use-manifests';
 import useOsType from '../hooks/use-os-type';
@@ -11,10 +12,6 @@ import { app, webviewWindow } from '@tauri-apps/api';
 import {
     Button,
     Chip,
-    Dropdown,
-    DropdownItem,
-    DropdownMenu,
-    DropdownTrigger,
     Image,
     Input,
     Modal,
@@ -27,27 +24,35 @@ import {
     useDisclosure,
     User
 } from '@nextui-org/react';
-import { ModDllManifest, PlayerInfo } from '../interfaces';
 import {
     IconCircleArrowDown,
+    IconExclamationMark,
     IconEyeFilled,
     IconFileSettings,
     IconKey,
+    IconLogout,
     IconX
 } from '@tabler/icons-react';
-import { IdTokenClaims, useLogto } from '@logto/react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
+import { ModDllManifest, PlayerInfo } from '../interfaces';
 import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
 import { resolve } from '@tauri-apps/api/path';
-import { SignIn } from '@clerk/clerk-react';
 import {
     useEffect,
     useMemo,
     useRef,
     useState
 } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { useLogto } from '@logto/react';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { toast } from 'sonner';
+
+interface ProfileForm {
+    name: string;
+    username: string;
+}
 
 export default function MainScreen() {
     const mainRef = useRef<webviewWindow.WebviewWindow>();
@@ -79,8 +84,8 @@ export default function MainScreen() {
         setGamePath
     } = useAppData({ init: true, manifests, modLoaders });
 
-    const { signOut, isAuthenticated, getIdTokenClaims } = useLogto();
-    const [user, setUser] = useState<IdTokenClaims>();
+    const { signOut } = useLogto();
+    const api = useApi();
 
     const [isLoading, setIsLoading] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
@@ -102,7 +107,12 @@ export default function MainScreen() {
         onOpenChange: onInitializationChange,
         onClose: onInitializationClose
     } = useDisclosure();
-    const { isOpen: isAuthOpen, onOpenChange: onAuthChange } = useDisclosure();
+    const {
+        isOpen: isProfileOpen,
+        onOpen: onProfileOpen,
+        onClose: onProfileClose,
+        onOpenChange: onProfileOpenChange
+    } = useDisclosure();
     const [updaterManifest, setUpdaterManifest] = useState<updater.Update>(null);
 
     const [_gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
@@ -110,12 +120,13 @@ export default function MainScreen() {
     const [__, setDiscordUsernameUnlistenFn] = useState<UnlistenFn>();
     const [___, setGameStatusUnlistenFn] = useState<UnlistenFn>();
 
+    const { control, setValue, watch, handleSubmit, reset } = useForm<ProfileForm>({
+        criteriaMode: "firstError",
+        mode: "onChange"
+    });
+
     const [isEasterEggActive, setIsEasterEggActive] = useState(false);
 
-    // async function greet() {
-    //   // Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
-    //   setGreetMsg(await invoke("greet", { name }));
-    // }
 
     const osType = useOsType();
 
@@ -173,7 +184,7 @@ export default function MainScreen() {
             // }
 
             if (command === "GetPlayerInfo") {
-                if (!user) {
+                if (!api.user) {
                     sendIpcCommand("UpdatePlayerInfo", {
                         id: null,
                         name: discordUsername ? discordUsername : null,
@@ -182,9 +193,9 @@ export default function MainScreen() {
                     } as PlayerInfo);
                 } else {
                     sendIpcCommand("UpdatePlayerInfo", {
-                        id: user ? user.sub : null,
-                        name: user ? user.name ? user.name : user.username : null,
-                        avatar: user ? user.picture : null,
+                        id: api.user.sub,
+                        name: api.user.name ? api.user.name : api.user.username,
+                        avatar: api.user.picture,
                         country: null
                     } as PlayerInfo);
                 }
@@ -291,9 +302,19 @@ export default function MainScreen() {
         await updaterManifest.downloadAndInstall();
     }
 
+    const updateForm = () => {
+        if (api.user) {
+            reset();
+            setValue("name", api.user.name ?? "");
+            setValue("username", api.user.username ?? "");
+        }
+    }
+
     useEffect(() => {
+        updateForm();
+
         subscribeIpcCommand();
-    }, [user, discordUsername]);
+    }, [api.user, discordUsername]);
 
     useEffect(() => {
         init();
@@ -526,14 +547,7 @@ export default function MainScreen() {
     //     setActiveTab(manifests[0].id);
     // }, [activeGame, manifests]);
 
-    useEffect(() => {
-        (async () => {
-            if (isAuthenticated) {
-                const claims = await getIdTokenClaims();
-                setUser(claims);
-            }
-        })();
-    }, [getIdTokenClaims, isAuthenticated]);
+
 
     const currentManifest = useMemo(() => manifests.length ? manifests.find((m) => m.id === activeTab) : null, [activeTab, manifests]);
 
@@ -554,9 +568,21 @@ export default function MainScreen() {
             <div data-tauri-drag-region className='top-0 z-20 fixed w-full h-6'></div>
             <div
                 className={classNames("flex gap-4 app p-2 rounded-xl overflow-hidden nier-automata")}
-                style={{ height: `calc(100vh - ${getTitleVarHeightByOsType()})` }}
+                style={{
+                    height: `calc(100vh - ${getTitleVarHeightByOsType()})`,
+                }}
             >
-                <div className="bg-dark app-bg rounded-xl overflow-hidden">
+                <div
+                    className="bg-dark app-bg rounded-xl w-full h-full overflow-hidden"
+                    style={import.meta.env.MODE !== "production" ? {
+                        willChange: "auto",
+                        transition: "100ms easy-in-out",
+                        borderWidth: "10px",
+                        borderStyle: "solid",
+                        borderImageSlice: mainRef.current ? "15" : null,
+                        borderImage: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.11) 6px, rgba(243, 104, 18, 0.11) 12px) 1 100%"
+                    } : null}
+                >
                     <img src={nierAutomataBg} className='select-none' />
                 </div>
 
@@ -588,27 +614,44 @@ export default function MainScreen() {
 
                     <div className='flex flex-col items-center gap-2 w-full select-none'>
                         <Image className='my-2 w-[235px]' radius='none' src={logoNAO} data-tauri-drag-region />
+
+                        {import.meta.env.MODE !== "production" ? (
+                            <div
+                                className='flex justify-center items-center p-[5px_5px] rounded-lg w-full font-bold text-sm'
+                                style={{
+                                    fontFamily: "Open Sans",
+                                    background: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.70) 6px, rgba(243, 104, 18, 0.70) 12px)"
+                                }}
+                            >
+                                <IconExclamationMark />
+                                {import.meta.env.MODE.toUpperCase()}
+                                <IconExclamationMark />
+                            </div>
+                        ) : null}
                     </div>
 
                     <div className="flex flex-col gap-3 w-full overflow-auto">
                         {
                             manifests.length ? manifests.map((manifest) => (
                                 <Button
-                                    className={classNames("tab-button justify-between min-h-10 h-10", manifest.id === activeTab ? "active" : null)}
+                                    className={classNames("tab-button justify-between min-h-10 h-10 min-w-0 truncate", manifest.id === activeTab ? "active" : null)}
                                     variant="solid"
                                     isDisabled={isLoading}
                                     onClick={() => changeTab(manifest.id)}
                                     key={manifest.id}
                                     radius='sm'
+                                    title={manifest.name}
                                 >
-                                    <div className='flex flex-col items-start gap-0.5'>
-                                        <span>
+                                    <div className='flex flex-col items-start gap-0.5 w-full min-w-0'>
+                                        <span className='w-full text-left truncate'>
                                             {manifest.name}
                                         </span>
 
-                                        <span className='!text-[0.55rem] leading-[0.55rem]'>
-                                            {manifest.author?.name}
-                                        </span>
+                                        {manifest.author?.name ? (
+                                            <span className='!text-[0.55rem] text-left leading-[0.55rem]'>
+                                                {manifest.author?.name}
+                                            </span>
+                                        ) : null}
                                     </div>
 
                                     {manifest?.type === "mod-dll" ? <Chip
@@ -656,66 +699,42 @@ export default function MainScreen() {
                         {/*</div> : null}*/}
 
                         {
-                            (!isAuthenticated || !user) ? (
+                            (!api.user) ? (
                                 <Button className='tab-button' size='sm' radius='sm' onClick={() => createAuthWindow()}>
                                     <IconKey size={18} />
                                     Sign In
                                 </Button>
                             ) : (
-                                <Dropdown
-                                    placement="top"
-                                    classNames={{ content: "min-w-[150px]" }}
-                                    radius='sm'
-                                    className={classNames("bg-light p-0 select-none nier-automata")}>
-                                    <DropdownTrigger>
-                                        <User
-                                            as="button"
-                                            avatarProps={{
-                                                src: user.picture,
-                                                style: {
-                                                    width: "24px",
-                                                    height: "24px"
-                                                }
-                                            }}
-                                            className="justify-between p-2 transition-transform select-none tab-button"
-                                            classNames={{
-                                                wrapper: "flex-1 flex-row justify-center items-center flex-wrap",
-                                                name: "mr-2",
-                                                description: "text-none"
-                                            }}
-                                            name={user.name ? user.name : user.username}
-                                            description={user.name && user.username ? `(@${user.username})` : null}
+                                <div className='flex flex-row gap-2'>
+                                    <User
+                                        avatarProps={{
+                                            src: api.user.picture,
+                                            style: {
+                                                width: "24px",
+                                                minWidth: "24px",
+                                                height: "24px",
+                                                minHeight: "24px"
+                                            }
+                                        }}
+                                        className="justify-between bg-dark p-2 w-full min-w-0 font-bold text-light truncate transition-transform cursor-pointer select-none"
+                                        classNames={{
+                                            wrapper: "w-full truncate",
+                                            name: "mr-2 truncate min-w-0 w-full text-center"
+                                        }}
+                                        name={api.user.name ? api.user.name : api.user.username}
+                                        onClick={() => onProfileOpen()}
+                                    />
 
-                                        />
-                                    </DropdownTrigger>
-                                    <DropdownMenu aria-label="User Actions" variant="flat">
-                                        <DropdownItem
-                                            key="profile"
-                                            onClick={() => { }}
-                                            className='text-left tab-button'
-                                            as={Button}
-                                        >
-                                            <div className='flex flex-row justify-between items-center'>
-                                                Profile
-                                                <Chip
-                                                    className={classNames("tab-button chip active")}
-                                                    size='sm'
-                                                    radius='sm'
-                                                >
-                                                    Soon™
-                                                </Chip>
-                                            </div>
-                                        </DropdownItem>
-                                        <DropdownItem
-                                            key="logout"
-                                            onClick={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}
-                                            className='text-left tab-button'
-                                            as={Button}
-                                        >
-                                            Logout
-                                        </DropdownItem>
-                                    </DropdownMenu>
-                                </Dropdown>
+                                    <Button
+                                        size='md'
+                                        className='p-2 !aspect-square tab-button'
+                                        // isDisabled={!formState.isValid}
+                                        onClick={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}
+                                        isIconOnly
+                                    >
+                                        <IconLogout size={18} />
+                                    </Button>
+                                </div>
                             )
                         }
 
@@ -844,14 +863,6 @@ export default function MainScreen() {
                                     </Button>
                                 </div>
                             </ModalBody>
-                            {/* <ModalFooter>
-                <Button color="danger" variant="light" onPress={onClose}>
-                  Close
-                </Button>
-                <Button color="primary" onPress={onClose}>
-                  Action
-                </Button>
-              </ModalFooter> */}
                         </>
                     )}
                 </ModalContent>
@@ -921,36 +932,91 @@ export default function MainScreen() {
                 </ModalContent>
             </Modal>
 
-            {/* AUTH MODAL */}
+            {/* PROFILE MODAL */}
             <Modal
                 className="nier-automata"
                 classNames={{ base: "modal !my-2" }}
-                isOpen={isAuthOpen}
-                onOpenChange={onAuthChange}
-                scrollBehavior="outside"
-                closeButton={<Button variant="bordered" size="sm" isIconOnly className='top-2 right-2 z-50 absolute'
-                    style={{ zIndex: "16" }}><IconX /></Button>}
+                isOpen={isProfileOpen}
+                onOpenChange={onProfileOpenChange}
+                onClose={() => { onProfileClose(); api.fetchUser(); }}
+                scrollBehavior="inside"
+                size='xs'
+                closeButton={
+                    <Button
+                        variant="bordered"
+                        size="sm"
+                        isIconOnly
+                        className='top-2 right-2 z-50 absolute'
+                        style={{ zIndex: "16" }}
+                    >
+                        <IconX />
+                    </Button>
+                }
             >
                 <ModalContent>
                     {() => (
                         <>
-                            <SignIn
-                                appearance={{
-                                    elements: {
-                                        rootBox: "w-full",
-                                        cardBox: "w-full",
-                                        card: "bg-light",
-                                        headerTitle: "text-dark",
-                                        headerSubtitle: "text-dark",
-                                        dividerLine: "bg-dark",
-                                        dividerText: "text-dark",
-                                        socialButtonsBlockButton: "bg-dark text-light",
-                                        footer: "bg-light",
-                                        footerActionText: "text-dark",
-                                        footerActionLink: "text-dark"
+                            <ModalHeader className="flex flex-col justify-center items-center gap-1 p-2 h-12">
+                                <span className="h-6">Profile</span>
+                            </ModalHeader>
+                            <ModalBody className="gap-1 p-4 pt-2">
+
+                                <Controller
+                                    control={control}
+                                    name='name'
+                                    render={({ field }) => (
+                                        <Input
+                                            label="Name"
+                                            size='sm'
+                                            type='text'
+                                            description={<span className='font-bold text-dark'>Name overwrites the username</span>}
+                                            {...field}
+                                        />
+                                    )}
+                                />
+
+                                <Controller
+                                    control={control}
+                                    name='username'
+                                    rules={{
+                                        required: {
+                                            value: true,
+                                            message: "Username is required"
+                                        }
+                                    }}
+                                    render={({ field, fieldState }) => (
+                                        <Input
+                                            label="Username"
+                                            size='sm'
+                                            type='text'
+                                            isRequired
+                                            isInvalid={fieldState.invalid}
+                                            errorMessage={fieldState.error?.message}
+                                            {...field}
+                                        />
+                                    )}
+                                />
+
+                                <Button
+                                    size='sm'
+                                    className='mt-3 active tab-button'
+                                    // isDisabled={!formState.isValid}
+                                    onClick={
+                                        () => handleSubmit(async () => {
+                                            await api.updateUser(watch());
+                                            onProfileClose();
+                                            toast.success("Profile updated successfully");
+                                        },
+                                            (errors) => {
+                                                if (errors.username) {
+                                                    toast.error(errors.username.message);
+                                                }
+                                            })()
                                     }
-                                }}
-                            />
+                                >
+                                    Save
+                                </Button>
+                            </ModalBody>
                         </>
                     )}
                 </ModalContent>
