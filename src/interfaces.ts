@@ -55,7 +55,7 @@ interface ModManifestGameFile {
     checksum: string;
 }
 
-export type ModManifest = ModLoaderManifest | ModDllManifest | ModGameManifest;
+export type ModManifest = ModLoaderManifest | ModDllManifest;
 
 export type ModManifestLinkType = ModManifestLink | ModManifestModal;
 

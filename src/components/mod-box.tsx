@@ -130,8 +130,7 @@ export default function ModBox({
 
     const isInstalled = useMemo(() => appConfig && manifest ? !!appConfig.installed.mods.find((m) => m.id === manifest.id) : false, [manifest, appConfig]);
 
-    const isReleased = useMemo(() => manifest && manifest.type === "mod-dll" ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
-    const hasUpdate = useMemo(() => appData && manifest && manifest.type === "mod-dll" ? appData.version !== manifest?.variations.find((v) => v.id === appData.variation).version : false, [appData, manifest]);
+
     const hasModLoaderUpdate = useMemo(() => {
         const modLoader = installedModLoader ? getModLoaderById(installedModLoader.id) : null;
 
@@ -149,6 +148,16 @@ export default function ModBox({
 
         return manifest.variations.find((v) => v.id === appData.variation)
     }, [appData, manifest]);
+
+    const isReleased = useMemo(() => manifest && manifest.type === "mod-dll" ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
+    const hasUpdate = useMemo(() => {
+
+        if (!appData  || !variation) {
+            return false;
+        }
+
+        return appData.version !== variation.version
+    }, [appData, manifest, variation]);
 
     const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isVerifying && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isVerifying, isGameOpened, gamePath]);
 
@@ -597,26 +606,7 @@ export default function ModBox({
                                             </Button>
                                         </DropdownTrigger>
                                         <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
-                                            {isInstalled ? (
-                                                <DropdownItem
-                                                    className='text-left outline-none tab-button'
-                                                    as={Button}
-                                                    startContent={<IconTrashFilled size={16} />}
-                                                    onClick={() => onAction("uninstall", manifest, variation, appConfig)}
-                                                >
-                                                    <b>Uninstall</b>
-                                                </DropdownItem>
-                                            ) : null
-                                            }
 
-                                            <DropdownItem
-                                                className='text-left outline-none tab-button'
-                                                as={Button}
-                                                startContent={<IconSettingsFilled size={16} />}
-                                                onClick={openSettings}
-                                            >
-                                                <b>Settings</b>
-                                            </DropdownItem>
 
                                             {
                                                 manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
@@ -624,7 +614,8 @@ export default function ModBox({
                                                         title="Switch to"
                                                         classNames={{
                                                             heading: "text-light font-bold text-center",
-                                                            base: "bg-dark rounded-lg p-1 my-1 text-center"
+                                                            base: "bg-dark rounded-lg p-1 text-center gap-1",
+                                                            group: "flex flex-col gap-1"
                                                         }}
                                                     >
                                                         {
@@ -634,12 +625,16 @@ export default function ModBox({
                                                                     className='text-left outline-none outlined tab-button-dark'
                                                                     as={Button}
                                                                     isDisabled={isDownloading}
-                                                                    onClick={() => onAction("install", manifest, variation, appConfig)}
+                                                                    onPress={() => onAction("install", manifest, variation, appConfig)}
+                                                                    textValue={variation.name}
                                                                 >
                                                                     <div className='flex flex-col'>
-                                                                        <span
-                                                                            className='font-bold text-center'>{variation.name} {variation.version}</span>
-                                                                        {/* <span className='text-sm'>{variation.description}</span> */}
+                                                                        <span className='font-bold text-center'>
+                                                                            {variation.name}
+                                                                        </span>
+                                                                        <span className='font-bold text-[12px] text-center'>
+                                                                            Version: {variation.version}
+                                                                        </span>
                                                                     </div>
                                                                 </DropdownItem>
                                                             ))
@@ -648,6 +643,30 @@ export default function ModBox({
                                                     </DropdownSection>
                                                 ) : null
                                             }
+
+                                            {isInstalled ? (
+                                                <DropdownItem
+                                                    className='text-left outline-none tab-button'
+                                                    as={Button}
+                                                    startContent={<IconTrashFilled size={16} />}
+                                                    onClick={() => onAction("uninstall", manifest, variation, appConfig)}
+                                                    textValue='Uninstall'
+                                                    key={'uninstall'}
+                                                >
+                                                    <b>Uninstall</b>
+                                                </DropdownItem>
+                                            ) : null}
+
+                                            <DropdownItem
+                                                className='text-left outline-none tab-button'
+                                                as={Button}
+                                                startContent={<IconSettingsFilled size={16} />}
+                                                onClick={openSettings}
+                                                textValue='Settings'
+                                                key={'settings'}
+                                            >
+                                                <b>Settings</b>
+                                            </DropdownItem>
                                         </DropdownMenu>
                                     </Dropdown>
                                 </div>

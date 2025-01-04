@@ -26,7 +26,7 @@ export default function useManifests() {
         ).then((allManifests) => {
             setManifests(allManifests);
             setManifestsState("fetched");
-            console.log('FETCHED MANIFESTS (mods) ', allManifests);
+            console.log('[useManifests] fetchManifests allManifests: ', allManifests);
         }).catch((err) => {
             console.log("ERROR", err);
             setManifestsState("error");

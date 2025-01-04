@@ -13,25 +13,20 @@ class ProviderYasupaDeGit implements ManifestProviderBase {
         const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/master/mods/${manifestId}/manifest.json`, { method: "GET" });
 
         try {
-            const data = await response.json();
-
-            console.log('FETCHED MANIFEST: ', data.id);
-            return data
+            return await response.json();
         } catch (error) {
-
+            console.error("ERROR", error);
         }
-
     }
 
     public async fetchModLoaderManifest(manifestId: string) {
         const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/master/mod-loaders/${manifestId}/manifest.json`, { method: "GET" });
 
         try {
-            const data = await response.json();
-
-            console.log('FETCHED MOD LOADER MANIFEST: ', data.id);
-            return data
-        } catch (error) { }
+            return await response.json();
+        } catch (error) {
+            console.error("ERROR", error);
+        }
     }
 }
 

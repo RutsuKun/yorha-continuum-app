@@ -214,9 +214,15 @@ export default function MainScreen() {
 
     const subscribeDiscordUsername = async () => {
         const unlisten = await listen<string>("discord-username", (event) => {
-            console.log("[DISCORD USERNAME] ", event.payload);
             if (event.payload && event.payload.length) {
-                setDiscordUsername(() => event.payload);
+                setDiscordUsername((prev) => {
+                    if (prev !== event.payload) {
+                        console.log("[DISCORD USERNAME] ", event.payload);
+                        return event.payload;
+                    }
+
+                    return prev;
+                });
             } else {
                 setDiscordUsername(() => null);
             }
@@ -579,8 +585,7 @@ export default function MainScreen() {
                         transition: "100ms easy-in-out",
                         borderWidth: "10px",
                         borderStyle: "solid",
-                        borderImageSlice: mainRef.current ? "15" : null,
-                        borderImage: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.11) 6px, rgba(243, 104, 18, 0.11) 12px) 1 100%"
+                        borderImage: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.11) 6px, rgba(243, 104, 18, 0.11) 12px) 15"
                     } : null}
                 >
                     <img src={nierAutomataBg} className='select-none' />
@@ -716,17 +721,19 @@ export default function MainScreen() {
                                                 minHeight: "24px"
                                             }
                                         }}
-                                        className="justify-between bg-dark p-2 w-full min-w-0 font-bold text-light truncate transition-transform cursor-pointer select-none"
+                                        className="justify-between p-2 w-full min-w-0 font-bold tab-button truncate transition-transform cursor-pointer select-none"
                                         classNames={{
                                             wrapper: "w-full truncate",
                                             name: "mr-2 truncate min-w-0 w-full text-center"
                                         }}
                                         name={api.user.name ? api.user.name : api.user.username}
                                         onClick={() => onProfileOpen()}
+                                        as={Button}
                                     />
 
                                     <Button
                                         size='md'
+                                        radius='sm'
                                         className='p-2 !aspect-square tab-button'
                                         // isDisabled={!formState.isValid}
                                         onClick={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}

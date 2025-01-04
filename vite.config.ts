@@ -2,6 +2,8 @@ import { defineConfig, PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 
+import packageJson from "./package.json";
+
 // https://vitejs.dev/config/
 
 let plugins: PluginOption[] = [
@@ -10,6 +12,13 @@ let plugins: PluginOption[] = [
 
 if (process.env.NODE_ENV === "production") {
   plugins.push(sentryVitePlugin({
+    release: {
+      name: `Release ${packageJson.version}`,
+      deploy: {
+        env: "production",
+        name: "Production",
+      }
+    },
     authToken: process.env.SENTRY_AUTH_TOKEN,
     org: "rutsudev",
     project: "nier-automata-online-app",

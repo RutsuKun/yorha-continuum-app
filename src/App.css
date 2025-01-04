@@ -252,8 +252,8 @@ div[data-overlay-container] {
   }
 
   &:is(button):hover {
-    background: var(--nier-bg-light);
-    color: var(--nier-bg-dark);
+    background: var(--nier-bg-light) !important;
+    color: var(--nier-bg-dark) !important;
 
     .icon-box {
       background: var(--nier-bg-dark);
