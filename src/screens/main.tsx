@@ -35,7 +35,7 @@ import {
 } from '@tabler/icons-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
-import { ModDllManifest, PlayerInfo } from '../interfaces';
+import { PlayerInfo } from '../interfaces';
 import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
 import { resolve } from '@tauri-apps/api/path';
 import {
@@ -75,7 +75,6 @@ export default function MainScreen() {
         modLoadersPath,
         gamePath,
         initialization,
-        getModLoaderInstalledByModManifest,
         getModLoaderById,
         installMod,
         updateMod,
@@ -651,20 +650,14 @@ export default function MainScreen() {
                                         <span className='w-full text-left truncate'>
                                             {manifest.name}
                                         </span>
-
-                                        {manifest.author?.name ? (
-                                            <span className='!text-[0.55rem] text-left leading-[0.55rem]'>
-                                                {manifest.author?.name}
-                                            </span>
-                                        ) : null}
                                     </div>
 
-                                    {manifest?.type === "mod-dll" ? <Chip
+                                    {!manifest.variations.length ? <Chip
                                         className={classNames("tab-button chip", manifest.id !== activeTab ? "active" : null)}
                                         size='sm'
                                         radius='sm'
                                     >
-                                        {!!(manifest as ModDllManifest)?.variations[0]?.version ? `v${(manifest as ModDllManifest)?.variations[0].version}` : 'Soon'}
+                                        Soon
                                     </Chip> : null}
                                 </Button>
                             )) : manifestsState === "loading" ? Array.from({ length: 3 }).map((_, index) => <Skeleton
@@ -754,7 +747,6 @@ export default function MainScreen() {
                         <ModBox
                             appConfig={appConfig}
                             manifest={currentManifest}
-                            installedModLoader={currentManifest && currentManifest.type === "mod-dll" ? getModLoaderInstalledByModManifest(currentManifest) : null}
                             isGameInitializing={isGameInitializing}
                             isGameOpened={isGameOpened}
                             gamePath={gamePath}

@@ -1,6 +1,6 @@
 import classNames from 'classnames';
 // import useOsType from '../hooks/use-os-type';
-import { AppConfig, InstalledMod } from '../config';
+import { AppConfig } from '../config';
 import {
     Avatar,
     Button,
@@ -19,7 +19,6 @@ import {
     Spinner,
     useDisclosure
 } from '@nextui-org/react';
-import { fetch } from '@tauri-apps/plugin-http';
 import {
     IconArrowDown,
     IconBrandDiscord,
@@ -27,7 +26,6 @@ import {
     IconBrandPaypal,
     IconBrandYoutube,
     IconCash,
-    IconCircleArrowDown,
     IconCpu,
     IconGitBranch,
     IconHome,
@@ -35,13 +33,12 @@ import {
     IconInfoCircleFilled,
     IconInfoSmall,
     IconMenu2,
-    IconNews,
     IconPlayerPlayFilled,
     IconSettingsFilled,
     IconTrashFilled,
     IconX
 } from '@tabler/icons-react';
-import { ModDllManifest, ModLoaderManifest, ModManifest, ModManifestLinkType, ModManifestVariation } from '../interfaces';
+import { Manifest, ModLoaderManifest, ModManifest, ModManifestLinkType, ModManifestVariation, ManifestRelease } from '../interfaces';
 import {
     ReactNode,
     useCallback,
@@ -50,6 +47,7 @@ import {
     useState
 } from 'react';
 import * as shell from "@tauri-apps/plugin-shell"
+import { fetchRelease } from '../hooks/use-manifests';
 
 interface MenuItem {
     id: string;
@@ -57,30 +55,29 @@ interface MenuItem {
     name: string;
 }
 
-interface NewsItem {
-    author: {
-        avatar: string;
-        name: string;
-        username: string;
-    };
-    title: string;
-    message: string;
-    date: string;
-}
+// interface NewsItem {
+//     author: {
+//         avatar: string;
+//         name: string;
+//         username: string;
+//     };
+//     title: string;
+//     message: string;
+//     date: string;
+// }
 
 interface Props {
     appConfig: AppConfig;
     manifest: ModManifest;
-    installedModLoader: InstalledMod;
     isGameInitializing: boolean;
     isGameOpened: boolean;
     gamePath: string;
     isLoading: boolean;
     getModLoaderById: (id: string) => ModLoaderManifest;
-    installMod: (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
-    updateMod: (mod: ModManifest, variation: ModManifestVariation) => Promise<void>;
-    uninstallMod: (mod: ModManifest, appConfig: AppConfig) => Promise<void>;
-    checkChecksumMod: (mod: ModManifest) => Promise<boolean>;
+    installMod: (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
+    updateMod: (mod: Manifest, variation: ModManifestVariation) => Promise<void>;
+    uninstallMod: (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
+    checkChecksumMod: (mod: Manifest) => Promise<boolean>;
     runGame: () => void;
     setLoading: (loading: boolean) => void;
     openSettings: () => void;
@@ -89,7 +86,6 @@ interface Props {
 export default function ModBox({
     appConfig,
     manifest,
-    installedModLoader,
     isGameInitializing,
     isGameOpened,
     gamePath,
@@ -110,61 +106,88 @@ export default function ModBox({
     const [isUninstalling, setIsUninstalling] = useState(false);
     const [isVerifying] = useState(false);
 
-    const [news, setNews] = useState<NewsItem[]>([]);
-    const [updates, setUpdates] = useState<NewsItem[]>([]);
+    // const [news, setNews] = useState<NewsItem[]>([]);
+    // const [updates, setUpdates] = useState<NewsItem[]>([]);
+    const [release, setRelease] = useState<ManifestRelease>(null);
+    const [modLoaderRelease, setModLoaderRelease] = useState<ManifestRelease>(null);
 
-    const changelogs = useMemo(() => {
-        if (activeTab === "news") {
-            return news;
-        }
-
-        if (activeTab === "updates") {
-            return updates
-        }
-
+    const changelogs = useMemo((): any[] => {
         return [];
-    }, [activeTab, news, updates]);
+
+        // if (activeTab === "news") {
+        //     return news;
+        // }
+
+        // if (activeTab === "updates") {
+        //     return updates
+        // }
+
+        // return [];
+    }, [activeTab]);
 
 
-    const appData = useMemo(() => appConfig && manifest ? appConfig.installed.mods.find((m) => m.id === manifest.id) : null, [manifest, appConfig]);
+    const installedMod = useMemo(() => {
+        if (!appConfig || !manifest) {
+            return null;
+        }
+
+        const mod = appConfig.installed.mods.find((m) => m.id === manifest.id);
+
+        return mod ? mod : null
+    }, [manifest, appConfig, appConfig?.installed]);
+
+    const variation = useMemo(() => {
+        if (!installedMod) {
+            return null;
+        }
+
+        return manifest.variations.find((v) => v.id === installedMod.variation)
+    }, [installedMod, manifest]);
+
+    const installedModLoader = useMemo(() => {
+        if (!appConfig || !manifest || !variation) {
+            return null;
+        }
+
+        return appConfig.installed.modLoaders.find((m) => m.id === variation.modLoader)
+    }, [manifest, variation, appConfig, appConfig?.installed]);
 
     const isInstalled = useMemo(() => appConfig && manifest ? !!appConfig.installed.mods.find((m) => m.id === manifest.id) : false, [manifest, appConfig]);
-
 
     const hasModLoaderUpdate = useMemo(() => {
         const modLoader = installedModLoader ? getModLoaderById(installedModLoader.id) : null;
 
-        if (!modLoader) {
+        if (!modLoader || !modLoaderRelease) {
             return false;
         }
 
-        return installedModLoader ? installedModLoader.version !== modLoader.version : false
-    }, [appData, manifest]);
+        return installedModLoader ? installedModLoader.version !== modLoaderRelease.version : false
+    }, [installedMod, manifest, modLoaderRelease]);
 
-    const variation = useMemo(() => {
-        if (!appData || manifest.type === "mod-loader") {
-            return
-        }
-
-        return manifest.variations.find((v) => v.id === appData.variation)
-    }, [appData, manifest]);
-
-    const isReleased = useMemo(() => manifest && manifest.type === "mod-dll" ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
+    const isReleased = useMemo(() => manifest ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
     const hasUpdate = useMemo(() => {
-
-        if (!appData  || !variation) {
+        if (!installedMod || !variation || !release) {
             return false;
         }
 
-        return appData.version !== variation.version
-    }, [appData, manifest, variation]);
+        return installedMod.version !== release.version
+    }, [installedMod, manifest, variation, release]);
 
     const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isVerifying && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isVerifying, isGameOpened, gamePath]);
 
     // const osType = useOsType();
 
 
-    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update' | 'check', manifest: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => {
+
+    const modLoader = useMemo(() => {
+        if (!manifest || !appConfig || !variation) {
+            return null;
+        }
+
+        return getModLoaderById(variation.modLoader);
+    }, [manifest, variation, appConfig, appConfig?.installed]);
+
+    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update' | 'check', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         try {
             setLoading(true);
             switch (action) {
@@ -179,7 +202,7 @@ export default function ModBox({
                     break;
                 case "uninstall":
                     setIsUninstalling(() => true);
-                    await uninstallMod(manifest, appConfig);
+                    await uninstallMod(manifest, variation, appConfig);
                     setIsUninstalling(() => false);
                     break;
                 case "update":
@@ -215,66 +238,98 @@ export default function ModBox({
             }
         ];
 
-        if (manifest && manifest.type !== "mod-loader" && manifest.news) {
-            list.push({
-                id: "news",
-                icon: <IconNews size={20} />,
-                name: `News (${news.length})`
-            });
-        }
+        // if (manifest  && manifest.news) {
+        //     list.push({
+        //         id: "news",
+        //         icon: <IconNews size={20} />,
+        //         name: `News (${news.length})`
+        //     });
+        // }
 
-        if (manifest && manifest.type !== "mod-loader" && manifest.updates) {
-            list.push({
-                id: "updates",
-                icon: <IconCircleArrowDown size={20} />,
-                name: `Updates (${updates.length})`
-            });
-        }
+        // if (manifest && manifest.updates) {
+        //     list.push({
+        //         id: "updates",
+        //         icon: <IconCircleArrowDown size={20} />,
+        //         name: `Updates (${updates.length})`
+        //     });
+        // }
 
         return list;
-    }, [manifest, news, updates]);
+    }, [manifest]);
 
-    const fetchNews = async () => {
+    // const fetchNews = async () => {
 
-        if (manifest && manifest.type !== "mod-loader" && !manifest.news) {
-            return;
-        }
+    //     if (manifest && !manifest.news) {
+    //         return;
+    //     }
 
-        const response = await fetch((manifest as ModDllManifest).news, { method: "GET" });
+    //     const response = await fetch((manifest as ModManifest).news, { method: "GET" });
 
+    //     try {
+    //         const data: NewsItem[] = await response.json();
+
+    //         if (data) {
+    //             setNews(data);
+    //             return;
+    //         }
+
+    //         setNews([]);
+    //     } catch (error) { }
+    // }
+
+    // const fetchUpdates = async () => {
+
+    //     if (manifest && !manifest.updates) {
+    //         return;
+    //     }
+
+    //     const response = await fetch((manifest as ModManifest).updates, { method: "GET" });
+
+    //     try {
+    //         const data: NewsItem[] = await response.json();
+
+    //         if (data) {
+    //             setUpdates(data);
+    //             return;
+    //         }
+
+    //         setUpdates([]);
+    //     } catch (error) {
+
+    //     }
+    // }
+
+    const fetchModRelease = async () => {
         try {
-            const data: NewsItem[] = await response.json();
-
-            if (data) {
-                setNews(data);
-                return;
-            }
-
-            setNews([]);
+            const release = await fetchRelease(variation.release);
+            setRelease(() => release);
         } catch (error) { }
     }
 
-    const fetchUpdates = async () => {
+    const fetchModLoaderRelease = async () => {
+        try {
+            const release = await fetchRelease(modLoader.release);
+            setModLoaderRelease(() => release);
+        } catch (error) { }
+    }
 
-        if (manifest && manifest.type !== "mod-loader" && !manifest.updates) {
+    useEffect(() => {
+        if (!variation) {
+            setRelease(() => null);
+            setModLoaderRelease(() => null);
             return;
         }
 
-        const response = await fetch((manifest as ModDllManifest).updates, { method: "GET" });
+        fetchModRelease();
+    }, [manifest, variation]);
 
-        try {
-            const data: NewsItem[] = await response.json();
-
-            if (data) {
-                setUpdates(data);
-                return;
-            }
-
-            setUpdates([]);
-        } catch (error) {
-
+    useEffect(() => {
+        if (!variation) {
+            return;
         }
-    }
+
+        fetchModLoaderRelease();
+    }, [manifest, modLoader]);
 
     useEffect(() => {
         setActiveTab("mod");
@@ -283,8 +338,8 @@ export default function ModBox({
             return;
         }
 
-        fetchNews();
-        fetchUpdates();
+        // fetchNews();
+        // fetchUpdates();
 
         setIsDownloading(() => false);
         setIsUninstalling(() => false);
@@ -294,15 +349,15 @@ export default function ModBox({
         }
     }, [manifest?.id])
 
-    useEffect(() => {
-        if (activeTab === "news") {
-            fetchNews();
-        }
+    // useEffect(() => {
+    //     if (activeTab === "news") {
+    //         fetchNews();
+    //     }
 
-        if (activeTab === "updates") {
-            fetchUpdates();
-        }
-    }, [activeTab]);
+    //     if (activeTab === "updates") {
+    //         fetchUpdates();
+    //     }
+    // }, [activeTab]);
 
     const getManageModButton = useMemo(() => {
 
@@ -310,7 +365,7 @@ export default function ModBox({
             return null
         }
 
-        if (manifest.type !== "mod-loader" && manifest.variations.length) {
+        if (manifest.variations.length) {
             if (isInstalled) {
                 if ((hasUpdate || hasModLoaderUpdate) && !isVerifying) {
                     return (
@@ -394,7 +449,7 @@ export default function ModBox({
             </Button>
         )
 
-    }, [appConfig, manifest, isReleased, isInstalled, isVerifying, isDownloading, isGameOpened, appData, hasUpdate, hasModLoaderUpdate])
+    }, [appConfig, manifest, isReleased, isInstalled, isVerifying, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate])
 
     const openLinkInBrowser = (link: string) => {
         shell.open(link);
@@ -496,6 +551,7 @@ export default function ModBox({
                     <div className='relative rounded-xl w-full h-full overflow-hidden select-none'>
                         {manifest ? <div
                             draggable={false}
+                            className='flex flex-col justify-start items-start p-4 gap-2'
                             style={{
                                 width: "100%",
                                 height: "100%",
@@ -503,7 +559,61 @@ export default function ModBox({
                                 backgroundSize: "cover",
                                 backgroundPosition: "center"
                             }}
-                        /> : <Skeleton className="rounded-lg w-full skeleton" />}
+                        >
+                            {import.meta.env.MODE !== "production" ? (
+                                isInstalled ? (
+                                    <>
+                                        <div className='flex flex-row gap-2 w-full'>
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>Variation</span>
+                                                <pre style={{ fontSize: "8px", textWrap: "wrap" }}>{JSON.stringify(variation, null, 4)}</pre>
+                                            </div>
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod Loader</span>
+                                                <pre style={{ fontSize: "8px", textWrap: "wrap" }}>{JSON.stringify(modLoader, null, 4)}</pre>
+                                            </div>
+                                        </div>
+                                        <div className='flex flex-row gap-2 w-full'>
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod Release</span>
+                                                <pre style={{ fontSize: "8px" }}>{JSON.stringify(release, null, 4)}</pre>
+                                            </div>
+
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod Loader Release</span>
+                                                <pre style={{ fontSize: "8px" }}>{JSON.stringify(modLoaderRelease, null, 4)}</pre>
+                                            </div>
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>Installed Mod</span>
+                                                <pre style={{ fontSize: "8px" }}>{JSON.stringify(installedMod, null, 4)}</pre>
+                                            </div>
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>Installed Mod Loader</span>
+                                                <pre style={{ fontSize: "8px" }}>{JSON.stringify(installedModLoader, null, 4)}</pre>
+                                            </div>
+                                            <div className='text-dark bg-light rounded-lg p-1 flex-1 flex flex-col'>
+                                                <span className='font-bold text-center' style={{ fontSize: "8px" }}>State</span>
+                                                <pre style={{ fontSize: "8px" }}>
+                                                    Mod installed: {String(!!isInstalled)} <br />
+                                                    Mod loader installed: {String(!!installedModLoader)} <br />
+                                                    Mod update: {String(hasUpdate)}<br />
+                                                    Mod loader update: {String(hasModLoaderUpdate)} <br />
+                                                    Is downloading: {String(isDownloading)} <br />
+                                                </pre>
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className='text-dark bg-light rounded-lg p-1 overflow-auto flex flex-col h-auto max-h-[225px]'>
+                                            <span className='font-bold text-center' style={{ fontSize: "8px" }}>Manifest</span>
+                                            <pre style={{ fontSize: "8px", textWrap: "wrap" }}>{JSON.stringify(manifest, null, 4)}</pre>
+                                        </div>
+                                    </>
+                                )
+
+                            ) : null}
+                        </div> : <Skeleton className="rounded-lg w-full skeleton" />}
 
                         {manifest ? <div className='bottom-0 z-50 absolute p-4 w-full'
                             style={{ background: "rgba(78, 75, 66, 0.5)" }}>
@@ -563,7 +673,7 @@ export default function ModBox({
                                                     </div>
                                                 ) : null}
 
-                                                {appConfig && manifest && manifest.type !== "mod-loader" && variation ? (
+                                                {appConfig && manifest && variation ? (
                                                     <>
                                                         <Divider className="bg-dark opacity-30" />
                                                         <div
@@ -572,7 +682,7 @@ export default function ModBox({
                                                             <IconGitBranch size={20} style={{ flexShrink: "0" }} />
                                                             <div
                                                                 className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
-                                                                Variation: {variation.name} {appData.version}
+                                                                Variation: {variation.name} {installedMod.version}
                                                             </div>
                                                         </div>
                                                     </>
@@ -609,7 +719,7 @@ export default function ModBox({
 
 
                                             {
-                                                manifest.type !== "mod-loader" && manifest.variations.length > 1 && variation ? (
+                                                manifest.variations.length > 1 && variation ? (
                                                     <DropdownSection
                                                         title="Switch to"
                                                         classNames={{
@@ -632,9 +742,9 @@ export default function ModBox({
                                                                         <span className='font-bold text-center'>
                                                                             {variation.name}
                                                                         </span>
-                                                                        <span className='font-bold text-[12px] text-center'>
-                                                                            Version: {variation.version}
-                                                                        </span>
+                                                                        {/* <span className='font-bold text-[12px] text-center'>
+                                                                            Version: { }
+                                                                        </span> */}
                                                                     </div>
                                                                 </DropdownItem>
                                                             ))

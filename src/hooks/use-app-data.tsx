@@ -8,7 +8,7 @@ import {
     mkdir
 } from '@tauri-apps/plugin-fs';
 import {
-    ModDllManifest,
+    Manifest,
     ModLoaderManifest,
     ModManifest,
     ModManifestVariation
@@ -23,6 +23,7 @@ import {
     useMemo,
     useState
 } from 'react';
+import { fetchRelease } from './use-manifests';
 
 interface Props {
     init: boolean;
@@ -44,15 +45,9 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
     const modLoaderManifest = useMemo(() => modLoaders.find((m) => m.id === "nao-modloader"), [modLoaders]);
     const modLoaderInstalled = useMemo(() => appConfig ? appConfig.installed.modLoaders.find((m) => m.id === "nao-modloader") : null, [appConfig?.installed]);
-    const getModLoaderInstalledByModManifest = useCallback((manifest: ModDllManifest) => {
-        if (!appConfig) {
-            return null;
-        }
 
-        return appConfig.installed.modLoaders.find((m) => m.id === manifest.requiredModLoader)
-    }, [appConfig?.installed]);
     // const getManifestById = useCallback((id: string) => manifests.length ? manifests.find((m) => m.id === id) : null, [manifests]);
-    const getModLoaderById = useCallback((id: string) => modLoaders.length ? modLoaders.find((m) => m.id === id) : null, [modLoaders]);
+    const getModLoaderById = useCallback((id: string): ModLoaderManifest => modLoaders.length ? modLoaders.find((m) => m.id === id) : null, [modLoaders]);
 
     const saveAppConfig = async (appConfigPath: string, appConfig: AppConfig) => {
         await writeTextFile(appConfigPath, JSON.stringify(appConfig, null, 2))
@@ -157,14 +152,17 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         await saveAppConfig(appConfigPath, newConfig);
     }
 
-    const installMod = useCallback(async (mod: ModManifest, variation: ModManifestVariation, appConfig: AppConfig) => {
+    const installMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
 
-        const filePath = await resolve(mod.type === "mod-dll" ? modsPath : modLoadersPath, mod.file);
+        const filePath = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
+        const releaseUrl = mod.type === "mod" ? variation.release : mod.release;
+        const release = await fetchRelease(releaseUrl);
 
         console.log('[INSTALL MOD] ', mod);
         console.log('[INSTALL MOD] config ', appConfig);
         console.log('[INSTALL MOD] type: ', mod.type);
+        console.log('[INSTALL MOD] release: ', release);
 
         console.log('[INSTALL MOD] file path: ', filePath);
 
@@ -186,7 +184,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 arr
             );
 
-            if (mod.type === "mod-dll") {
+            if (mod.type === "mod") {
                 newConfig = {
                     ...newConfig,
                     installed: {
@@ -196,7 +194,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                             {
                                 id: mod.id,
                                 variation: variation.id,
-                                version: variation.version
+                                version: release.version
                             }
                         ]
                     }
@@ -215,7 +213,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                             {
                                 id: mod.id,
                                 variation: null,
-                                version: mod.version
+                                version: release.version
                             }
                         ]
                     }
@@ -224,8 +222,8 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 await saveAppConfig(appConfigPath, newConfig);
             }
 
-            if (mod.type === "mod-dll" && mod.requiredModLoader && !modLoaderInstalled) {
-                await installMod(getModLoaderById(mod.requiredModLoader), null, newConfig);
+            if (mod.type === "mod" && variation.modLoader && !modLoaderInstalled) {
+                await installMod(getModLoaderById(variation.modLoader), null, newConfig);
             }
 
             if (mod.id !== "nao-modloader") {
@@ -238,13 +236,17 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         }
     }, [appConfig, modLoaders]);
 
-    const updateMod = async (mod: ModManifest, variation: ModManifestVariation) => {
+    const updateMod = async (mod: Manifest, variation: ModManifestVariation) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
-        const filePath = await resolve(mod.type === "mod-dll" ? modsPath : modLoadersPath, mod.file);
+        const filePath = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
+
+        const releaseUrl = mod.type === "mod" ? variation.release : mod.release;
+        const release = await fetchRelease(releaseUrl);
 
         console.log('[UPDATE MOD] ', mod);
         console.log('[UPDATE MOD] config ', appConfig);
         console.log('[UPDATE MOD] type: ', mod.type);
+        console.log('[UPDATE MOD] release: ', release);
 
         console.log('[UPDATE MOD] file path: ', filePath);
 
@@ -265,12 +267,12 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 arr
             );
 
-            if (mod.type === "mod-dll") {
+            if (mod.type === "mod") {
                 newConfig = {
                     ...newConfig,
                     installed: {
                         modLoaders: appConfig.installed.modLoaders,
-                        mods: JSON.parse(JSON.stringify(appConfig.installed.mods)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = variation.version; m.variation = variation.id; } return m })
+                        mods: JSON.parse(JSON.stringify(appConfig.installed.mods)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = release.version; m.variation = variation.id; } return m })
                     }
                 }
             }
@@ -279,7 +281,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        modLoaders: JSON.parse(JSON.stringify(appConfig.installed.modLoaders)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = mod.version; m.variation = null; } return m }),
+                        modLoaders: JSON.parse(JSON.stringify(appConfig.installed.modLoaders)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = release.version; m.variation = null; } return m }),
                         mods: newConfig.installed.mods
                     }
                 }
@@ -298,9 +300,9 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         console.log('[UPDATE MOD] complete install');
     }
 
-    const uninstallMod = useCallback(async (mod: ModManifest, appConfig: AppConfig) => {
+    const uninstallMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
-        const fileToRemove = await resolve(mod.type === "mod-dll" ? modsPath : modLoadersPath, mod.file);
+        const fileToRemove = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
 
         console.log('[UNINSTALL MOD] ', mod);
         console.log('[UNINSTALL MOD] config ', appConfig);
@@ -309,7 +311,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         console.log('[UNINSTALL MOD] start uninstall');
 
         remove(fileToRemove).then(async () => {
-            if (mod.type === "mod-dll") {
+            if (mod.type === "mod") {
                 newConfig = {
                     ...newConfig,
                     installed: {
@@ -331,8 +333,8 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
             await saveAppConfig(appConfigPath, newConfig);
 
-            if (mod.type === "mod-dll" && mod.requiredModLoader) {
-                const otherManifestsWithThatModLoader = manifests.filter((m) => appConfig.installed.mods.find((i) => i.id === m.id)).filter((m) => m.type === "mod-dll" && m.id !== mod.id && m.requiredModLoader === mod.requiredModLoader);
+            if (mod.type === "mod" && variation.modLoader) {
+                const otherManifestsWithThatModLoader = manifests.filter((m) => appConfig.installed.mods.find((i) => i.id === m.id)).filter((m) => m.type === "mod" && m.id !== mod.id && m.variations.find((v) => v.modLoader === variation.modLoader));
 
                 console.log("otherManifestsWithThatModLoader", otherManifestsWithThatModLoader);
 
@@ -340,7 +342,9 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                     return;
                 }
 
-                await uninstallMod(getModLoaderById(mod.requiredModLoader), newConfig);
+                const modLoader = getModLoaderById(variation.modLoader);
+
+                await uninstallMod(modLoader, variation, newConfig);
             }
 
             if (mod.id !== "nao-modloader") {
@@ -354,9 +358,9 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
     }, [appConfig, manifests, modLoaders])
 
-    const checkChecksumMod = (mod: ModManifest) => {
+    const checkChecksumMod = (mod: Manifest) => {
         return new Promise<boolean>(async (res) => {
-            if (mod.type === "mod-dll") {
+            if (mod.type === "mod") {
                 const filePath = await resolve(modsPath, mod.file);
 
                 console.log('[CHECK CHECKSUM MOD] file path: ', filePath);
@@ -400,7 +404,6 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         modLoadersPath,
         gamePath,
         initialization,
-        getModLoaderInstalledByModManifest,
         setGamePath,
         getModLoaderById,
         installMod,
