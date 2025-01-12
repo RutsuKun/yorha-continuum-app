@@ -179,8 +179,7 @@ pub fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
 
                 info!("Preparing to inject...");
 
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(tokio::time::Duration::from_millis(10000)).await;
+                thread::spawn(move || {
                     injector::inject_mod_loader_windows(mod_loader_path.clone());
                 });
             }

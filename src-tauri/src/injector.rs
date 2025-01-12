@@ -8,6 +8,7 @@ pub fn inject_mod_loader_windows(mod_loader_path: String) {
     let start_time = Instant::now();
     let target_process = loop {
         if let Some(target_process) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+            std::thread::sleep(std::time::Duration::from_millis(50));
             info!("Found Process!");
             break Some(target_process);
         } else {
