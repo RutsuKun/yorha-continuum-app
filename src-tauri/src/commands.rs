@@ -10,6 +10,13 @@ use std::{fs::metadata, path::PathBuf};
 use std::{
     process::Command,
     thread::{self},
+};
+use windows::Win32::{
+    Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+    System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    },
 }; // dep: fork = "0.1"
 
 use steamlocate::SteamDir;
@@ -102,17 +109,53 @@ pub fn detect_steam_game_path() -> String {
     nier_path
 }
 
+pub fn process_exists(filename: &str) -> bool {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot.is_err() {
+            return false;
+        }
+        let snapshot = snapshot.unwrap();
+
+        let mut entry = PROCESSENTRY32W::default();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let exe_name = String::from_utf16_lossy(
+                    &entry
+                        .szExeFile
+                        .iter()
+                        .take_while(|&&c| c != 0)
+                        .cloned()
+                        .collect::<Vec<u16>>(),
+                );
+
+                if exe_name.eq_ignore_ascii_case(filename) {
+                    CloseHandle(snapshot).unwrap();
+                    return true;
+                }
+
+                if !Process32NextW(snapshot, &mut entry).is_ok() {
+                    break;
+                }
+            }
+        }
+
+        CloseHandle(snapshot).unwrap();
+        false
+    }
+}
+
 #[tauri::command]
 #[cfg(target_os = "windows")]
 pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use dll_syringe::process::OwnedProcess;
-
     let mut is_active = state.discord.is_active.lock().unwrap();
     let mut start_time = state.discord.start_time.lock().unwrap();
 
-    if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+    if process_exists("NieRAutomata.exe") {
         if start_time.is_none() {
             *start_time = Some(
                 SystemTime::now()
@@ -158,29 +201,12 @@ pub fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
             {
                 info!("Preparing to start game...");
 
-                let game_exe_path = game_exe_path.clone();
-
-                thread::spawn(move || {
-                    let command = if game_exe_path.contains("steamapps") {
-                        format!("start steam://launch/524220")
-                    } else {
-                        format!("start {:?}", game_exe_path)
-                    };
-
-                    match Command::new("powershell")
-                        .arg("-command")
-                        .arg(command)
-                        .spawn()
-                    {
-                        Ok(_) => info!("Game launched..."),
-                        Err(message) => info!("Couldn't launch: {}", message),
-                    };
-                });
+                let mut game_exe_path = game_exe_path.clone();
 
                 info!("Preparing to inject...");
 
                 thread::spawn(move || {
-                    injector::inject_mod_loader_windows(mod_loader_path.clone());
+                    injector::inject_mod_loader_windows(mod_loader_path.clone(), game_exe_path);
                 });
             }
         }

@@ -1,3 +1,5 @@
+#![feature(let_chains)]
+
 mod commands;
 mod discord;
 mod injector;
@@ -27,8 +29,6 @@ struct AppState {
 #[cfg(target_os = "windows")]
 fn start_check_if_game_is_opened(state: State<AppState>, app: tauri::AppHandle) {
     use std::time::{SystemTime, UNIX_EPOCH};
-
-    use dll_syringe::process::OwnedProcess;
     use tauri::Emitter;
     use tokio::time::interval;
 
@@ -48,7 +48,7 @@ fn start_check_if_game_is_opened(state: State<AppState>, app: tauri::AppHandle) 
             let mut is_active_lock = is_active.lock().unwrap();
             let mut start_time_lock = start_time.lock().unwrap();
 
-            if let Some(_) = OwnedProcess::find_first_by_name("NieRAutomata.exe") {
+            if process_exists("NieRAutomata.exe") {
                 info!("GAME IS OPENED");
                 if start_time_lock.is_none() {
                     *start_time_lock = Some(

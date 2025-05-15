@@ -1,6 +1,6 @@
 [package]
 name = "nao-app"
-version = "1.5.4"
+version = "1.5.5"
 description = "NieR Automata: Online"
 authors = ["RutsuKun <mateusz@henicz.pl>"]
 edition = "2021"
@@ -18,15 +18,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["devtools", "tray-icon"] }
-tauri-plugin-fs = "2"
-tauri-plugin-os = "2"
-tauri-plugin-notification = "2"
-tauri-plugin-http = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-shell = "2"
-serde = { version = "1.0.210", features = ["derive"] }
-serde_json = "1"
 winapi = { version = "0.3", features = [
     "winuser",
     "processthreadsapi",
@@ -37,7 +28,22 @@ winapi = { version = "0.3", features = [
     "libloaderapi",
     "winnt",
 ] }
-dll-syringe = "0.15.2"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+] }
+tauri = { version = "2", features = ["devtools", "tray-icon"] }
+tauri-plugin-fs = "2"
+tauri-plugin-os = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-http = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+serde = { version = "1.0.210", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+launch_nier = { path = "../../nams-rs/nams/launch_nier" }
 steamlocate = "1.2.1"
 tokio = "1.39.2"
 discord-presence = "1.2.0"
@@ -55,9 +61,9 @@ tauri-plugin-process = "2"
 # multiinput = { version = "0.1.0" }
 
 
-# [features]
-# # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
-# custom-protocol = ["tauri/custom-protocol"]
+[features]
+# This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
+custom-protocol = ["tauri/custom-protocol"]
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"

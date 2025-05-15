@@ -1,6 +1,12 @@
-# Tauri + React + Typescript
+# NAO Launcher
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+# Requirements
+
+- Tauri v2
+
+# Build beta:
+
+npm run start:beta
 
 ## Recommended IDE Setup
 
