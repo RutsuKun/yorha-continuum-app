@@ -43,9 +43,6 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         message: null
     });
 
-    const modLoaderManifest = useMemo(() => modLoaders.find((m) => m.id === "nao-modloader"), [modLoaders]);
-    const modLoaderInstalled = useMemo(() => appConfig ? appConfig.installed.modLoaders.find((m) => m.id === "nao-modloader") : null, [appConfig?.installed]);
-
     // const getManifestById = useCallback((id: string) => manifests.length ? manifests.find((m) => m.id === id) : null, [manifests]);
     const getModLoaderById = useCallback((id: string): ModLoaderManifest => modLoaders.length ? modLoaders.find((m) => m.id === id) : null, [modLoaders]);
 
@@ -55,7 +52,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
     }
 
     const onInit = async () => {
-        if (!manifests.length || !modLoaderManifest) {
+        if (!manifests.length) {
             return;
         }
 
@@ -222,11 +219,11 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 await saveAppConfig(appConfigPath, newConfig);
             }
 
-            if (mod.type === "mod" && variation.modLoader && !modLoaderInstalled) {
+            if (mod.type === "mod" && variation.modLoader) {
                 await installMod(getModLoaderById(variation.modLoader), null, newConfig);
             }
 
-            if (mod.id !== "nao-modloader") {
+            if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
                 toast.success("Mod installed successfully");
             }
 
@@ -290,7 +287,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
             await saveAppConfig(appConfigPath, newConfig);
 
-            if (mod.id !== "nao-modloader") {
+            if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
                 toast.success("Mod updated successfully");
             }
         } catch (error) {
@@ -347,7 +344,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 await uninstallMod(modLoader, variation, newConfig);
             }
 
-            if (mod.id !== "nao-modloader") {
+            if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
                 toast.success("Mod uninstalled successfully");
             }
         }).catch((error) => {
@@ -394,7 +391,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         }
 
         onInit()
-    }, [manifests, modLoaderManifest]);
+    }, [manifests]);
 
     return {
         appDataPath,

@@ -78,7 +78,7 @@ interface Props {
     updateMod: (mod: Manifest, variation: ModManifestVariation) => Promise<void>;
     uninstallMod: (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
     checkChecksumMod: (mod: Manifest) => Promise<boolean>;
-    runGame: () => void;
+    runGame: (modLoader: string) => void;
     setLoading: (loading: boolean) => void;
     openSettings: () => void;
 }
@@ -399,7 +399,7 @@ export default function ModBox({
                         radius="none"
                         size="lg"
                         isDisabled={!gamePath || isGameOpened}
-                        onClick={canRunGame ? runGame : null}
+                        onPress={() => canRunGame ? runGame(variation.modLoader) : null}
                     >
 
                         <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
@@ -659,9 +659,9 @@ export default function ModBox({
 
 
                                     {
-                                        appConfig && (installedModLoader) ? (
+                                        appConfig && variation ? (
                                             <div
-                                                className='flex flex-col justify-end gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
+                                                className='flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
                                                 {appConfig && installedModLoader ? (
                                                     <div
                                                         className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
@@ -671,7 +671,9 @@ export default function ModBox({
                                                             Mod Loader: {installedModLoader.version}
                                                         </div>
                                                     </div>
-                                                ) : null}
+                                                ) :
+                                                    <Spinner size='sm' color='current' className='text-dark' />
+                                                }
 
                                                 {appConfig && manifest && variation ? (
                                                     <>

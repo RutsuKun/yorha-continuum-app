@@ -53,7 +53,7 @@ discord-presence = "1.2.0"
 discord-rich-presence = "0.2.4"
 tracing = "0.1.40"
 tracing-subscriber = "0.3.18"
-ipc = { path = "../../NAMS-mp/ipc" }
+ipc = { path = "../../NAMS-rs/mods/mp/ipc" }
 discord-sdk = "0.3.8"
 rfd = "0.14.1"
 log = "0.4"

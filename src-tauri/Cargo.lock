@@ -2482,6 +2482,7 @@ name = "launch_nier"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "encoding_rs",
  "memexec",
  "steamlocate 2.0.1",
  "tracing-appender",

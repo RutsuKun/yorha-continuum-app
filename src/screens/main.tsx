@@ -258,9 +258,9 @@ export default function MainScreen() {
         });
     }
 
-    const runGame = async () => {
+    const runGame = async (modLoader: string) => {
         try {
-            const modLoaderPath = await resolve(modLoadersPath, getModLoaderById("nao-modloader").file);
+            const modLoaderPath = await resolve(modLoadersPath, getModLoaderById(modLoader).file);
 
             const config = {
                 os: osType,
