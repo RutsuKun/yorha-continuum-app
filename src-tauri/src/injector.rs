@@ -11,7 +11,9 @@ pub fn inject_mod_loader_windows(mod_loader_path: String, game_exe_path: String)
                 .expect("Nier exe had no parent folder wtf")
                 .into(),
         ),
-        1
+        1,
+        Vec::new(),
+        true,
     ) {
         Ok(_) => info!("Launch done"),
         Err(err) => error!("Launch error: {err}"),
