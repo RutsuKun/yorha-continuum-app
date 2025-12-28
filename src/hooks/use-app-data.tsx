@@ -15,7 +15,6 @@ import {
 } from '../interfaces';
 import { homeDir, resolve } from '@tauri-apps/api/path';
 import { invoke } from '@tauri-apps/api/core';
-import { fetch } from '@tauri-apps/plugin-http';
 import { toast } from 'sonner';
 import {
     useCallback,
@@ -30,6 +29,9 @@ interface Props {
     manifests: ModManifest[];
     modLoaders: ModLoaderManifest[];
 }
+
+export type OnProgressFn = (percent: number, downloaded: string, total: string) => void;
+
 
 export default function useAppData({ init, manifests, modLoaders }: Props) {
     const [appDataPath, setAppDataPath] = useState<string>();
@@ -149,7 +151,64 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         await saveAppConfig(appConfigPath, newConfig);
     }
 
-    const installMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
+    async function downloadWithProgress(url: string, onProgress: OnProgressFn) {
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error(`Download error: ${response.status} ${response.statusText}`);
+        }
+
+        const contentLength = response.headers.get("Content-Length");
+        if (!contentLength) {
+            console.warn("Brak nagłówka Content-Length – nie można obliczyć progresu dokładnie.");
+        }
+
+        const total = contentLength ? parseInt(contentLength, 10) : 0;
+        const reader = response.body.getReader();
+
+        let loaded = 0;
+        const chunks = [];
+
+        const formatBytes = (bytes: number) => {
+            if (bytes === 0) return "0 B";
+            const k = 1024;
+            const sizes = ["B", "KB", "MB", "GB", "TB"];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+        };
+
+        const THROTTLE_INTERVAL = 150; // ms
+        let lastUpdate = 0;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            chunks.push(value);
+            loaded += value.length;
+
+            const now = performance.now();
+
+            if (now - lastUpdate >= THROTTLE_INTERVAL) {
+                lastUpdate = now;
+
+                if (total) {
+                    const percent = (loaded / total) * 100;
+                    onProgress(percent, formatBytes(loaded), formatBytes(total));
+                } else {
+                    onProgress(0, formatBytes(loaded), "Unknown size");
+                }
+            }
+        }
+
+        if (total) {
+            onProgress(100, formatBytes(loaded), formatBytes(total));
+        }
+
+        return new Blob(chunks);
+    }
+
+    const installMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig, onProgress: OnProgressFn) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
 
         const filePath = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
@@ -165,7 +224,19 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         console.log('[INSTALL MOD] start download', mod.type === "mod-loader" ? mod.url : variation.url);
 
-        const response = await fetch(mod.type === "mod-loader" ? mod.url : variation.url, { mode: "no-cors", });
+        onProgress(0, null, null);
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 500);
+        });
+
+        const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 500);
+        });
+
+        onProgress(null, null, null);
 
         try {
 
@@ -220,7 +291,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             }
 
             if (mod.type === "mod" && variation.modLoader) {
-                await installMod(getModLoaderById(variation.modLoader), null, newConfig);
+                await installMod(getModLoaderById(variation.modLoader), null, newConfig, onProgress);
             }
 
             if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
@@ -233,7 +304,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         }
     }, [appConfig, modLoaders]);
 
-    const updateMod = async (mod: Manifest, variation: ModManifestVariation) => {
+    const updateMod = async (mod: Manifest, variation: ModManifestVariation, updateModLoader: boolean, onProgress: OnProgressFn) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
         const filePath = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
 
@@ -249,12 +320,24 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         console.log('[UPDATE MOD] start download', mod.type === "mod-loader" ? mod.url : variation.url);
 
-        const response = await fetch(mod.type === "mod-loader" ? mod.url : variation.url);
+        onProgress(0, null, null);
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 500);
+        });
+
+        const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 500);
+        });
+
+        onProgress(null, null, null);
 
         try {
-            const data = await response.blob();
+            const data = await response.arrayBuffer();
 
-            const arr = new Uint8Array(await data.arrayBuffer());
+            const arr = new Uint8Array(data);
 
             console.log('[UPDATE MOD] complete download');
             console.log('[UPDATE MOD] start install');
@@ -286,6 +369,10 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             }
 
             await saveAppConfig(appConfigPath, newConfig);
+
+            if (mod.type === "mod" && variation.modLoader && updateModLoader) {
+                await installMod(getModLoaderById(variation.modLoader), null, newConfig, onProgress);
+            }
 
             if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
                 toast.success("Mod updated successfully");

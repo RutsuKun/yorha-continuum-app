@@ -17,7 +17,8 @@ import {
     ModalContent,
     Skeleton,
     Spinner,
-    useDisclosure
+    useDisclosure,
+    CircularProgress
 } from '@nextui-org/react';
 import {
     IconArrowDown,
@@ -48,6 +49,7 @@ import {
 } from 'react';
 import * as shell from "@tauri-apps/plugin-shell"
 import { fetchRelease } from '../hooks/use-manifests';
+import { OnProgressFn } from '../hooks/use-app-data';
 
 interface MenuItem {
     id: string;
@@ -74,8 +76,8 @@ interface Props {
     gamePath: string;
     isLoading: boolean;
     getModLoaderById: (id: string) => ModLoaderManifest;
-    installMod: (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
-    updateMod: (mod: Manifest, variation: ModManifestVariation) => Promise<void>;
+    installMod: (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig, onProgress: OnProgressFn) => Promise<void>;
+    updateMod: (mod: Manifest, variation: ModManifestVariation, updateModLoader: boolean, onProgress: OnProgressFn) => Promise<void>;
     uninstallMod: (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
     checkChecksumMod: (mod: Manifest) => Promise<boolean>;
     runGame: (modLoader: string) => void;
@@ -104,7 +106,8 @@ export default function ModBox({
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
-    const [isVerifying] = useState(false);
+    // const [isVerifying] = useState(false);
+    const [downloadProgress, setDownloadProgress] = useState<{ percent: number, downloaded: string, total: string }>(null);
 
     // const [news, setNews] = useState<NewsItem[]>([]);
     // const [updates, setUpdates] = useState<NewsItem[]>([]);
@@ -173,11 +176,9 @@ export default function ModBox({
         return installedMod.version !== release.version
     }, [installedMod, manifest, variation, release]);
 
-    const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isVerifying && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isVerifying, isGameOpened, gamePath]);
+    const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isGameOpened, gamePath]);
 
     // const osType = useOsType();
-
-
 
     const modLoader = useMemo(() => {
         if (!manifest || !appConfig || !variation) {
@@ -187,13 +188,26 @@ export default function ModBox({
         return getModLoaderById(variation.modLoader);
     }, [manifest, variation, appConfig, appConfig?.installed]);
 
-    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update' | 'check', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
+    const onDownloadProgress: OnProgressFn = (percent, downloaded, total) => {
+        if (percent === null) {
+            setDownloadProgress(() => null);
+            return;
+        }
+
+        setDownloadProgress(() => ({
+            percent,
+            downloaded,
+            total
+        }));
+    }
+
+    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         try {
             setLoading(true);
             switch (action) {
                 case "install":
                     setIsDownloading(() => true);
-                    await installMod(manifest, variation, appConfig);
+                    await installMod(manifest, variation, appConfig, onDownloadProgress);
                     setIsDownloading(() => false);
 
                     // setIsVerifying(true);
@@ -207,17 +221,8 @@ export default function ModBox({
                     break;
                 case "update":
                     setIsDownloading(() => true);
-                    await updateMod(manifest, variation);
+                    await updateMod(manifest, variation, hasModLoaderUpdate, onDownloadProgress);
                     setIsDownloading(() => false);
-
-                    // setIsVerifying(true);
-                    // await checkChecksumMod(manifest);
-                    // setIsVerifying(false);
-                    break;
-                case "check":
-                    // setIsVerifying(true);
-                    // await checkChecksumMod(manifest);
-                    // setIsVerifying(false);
                     break;
             }
             setLoading(false);
@@ -227,7 +232,7 @@ export default function ModBox({
             setIsDownloading(() => false);
             setIsUninstalling(() => false);
         }
-    }, [manifest, appConfig]);
+    }, [manifest, hasModLoaderUpdate, appConfig]);
 
     const menu = useMemo((): MenuItem[] => {
         const list = [
@@ -343,10 +348,6 @@ export default function ModBox({
 
         setIsDownloading(() => false);
         setIsUninstalling(() => false);
-
-        if (isInstalled) {
-            onAction("check", manifest, variation, appConfig);
-        }
     }, [manifest?.id])
 
     // useEffect(() => {
@@ -359,7 +360,7 @@ export default function ModBox({
     //     }
     // }, [activeTab]);
 
-    const getManageModButton = useMemo(() => {
+    const getManageModButtonIcon = useMemo(() => {
 
         if (!manifest) {
             return null
@@ -367,70 +368,111 @@ export default function ModBox({
 
         if (manifest.variations.length) {
             if (isInstalled) {
-                if ((hasUpdate || hasModLoaderUpdate) && !isVerifying) {
-                    return (
-                        <Button
-                            className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
-                            size="lg"
-                            radius="none"
-                            isDisabled={isGameOpened}
-                            onClick={() => {
-                                if (!isDownloading) {
-                                    hasModLoaderUpdate ? onAction('update', getModLoaderById(installedModLoader.id), variation, appConfig) : onAction('update', manifest, variation, appConfig)
-                                }
+                if ((hasUpdate || hasModLoaderUpdate)) {
+                    return !isDownloading ? (
+                        <IconArrowDown
+                            size={24}
+                            className='transition-all'
+                        />
+                    ) : downloadProgress ? (
+                        <CircularProgress
+                            classNames={{
+                                svg: "w-8 h-8 drop-shadow-md",
+                                indicator: "stroke-current",
+                                track: "stroke-white/20",
+                                value: "text-xs font-bold text-current",
                             }}
-                        >
-                            <div
-                                className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                                {!isDownloading ? <IconArrowDown size={24} className='transition-all' /> :
-                                    <Spinner size='sm' color='current' />}
-                            </div>
-
-                            <span>
-                                {isDownloading ? hasModLoaderUpdate ? "Updating Mod Loader" : 'Updating Mod' : hasModLoaderUpdate ? "Update Mod Loader" : "Update Mod"}
-                            </span>
-                        </Button>
-                    )
+                            strokeWidth={2}
+                            showValueLabel={true}
+                            formatOptions={{
+                                style: "decimal"
+                            }}
+                            value={Math.round(downloadProgress.percent)}
+                        />
+                    ) :
+                        <Spinner size='sm' color='current' />
                 }
 
-                return (
-                    <Button
-                        className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
-                        radius="none"
-                        size="lg"
-                        isDisabled={!gamePath || isGameOpened}
-                        onPress={() => canRunGame ? runGame(variation.modLoader) : null}
-                    >
-
-                        <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                            {!isUninstalling && !isVerifying && !isDownloading ?
-                                <IconPlayerPlayFilled className='transition-all' size={24} /> :
-                                <Spinner size='sm' color='current' />}
-                        </div>
-                        <span>
-                            {isVerifying ? 'Verifying Mod' : isDownloading ? 'Installing Mod' : isGameOpened ? 'Game Started' : `Play Game`}
-                        </span>
-                    </Button>
-                )
+                return !isUninstalling && !isDownloading ?
+                    (
+                        <IconPlayerPlayFilled
+                            className='transition-all'
+                            size={24}
+                        />
+                    ) : downloadProgress ? (
+                        <CircularProgress
+                            classNames={{
+                                svg: "w-8 h-8 drop-shadow-md",
+                                indicator: "stroke-current",
+                                track: "stroke-white/20",
+                                value: "text-xs font-bold text-current",
+                            }}
+                            strokeWidth={2}
+                            showValueLabel={true}
+                            formatOptions={{
+                                style: "decimal"
+                            }}
+                            value={Math.round(downloadProgress.percent)}
+                        />
+                    ) :
+                        <Spinner size='sm' color='current' />
             } else {
-                return (
-                    <Button
-                        className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
-                        size="lg"
-                        radius="none"
-                        isDisabled={isGameOpened}
-                        onClick={() => !isDownloading ? onAction("install", manifest, manifest.variations[0], appConfig) : null}
-                    >
-                        <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                            {!isDownloading ? <IconArrowDown className='transition-all' size={24} /> :
-                                <Spinner size='sm' color='current' />}
-                        </div>
-                        <span>
-                            {isDownloading ? 'Installing Mod' : `Install Mod`}
-                        </span>
-                    </Button>
-                )
+                return !isDownloading ? (
+                    <IconArrowDown
+                        className='transition-all'
+                        size={24}
+                    />
+                ) : downloadProgress ? (
+                    <CircularProgress
+                        classNames={{
+                            svg: "w-8 h-8 drop-shadow-md",
+                            indicator: "stroke-current",
+                            track: "stroke-white/20",
+                            value: "text-xs font-bold text-current",
+                        }}
+                        strokeWidth={2}
+                        showValueLabel={true}
+                        formatOptions={{
+                            style: "decimal"
+                        }}
+                        value={Math.round(downloadProgress.percent)}
+                    />
+                ) :
+                    <Spinner size='sm' color='current' />
             }
+        }
+
+        return (
+            <IconInfoSmall className='transition-all' size={36} />
+        )
+
+    }, [appConfig, manifest, isReleased, isInstalled, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate, downloadProgress])
+
+    const getManageModButtonText = useMemo(() => {
+        if (!manifest) {
+            return null
+        }
+
+        if (manifest.variations.length) {
+            if (isInstalled) {
+                if ((hasUpdate || hasModLoaderUpdate)) {
+                    return isDownloading ? "Updating" : "Update"
+                }
+
+                return isDownloading ? 'Installing' : isGameOpened ? 'Game Started' : `Play Game`
+            } else {
+                return isDownloading ? 'Installing' : `Install`
+            }
+        }
+
+        return "Coming soon";
+
+    }, [manifest, isReleased, isInstalled, isDownloading, isGameOpened, hasUpdate, hasModLoaderUpdate])
+
+    const getManageModButton = useMemo(() => {
+
+        if (!manifest) {
+            return null
         }
 
         return (
@@ -438,18 +480,52 @@ export default function ModBox({
                 className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
                 size="lg"
                 radius="none"
-                isDisabled
+                isDisabled={isGameOpened || !gamePath}
+                onClick={() => {
+                    if (!isDownloading) {
+
+                        if (isInstalled) {
+
+                            if (hasUpdate) {
+                                return onAction('update', manifest, variation, appConfig)
+                            }
+
+                            if (hasModLoaderUpdate) {
+                                return onAction('update', getModLoaderById(installedModLoader.id), variation, appConfig)
+                            }
+
+                            if (canRunGame) {
+                                return runGame(variation.modLoader);
+                            }
+
+                        } else {
+                            onAction("install", manifest, manifest.variations[0], appConfig)
+                        }
+
+                    }
+                }}
             >
-                <div className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                    <IconInfoSmall className='transition-all' size={36} />
+                <div
+                    className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
+                    {getManageModButtonIcon}
                 </div>
-                <span>
-                    Coming soon
-                </span>
+
+                <div className='flex flex-col flex-1'>
+                    {getManageModButtonText}
+
+                    {
+                        downloadProgress && downloadProgress.downloaded ? (
+                            <>
+                                <div className='text-xs'>
+                                    {downloadProgress.downloaded} /  {downloadProgress.total}
+                                </div>
+                            </>
+                        ) : null
+                    }
+                </div>
             </Button>
         )
-
-    }, [appConfig, manifest, isReleased, isInstalled, isVerifying, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate])
+    }, [appConfig, manifest, isReleased, isInstalled, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate, downloadProgress])
 
     const openLinkInBrowser = (link: string) => {
         shell.open(link);
@@ -615,8 +691,8 @@ export default function ModBox({
                             ) : null}
                         </div> : <Skeleton className="rounded-lg w-full skeleton" />}
 
-                        {manifest ? <div className='bottom-0 z-50 absolute p-4 w-full'
-                            style={{ background: "rgba(78, 75, 66, 0.5)" }}>
+                        {manifest ? <div className='bottom-0 z-50 absolute p-4 w-full text-shadow-lg shadow-[var(--nier-bg-dark)]'
+                            style={{ background: "rgba(78, 75, 66, 0.6)" }}>
                             <div className="font-extrabold text-light text-xl">
                                 {manifest?.name}
                             </div>

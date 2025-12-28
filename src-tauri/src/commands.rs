@@ -12,7 +12,7 @@ use std::{
     thread::{self},
 };
 use windows::Win32::{
-    Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+    Foundation::{CloseHandle},
     System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
@@ -201,7 +201,7 @@ pub fn run_game(os: &str, game_exe_path: String, mod_loader_path: String) {
             {
                 info!("Preparing to start game...");
 
-                let mut game_exe_path = game_exe_path.clone();
+                let game_exe_path = game_exe_path.clone();
 
                 info!("Preparing to inject...");
 
