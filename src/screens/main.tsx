@@ -8,7 +8,7 @@ import useApi from '../hooks/use-api.tsx';
 import useAppData from '../hooks/use-app-data';
 import useManifests from '../hooks/use-manifests';
 import useOsType from '../hooks/use-os-type';
-import { app, webviewWindow } from '@tauri-apps/api';
+import { app, core, webviewWindow } from '@tauri-apps/api';
 import {
     Button,
     Chip,
@@ -283,6 +283,10 @@ export default function MainScreen() {
     }
 
     const checkAppUpdate = async () => {
+        if (!core.isTauri()) {
+            return;
+        }
+
         const result = await updater.check();
 
         console.log('[APP UPDATER] result', result);
@@ -296,8 +300,14 @@ export default function MainScreen() {
     }
 
     const init = async () => {
+        if (!core.isTauri()) {
+            return;
+        }
+
         const version = await app.getVersion();
         setAppVersion(version);
+
+
         checkAppUpdate();
         subscribeDiscordUsername();
         checkGameStatus();
@@ -318,6 +328,10 @@ export default function MainScreen() {
     useEffect(() => {
         updateForm();
 
+        if (!core.isTauri()) {
+            return;
+        }
+
         subscribeIpcCommand();
     }, [api.user, discordUsername]);
 
@@ -331,22 +345,24 @@ export default function MainScreen() {
             document.addEventListener('contextmenu', onContextMenu);
         }
 
-        mainRef.current = webviewWindow.getCurrentWebviewWindow();
+        mainRef.current = core.isTauri() ? webviewWindow.getCurrentWebviewWindow() : null;
 
-        listen("authenticated", () => {
-            location.reload();
-        });
+        if (core.isTauri()) {
+            listen("authenticated", () => {
+                location.reload();
+            });
+
+            listen("tauri://focus", () => {
+                console.log("[APP] MAIN WINDOW FOCUS");
+                check();
+            });
+        }
 
         const check = async () => {
             console.log("[APP] CHECK LATEST DATA");
             await fetchManifests();
             await checkAppUpdate();
         }
-
-        listen("tauri://focus", () => {
-            console.log("[APP] MAIN WINDOW FOCUS");
-            check();
-        });
 
         const polling = setInterval(check, 10000);
 
@@ -595,7 +611,7 @@ export default function MainScreen() {
                         className='tab-button'
                         isIconOnly
                         size='sm'
-                        onClick={() => windowAction("minimize")}
+                        onPress={() => windowAction("minimize")}
                     >
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             xmlns="http://www.w3.org/2000/svg">
@@ -607,7 +623,7 @@ export default function MainScreen() {
                         className='tab-button'
                         isIconOnly
                         size='sm'
-                        onClick={() => windowAction("close")}
+                        onPress={() => windowAction("close")}
                     >
                         <IconX />
                     </Button>
@@ -641,7 +657,7 @@ export default function MainScreen() {
                                     className={classNames("tab-button justify-between min-h-10 h-10 min-w-0 truncate", manifest.id === activeTab ? "active" : null)}
                                     variant="solid"
                                     isDisabled={isLoading}
-                                    onClick={() => changeTab(manifest.id)}
+                                    onPress={() => changeTab(manifest.id)}
                                     key={manifest.id}
                                     radius='sm'
                                     title={manifest.name}
@@ -698,7 +714,7 @@ export default function MainScreen() {
 
                         {
                             (!api.user) ? (
-                                <Button className='tab-button' size='sm' radius='sm' onClick={() => createAuthWindow()}>
+                                <Button className='tab-button' size='sm' radius='sm' onPress={() => createAuthWindow()}>
                                     <IconKey size={18} />
                                     Sign In
                                 </Button>
@@ -729,7 +745,7 @@ export default function MainScreen() {
                                         radius='sm'
                                         className='p-2 !aspect-square tab-button'
                                         // isDisabled={!formState.isValid}
-                                        onClick={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}
+                                        onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}
                                         isIconOnly
                                     >
                                         <IconLogout size={18} />
@@ -793,7 +809,7 @@ export default function MainScreen() {
                             <ModalBody className="p-4 pt-2">
                                 {isEasterEggActive ? (
                                     <Button
-                                        onClick={() => invoke('open_devtools')}
+                                        onPress={() => invoke('open_devtools')}
                                     >
                                         Open DevTools
                                     </Button>
@@ -834,7 +850,7 @@ export default function MainScreen() {
                                         size="lg"
                                         isIconOnly
                                         radius="sm"
-                                        onClick={() => invoke("open_folder", { path: appDataPath })}
+                                        onPress={() => invoke("open_folder", { path: appDataPath })}
                                     >
                                         <IconEyeFilled
                                             size={24}
@@ -854,7 +870,7 @@ export default function MainScreen() {
                                         size="lg"
                                         isIconOnly
                                         radius="sm"
-                                        onClick={openFileDialog}
+                                        onPress={openFileDialog}
                                     >
                                         <IconFileSettings
                                             size={24}
@@ -922,7 +938,7 @@ export default function MainScreen() {
                                 </div>
                             </ModalBody>
                             <ModalFooter className="justify-center">
-                                <Button color="primary" className="active tab-button" onClick={updateLauncher}>
+                                <Button color="primary" className="active tab-button" onPress={updateLauncher}>
                                     Update Launcher
                                 </Button>
                             </ModalFooter>
@@ -1000,7 +1016,7 @@ export default function MainScreen() {
                                     size='sm'
                                     className='mt-3 active tab-button'
                                     // isDisabled={!formState.isValid}
-                                    onClick={
+                                    onPress={
                                         () => handleSubmit(async () => {
                                             await api.updateUser(watch());
                                             onProfileClose();

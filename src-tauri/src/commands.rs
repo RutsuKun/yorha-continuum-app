@@ -11,8 +11,9 @@ use std::{
     process::Command,
     thread::{self},
 };
+#[cfg(target_os = "windows")]
 use windows::Win32::{
-    Foundation::{CloseHandle},
+    Foundation::CloseHandle,
     System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
@@ -110,86 +111,95 @@ pub fn detect_steam_game_path() -> String {
 }
 
 pub fn process_exists(filename: &str) -> bool {
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot.is_err() {
-            return false;
-        }
-        let snapshot = snapshot.unwrap();
+    #[cfg(target_os = "windows")]
+    {
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot.is_err() {
+                return false;
+            }
+            let snapshot = snapshot.unwrap();
 
-        let mut entry = PROCESSENTRY32W::default();
-        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut entry = PROCESSENTRY32W::default();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
 
-        if Process32FirstW(snapshot, &mut entry).is_ok() {
-            loop {
-                let exe_name = String::from_utf16_lossy(
-                    &entry
-                        .szExeFile
-                        .iter()
-                        .take_while(|&&c| c != 0)
-                        .cloned()
-                        .collect::<Vec<u16>>(),
-                );
+            if Process32FirstW(snapshot, &mut entry).is_ok() {
+                loop {
+                    let exe_name = String::from_utf16_lossy(
+                        &entry
+                            .szExeFile
+                            .iter()
+                            .take_while(|&&c| c != 0)
+                            .cloned()
+                            .collect::<Vec<u16>>(),
+                    );
 
-                if exe_name.eq_ignore_ascii_case(filename) {
-                    CloseHandle(snapshot).unwrap();
-                    return true;
-                }
+                    if exe_name.eq_ignore_ascii_case(filename) {
+                        CloseHandle(snapshot).unwrap();
+                        return true;
+                    }
 
-                if !Process32NextW(snapshot, &mut entry).is_ok() {
-                    break;
+                    if !Process32NextW(snapshot, &mut entry).is_ok() {
+                        break;
+                    }
                 }
             }
-        }
 
-        CloseHandle(snapshot).unwrap();
-        false
+            CloseHandle(snapshot).unwrap();
+            false
+        }
     }
+
+    false
 }
 
 #[tauri::command]
-#[cfg(target_os = "windows")]
 pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     let mut is_active = state.discord.is_active.lock().unwrap();
     let mut start_time = state.discord.start_time.lock().unwrap();
 
-    if process_exists("NieRAutomata.exe") {
-        if start_time.is_none() {
-            *start_time = Some(
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap()
-                    .as_secs() as i64,
-            );
+    #[cfg(target_os = "windows")]
+    {
+        if process_exists("NieRAutomata.exe") {
+            if start_time.is_none() {
+                *start_time = Some(
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap()
+                        .as_secs() as i64,
+                );
+            }
+
+            // let mut party_id = state.party_id.lock().unwrap();
+            // let mut party_size = state.party_size.lock().unwrap();
+
+            // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+            // *party_size = Some((1, 64));
+
+            *is_active = true;
+
+            drop(is_active);
+            drop(start_time);
+
+            app.emit_to("main", "game-status", "opened").unwrap();
+
+            true
+        } else {
+            *is_active = false;
+            *start_time = None;
+
+            drop(is_active);
+            drop(start_time);
+
+            app.emit_to("main", "game-status", "closed").unwrap();
+
+            false
         }
-
-        // let mut party_id = state.party_id.lock().unwrap();
-        // let mut party_size = state.party_size.lock().unwrap();
-
-        // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
-        // *party_size = Some((1, 64));
-
-        *is_active = true;
-
-        drop(is_active);
-        drop(start_time);
-
-        app.emit_to("main", "game-status", "opened").unwrap();
-
-        true
-    } else {
-        *is_active = false;
-        *start_time = None;
-
-        drop(is_active);
-        drop(start_time);
-
-        app.emit_to("main", "game-status", "closed").unwrap();
-
-        false
     }
+
+    false
 }
 
 #[tauri::command]

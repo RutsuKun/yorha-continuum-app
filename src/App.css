@@ -7,6 +7,8 @@
 } */
 
 :root {
+  overscroll-behavior: none;
+
   .nier-automata {
     --nier-bg-dark: #4E4B42;
     --nier-bg-light: #CDC8B0;

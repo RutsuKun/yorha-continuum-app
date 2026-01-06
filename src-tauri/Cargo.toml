@@ -17,7 +17,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2.2.0", features = [] }
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
+launch_nier = { path = "../../nams-rs/nams/launch_nier" }
 winapi = { version = "0.3", features = [
     "winuser",
     "processthreadsapi",
@@ -33,6 +34,8 @@ windows = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Diagnostics_ToolHelp",
 ] }
+
+[dependencies]
 tauri = { version = "2.5.0", features = ["devtools", "tray-icon"] }
 tauri-plugin-fs = "2.2.1"
 tauri-plugin-os = "2.2.1"
@@ -46,7 +49,6 @@ tauri-plugin-process = "2.2.1"
 serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1"
 libloading = "0.8"
-launch_nier = { path = "../../nams-rs/nams/launch_nier" }
 steamlocate = "1.2.1"
 tokio = "1.39.2"
 discord-presence = "1.2.0"

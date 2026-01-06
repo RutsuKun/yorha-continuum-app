@@ -23,6 +23,7 @@ import {
     useState
 } from 'react';
 import { fetchRelease } from './use-manifests';
+import { core } from '@tauri-apps/api';
 
 interface Props {
     init: boolean;
@@ -54,7 +55,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
     }
 
     const onInit = async () => {
-        if (!manifests.length) {
+        if (!manifests.length || !core.isTauri()) {
             return;
         }
 

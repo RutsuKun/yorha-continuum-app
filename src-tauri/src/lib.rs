@@ -24,66 +24,68 @@ struct AppState {
     // party_size: Arc<Mutex<Option<(i32, i32)>>>,
 }
 
-#[cfg(target_os = "windows")]
 fn start_check_if_game_is_opened(state: State<AppState>, app: tauri::AppHandle) {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    use tauri::Emitter;
-    use tokio::time::interval;
+    #[cfg(target_os = "windows")]
+    {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        use tauri::Emitter;
+        use tokio::time::interval;
 
-    info!("start_check_if_game_is_opened()");
+        info!("start_check_if_game_is_opened()");
 
-    let is_active = Arc::clone(&state.discord.is_active);
-    let start_time = Arc::clone(&state.discord.start_time);
+        let is_active = Arc::clone(&state.discord.is_active);
+        let start_time = Arc::clone(&state.discord.start_time);
 
-    let app = app.clone();
+        let app = app.clone();
 
-    tauri::async_runtime::spawn(async move {
-        let mut interval = interval(tokio::time::Duration::from_secs(5));
+        tauri::async_runtime::spawn(async move {
+            let mut interval = interval(tokio::time::Duration::from_secs(5));
 
-        loop {
-            interval.tick().await;
+            loop {
+                interval.tick().await;
 
-            let mut is_active_lock = is_active.lock().unwrap();
-            let mut start_time_lock = start_time.lock().unwrap();
+                let mut is_active_lock = is_active.lock().unwrap();
+                let mut start_time_lock = start_time.lock().unwrap();
 
-            if process_exists("NieRAutomata.exe") {
-                info!("GAME IS OPENED");
-                if start_time_lock.is_none() {
-                    *start_time_lock = Some(
-                        SystemTime::now()
-                            .duration_since(UNIX_EPOCH)
-                            .unwrap()
-                            .as_secs() as i64,
-                    );
+                if process_exists("NieRAutomata.exe") {
+                    info!("GAME IS OPENED");
+                    if start_time_lock.is_none() {
+                        *start_time_lock = Some(
+                            SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .unwrap()
+                                .as_secs() as i64,
+                        );
+                    }
+
+                    // let mut party_id = state.party_id.lock().unwrap();
+                    // let mut party_size = state.party_size.lock().unwrap();
+
+                    // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
+                    // *party_size = Some((1, 64));
+
+                    *is_active_lock = true;
+
+                    drop(is_active_lock);
+                    drop(start_time_lock);
+
+                    app.emit_to("main", "game-status", "opened").unwrap();
+                    app.emit_to("overlay-button", "game-status", "opened")
+                        .unwrap();
+                } else {
+                    *is_active_lock = false;
+                    *start_time_lock = None;
+
+                    drop(is_active_lock);
+                    drop(start_time_lock);
+
+                    app.emit_to("main", "game-status", "closed").unwrap();
+                    app.emit_to("overlay-button", "game-status", "closed")
+                        .unwrap();
                 }
-
-                // let mut party_id = state.party_id.lock().unwrap();
-                // let mut party_size = state.party_size.lock().unwrap();
-
-                // *party_id = Some(String::from("ae488379-351d-4a4f-ad32-2b9b01c91657"));
-                // *party_size = Some((1, 64));
-
-                *is_active_lock = true;
-
-                drop(is_active_lock);
-                drop(start_time_lock);
-
-                app.emit_to("main", "game-status", "opened").unwrap();
-                app.emit_to("overlay-button", "game-status", "opened")
-                    .unwrap();
-            } else {
-                *is_active_lock = false;
-                *start_time_lock = None;
-
-                drop(is_active_lock);
-                drop(start_time_lock);
-
-                app.emit_to("main", "game-status", "closed").unwrap();
-                app.emit_to("overlay-button", "game-status", "closed")
-                    .unwrap();
             }
-        }
-    });
+        });
+    }
 }
 
 // #[tokio::main(flavor = "multi_thread", worker_threads = 1)]

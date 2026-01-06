@@ -481,7 +481,7 @@ export default function ModBox({
                 size="lg"
                 radius="none"
                 isDisabled={isGameOpened || !gamePath}
-                onClick={() => {
+                onPress={() => {
                     if (!isDownloading) {
 
                         if (isInstalled) {
@@ -558,7 +558,7 @@ export default function ModBox({
                         className="tab-button-dark"
                         size="sm"
                         radius="full"
-                        onClick={() => openLinkInBrowser(link.link)}
+                        onPress={() => openLinkInBrowser(link.link)}
                         key={index}
                     >
                         {getIconByName(link.icon)}
@@ -571,7 +571,7 @@ export default function ModBox({
                         className="tab-button-dark"
                         size="sm"
                         radius="full"
-                        onClick={onInfoOpen}
+                        onPress={onInfoOpen}
                         key={index}
                         isIconOnly={!link.name}
                     >
@@ -600,7 +600,7 @@ export default function ModBox({
                                     variant="solid"
                                     radius='full'
                                     size='sm'
-                                    onClick={() => setActiveTab(item.id)}
+                                    onPress={() => setActiveTab(item.id)}
                                     key={item.id}
                                 >
                                     {item.icon}
@@ -725,7 +725,7 @@ export default function ModBox({
                                                     className='ml-2 h-[18px] active tab-button'
                                                     size='sm'
                                                     radius='full'
-                                                    onClick={openSettings}
+                                                    onPress={openSettings}
                                                 >
                                                     Settings
                                                 </Button>
@@ -837,7 +837,7 @@ export default function ModBox({
                                                     className='text-left outline-none tab-button'
                                                     as={Button}
                                                     startContent={<IconTrashFilled size={16} />}
-                                                    onClick={() => onAction("uninstall", manifest, variation, appConfig)}
+                                                    onPress={() => onAction("uninstall", manifest, variation, appConfig)}
                                                     textValue='Uninstall'
                                                     key={'uninstall'}
                                                 >
@@ -849,7 +849,7 @@ export default function ModBox({
                                                 className='text-left outline-none tab-button'
                                                 as={Button}
                                                 startContent={<IconSettingsFilled size={16} />}
-                                                onClick={openSettings}
+                                                onPress={openSettings}
                                                 textValue='Settings'
                                                 key={'settings'}
                                             >

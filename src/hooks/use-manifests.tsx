@@ -1,6 +1,9 @@
-import { fetch } from '@tauri-apps/plugin-http';
+import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { Manifest, ManifestRelease, ModLoaderManifest, ModManifest } from '../interfaces';
 import { useEffect, useState } from 'react';
+import { core } from '@tauri-apps/api';
+
+const fetch = core.isTauri() ? tauriFetch : window.fetch;
 
 export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     console.log("[FETCH RELEASE] url: ", url);
