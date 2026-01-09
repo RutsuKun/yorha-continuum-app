@@ -15,7 +15,7 @@ name = "nao_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.2.0", features = [] }
+tauri-build = { version = "2.5.3", features = [] }
 
 [target.'cfg(windows)'.dependencies]
 launch_nier = { path = "../../nams-rs/nams/launch_nier" }
@@ -36,7 +36,7 @@ windows = { version = "0.61", features = [
 ] }
 
 [dependencies]
-tauri = { version = "2.5.0", features = ["devtools", "tray-icon", "macos-private-api"] }
+tauri = { version = "2.9.5", features = ["devtools", "tray-icon", "macos-private-api"] }
 tauri-plugin-fs = "2.2.1"
 tauri-plugin-os = "2.2.1"
 tauri-plugin-notification = "2.2.2"
@@ -69,5 +69,4 @@ mime = "0.3.17"
 custom-protocol = ["tauri/custom-protocol"]
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-global-shortcut = "2.2.0"
 tauri-plugin-updater = "2.7.1"

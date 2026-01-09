@@ -1,3 +1,6 @@
+#[allow(dead_code)]
+#[allow(unused_variables)]
+
 use crate::{injector, AppState};
 use ipc::command::IpcServerCommand;
 use tauri::{Emitter, Manager, State};
@@ -110,6 +113,7 @@ pub fn detect_steam_game_path() -> String {
     nier_path
 }
 
+#[allow(dead_code)]
 pub fn process_exists(filename: &str) -> bool {
     #[cfg(target_os = "windows")]
     {
