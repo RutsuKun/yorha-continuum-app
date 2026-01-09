@@ -68,7 +68,6 @@
       "csp": null
     },
     "withGlobalTauri": true,
-    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "splashscreen",
@@ -81,7 +80,7 @@
         "focus": true,
         "center": true,
         "transparent": true,
-        "shadow": true
+        "shadow": false
       },
       {
         "label": "main",
@@ -91,12 +90,11 @@
         "resizable": false,
         "maximizable": false,
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
         "visible": false,
         "center": true,
-        "decorations": true,
-        "transparent": false,
-        "shadow": true
+        "decorations": false,
+        "transparent": true,
+        "shadow": false
       }
     ]
   }

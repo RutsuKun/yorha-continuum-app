@@ -2,12 +2,7 @@ import { createContext, useState } from 'react';
 import useManifests from './hooks/use-manifests';
 import useAppData from './hooks/use-app-data';
 
-type BaseContext = {
-    currentTab: string;
-    setCurrentTab: (tab: string) => void;
-}
-
-type TAppContext = BaseContext & ReturnType<typeof useManifests> & ReturnType<typeof useAppData>;
+type TAppContext = ReturnType<typeof useManifests> & ReturnType<typeof useAppData>;
 
 export const AppContext = createContext<TAppContext>(null);
 
@@ -16,8 +11,6 @@ interface Props {
 }
 
 export default function AppContextProvider({ children }: Props) {
-    const [currentTab, setCurrentTab] = useState("browse");
-
     const {
         manifests,
         manifestsState,
@@ -29,14 +22,8 @@ export default function AppContextProvider({ children }: Props) {
 
     const appData = useAppData({ init: true, manifests, modLoaders });
 
-    const _setCurrentTab = (tab: string) => {
-        setCurrentTab(() => tab);
-    }
-
     return (
         <AppContext.Provider value={{
-            currentTab,
-            setCurrentTab: _setCurrentTab,
             manifests,
             manifestsState,
             modLoaders,

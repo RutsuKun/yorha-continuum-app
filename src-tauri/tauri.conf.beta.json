@@ -2,16 +2,9 @@
   "$schema": "https://schema.tauri.app/config/2",
   "build": {
     "beforeDevCommand": "npm run dev -- --mode beta",
-    "beforeBuildCommand": "npm run build -- --mode beta",
-    "frontendDist": "../dist",
-    "devUrl": "http://localhost:1420"
+    "beforeBuildCommand": "npm run build -- --mode beta"
   },
   "bundle": {
-    "active": true,
-    "targets": [
-      "nsis",
-      "app"
-    ],
     "icon": [
       "icons-beta/32x32.png",
       "icons-beta/128x128.png",
@@ -29,9 +22,6 @@
       "icons-beta/Square310x310Logo.png",
       "icons-beta/StoreLogo.png"
     ],
-    "publisher": "NieR Automata: Online",
-    "copyright": "NieR Automata: Online",
-    "category": "ActionGame",
     "windows": {
       "allowDowngrades": false,
       "nsis": {
@@ -49,7 +39,6 @@
   },
   "productName": "NAO (BETA)",
   "mainBinaryName": "NieR Automata Online BETA",
-  "version": "./../package.json",
   "identifier": "online.nier-automata.beta",
   "plugins": {
     "updater": {
@@ -62,40 +51,5 @@
       },
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQUI4NTM4OUYxRjEwQUEKUldTcUVCK2ZPSVdydnJkUUJFWWRGRGdUOXYvTHlDZThCRFIvSTNMa05lQWt6ZUowN25adWxuRlEK"
     }
-  },
-  "app": {
-    "security": {
-      "csp": null
-    },
-    "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "splashscreen",
-        "title": "NAO (BETA)",
-        "width": 400,
-        "height": 300,
-        "resizable": false,
-        "maximizable": false,
-        "decorations": false,
-        "focus": true,
-        "center": true,
-        "transparent": true,
-        "shadow": false
-      },
-      {
-        "label": "main",
-        "title": "NAO (BETA)",
-        "width": 1050,
-        "height": 550,
-        "resizable": false,
-        "maximizable": false,
-        "titleBarStyle": "Overlay",
-        "visible": false,
-        "center": true,
-        "decorations": false,
-        "transparent": true,
-        "shadow": false
-      }
-    ]
   }
 }

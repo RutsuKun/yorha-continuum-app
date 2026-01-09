@@ -119,6 +119,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 }));
                 const gamePath = await invoke('detect_steam_game_path') as string;
                 const initialConfig: AppConfig = {
+                    currentTab: "home",
                     gamePath: gamePath !== "null" ? gamePath : null,
                     installed: {
                         modLoaders: [],
@@ -141,6 +142,15 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         // const tray = await TrayIcon.new({ tooltip: 'awesome tray tooltip' });
         // tray.setTooltip('new tooltip');
 
+    }
+
+    const setCurrentTab = async (tab: string) => {
+        const newConfig = {
+            ...appConfig,
+            currentTab: tab
+        } as AppConfig;
+
+        await saveAppConfig(appConfigPath, newConfig);
     }
 
     const setGamePath = async (path: string) => {
@@ -482,6 +492,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
     }, [manifests]);
 
     return {
+        currentTab: appConfig && appConfig.currentTab ? appConfig.currentTab : "home",
         appDataPath,
         appConfigPath,
         appConfig,
@@ -489,6 +500,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         modLoadersPath,
         gamePath,
         initialization,
+        setCurrentTab,
         setGamePath,
         getModLoaderById,
         installMod,
