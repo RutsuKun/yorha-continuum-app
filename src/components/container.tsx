@@ -6,7 +6,7 @@ interface IContainerPage {
 export default function Container({ title, children }: IContainerPage) {
     return (
         <div className='container-page'>
-            <header>
+            <header className="text-light">
                 {title}
             </header>
 

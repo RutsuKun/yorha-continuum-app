@@ -13,6 +13,7 @@ import "./styles/app.css";
 import "./styles/variables.css";
 import "./styles/side-navigation.css";
 import "./styles/browse-page.css";
+import "./styles/mod-view.css";
 import './styles/legacy.css';
 import AppContextProvider from './context';
 

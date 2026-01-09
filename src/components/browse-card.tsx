@@ -24,8 +24,8 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
                 className="z-0 w-full h-full scale-125 -translate-y-6 object-cover"
                 src={image.url}
             />
-            <CardFooter className="absolute bg-white/40 bottom-0 border-t-1 border-zinc-100/20 z-10 justify-between">
-                <h4 className="text-dark font-medium text-2xl">{manifest.name}</h4>
+            <CardFooter className="absolute bg-white/40 bottom-0 border-t-1 border-zinc-100/20 z-10 justify-between items-center">
+                <h4 className="text-dark font-medium text-2xl text-nier !leading-6">{manifest.name}</h4>
                 <Button
                     className="tab-button-dark"
                     color="primary"

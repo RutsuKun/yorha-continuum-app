@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+    font-family: "NierLogoFont";
+    src: url("/ITCBenguiatStdBookCn.otf") format("opentype");
+}
+
+@font-face {
+    font-family: "NierLogoFont";
+    src: url("/ITCBenguiatStdBoldCn.otf") format("opentype");
+    font-weight: bold;
+}
+
+.text-nier {
+    font-family: "NierLogoFont" !important;
+}
+
 .app {
     display: flex;
     width: 100vw;
@@ -20,8 +35,9 @@
             padding: 30px;
 
             header {
-                font-size: 30px;
-                font-weight: bold;
+                font-family: "NierLogoFont" !important;
+                letter-spacing: 0.4px;
+                font-size: 50px;
             }
         }
     }

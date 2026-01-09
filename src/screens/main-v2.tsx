@@ -55,6 +55,7 @@ import { toast } from 'sonner';
 import Browse from '../components/browse.tsx';
 import Container from '../components/container.tsx';
 import { AppContext } from '../context.tsx';
+import ModView from '../components/mod-view.tsx';
 
 interface ProfileForm {
     name: string;
@@ -666,24 +667,19 @@ export default function MainV2Screen() {
                     {
                         currentTab === "browse" ? (
                             <Container title='Browse mods'>
-                                <Browse manifests={manifests} />
+                                <Browse
+                                    manifests={manifests}
+                                />
                             </Container>
                         ) : currentTab && currentManifest ? (
-                            <ModBox
-                                appConfig={appConfig}
+                            <ModView
                                 manifest={currentManifest}
                                 isGameInitializing={isGameInitializing}
                                 isGameOpened={isGameOpened}
-                                gamePath={gamePath}
                                 isLoading={isLoading}
-                                getModLoaderById={getModLoaderById}
-                                installMod={installMod}
-                                updateMod={updateMod}
-                                uninstallMod={uninstallMod}
-                                checkChecksumMod={checkChecksumMod}
                                 setLoading={setIsLoading}
+                                openSettings={() => {}}
                                 runGame={runGame}
-                                openSettings={onSettingsOpen}
                             />
                         ) : null}
                 </div>
