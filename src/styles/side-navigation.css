@@ -1,0 +1,91 @@
+.side-navigation {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+
+    background: var(--side-navigation-bg);
+
+    width: 80px;
+    min-width: 80px;
+    height: 100vh;
+
+    .logo {
+        width: 50px;
+        user-select: none;
+        position: absolute;
+        top: 32px;
+    }
+
+    .wrapper {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+
+        width: 100%;
+        padding: 12px;
+        overflow: auto;
+
+        .nav-button {
+            background: transparent;
+            color: var(--nier-bg-light);
+            font-weight: 700 !important;
+            font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif !important;
+            letter-spacing: 0.5px;
+            border-radius: 20px;
+
+            width: 48px;
+            min-width: auto;
+            aspect-ratio: 1 / 1;
+            padding: 2px;
+
+            &::before {
+                content: " ";
+                position: fixed;
+                margin-left: -82px;
+                width: 7px;
+                height: 24px;
+                background: transparent;
+                border-radius: 0 8px 8px;
+                will-change: margin;
+                transition: all 300ms linear;
+            }
+
+            &.lg {
+                height: 56px;
+                min-width: 56px;
+
+                span {
+                    flex: 1;
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+                }
+            }
+
+            svg {
+                color: currentColor;
+            }
+
+            &:is(button):not(.active):hover {
+                background: var(--nier-bg-light);
+                color: var(--nier-bg-dark) !important;
+            }
+
+            &.active {
+                background: rgba(255, 255, 255, 0.1);
+                color: var(--nier-bg-light);
+
+                svg {
+                    color: var(--nier-bg-light);
+                }
+            }
+
+            &.active::before {
+                background: var(--nier-bg-light);
+                margin-left: -75px;
+            }
+        }
+    }
+}

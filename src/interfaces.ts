@@ -13,7 +13,11 @@ export interface ModManifest extends ModManifestBase {
     type: "mod";
     name: string;
     description: string;
+    /** 
+     * @deprecated Use `images` instead
+     */
     image: string;
+    images: ModManifestImage[];
     file: string;
     links: ModManifestLinkType[];
     variations: ModManifestVariation[];
@@ -41,6 +45,24 @@ export interface ManifestRelease {
 export type Manifest = ModLoaderManifest | ModManifest;
 
 export type ModManifestLinkType = ModManifestLink | ModManifestModal;
+
+interface ModManifestImageLogo {
+    type: "logo";
+    url: string;
+}
+
+interface ModManifestImageBackgroundImage {
+    type: "background-image";
+    url: string;
+}
+
+interface ModManifestImageBackgroundVideo {
+    type: "background-video";
+    url: string;
+    fallback: string;
+}
+
+export type ModManifestImage = ModManifestImageBackgroundImage | ModManifestImageBackgroundVideo;
 
 interface ModManifestLink {
     type: "link";

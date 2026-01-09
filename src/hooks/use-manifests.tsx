@@ -17,13 +17,20 @@ export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     }
 }
 
-export default function useManifests() {
+interface Props {
+    useV3: boolean;
+}
+
+export default function useManifests(props?: Props) {
+
+    const useV3 = props?.useV3 || false;
+
     const [manifestsState, setManifestsState] = useState<"loading" | "fetched" | "error">("loading");
     const [manifests, setManifests] = useState<ModManifest[]>([]);
     const [modLoaders, setModLoaders] = useState<ModLoaderManifest[]>([]);
 
     const fetchManifestsList = async (): Promise<Manifest[]> => {
-        const response = await fetch("https://gitlab.yasupa.de/nams/releases/-/raw/v2/manifests.json", { method: "GET" });
+        const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/${useV3 ? "v3" : "v2"}/manifests.json`, { method: "GET" });
 
         try {
             const data = await response.json();

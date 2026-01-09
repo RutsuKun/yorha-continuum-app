@@ -588,49 +588,56 @@ export default function MainScreen() {
         <>
             <div data-tauri-drag-region className='top-0 z-20 fixed w-full h-6'></div>
             <div
-                className={classNames("flex gap-4 app p-2 rounded-xl overflow-hidden nier-automata")}
-                style={{
-                    height: `calc(100vh - ${getTitleVarHeightByOsType()})`,
-                }}
+                className={classNames("flex gap-4 app-legacy p-2 rounded-xl overflow-hidden nier-automata h-screen")}
+                // style={{
+                //     height: `calc(100vh - ${getTitleVarHeightByOsType()})`,
+                // }}
             >
                 <div
                     className="bg-dark app-bg rounded-xl w-full h-full overflow-hidden"
-                    style={import.meta.env.MODE !== "production" ? {
-                        willChange: "auto",
-                        transition: "100ms easy-in-out",
-                        borderWidth: "10px",
-                        borderStyle: "solid",
-                        borderImage: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.11) 6px, rgba(243, 104, 18, 0.11) 12px) 15"
-                    } : null}
+                    // style={import.meta.env.MODE !== "production" ? {
+                    //     willChange: "auto",
+                    //     transition: "100ms easy-in-out",
+                    //     borderWidth: "10px",
+                    //     borderStyle: "solid",
+                    //     borderImage: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.11) 6px, rgba(243, 104, 18, 0.11) 12px) 15"
+                    // } : null}
                 >
                     <img src={nierAutomataBg} className='select-none' />
                 </div>
 
-                <div className='top-4 right-4 z-30 absolute flex gap-2'>
-                    <Button
-                        className='tab-button'
-                        isIconOnly
-                        size='sm'
-                        onPress={() => windowAction("minimize")}
-                    >
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            xmlns="http://www.w3.org/2000/svg">
-                            <path d="M17 12H11.5H6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                {
+                    osType === "windows" ? (
+                        <div className='top-4 right-4 z-30 absolute flex gap-2'>
+                            <Button
+                                className='tab-button'
+                                isIconOnly
+                                size='sm'
+                                onPress={() => windowAction("minimize")}
+                            >
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M17 12H11.5H6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
 
-                    </Button>
-                    <Button
-                        className='tab-button'
-                        isIconOnly
-                        size='sm'
-                        onPress={() => windowAction("close")}
-                    >
-                        <IconX />
-                    </Button>
-                </div>
+                            </Button>
+                            <Button
+                                className='tab-button'
+                                isIconOnly
+                                size='sm'
+                                onPress={() => windowAction("close")}
+                            >
+                                <IconX />
+                            </Button>
+                        </div>
+                    ) : null
+                }
 
                 <div
-                    className='flex flex-col justify-between items-center gap-4 p-2 rounded-xl w-[250px] min-w-[250px] h-full nav'>
+                    className={classNames("flex flex-col justify-between items-center gap-4 p-2 rounded-xl w-[250px] min-w-[250px] h-full nav", {
+                        "pt-4": osType === "macos"
+                    })}
+                >
 
                     <div className='flex flex-col items-center gap-2 w-full select-none'>
                         <Image className='my-2 w-[235px]' radius='none' src={logoNAO} data-tauri-drag-region />

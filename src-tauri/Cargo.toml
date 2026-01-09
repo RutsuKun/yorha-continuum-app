@@ -36,7 +36,7 @@ windows = { version = "0.61", features = [
 ] }
 
 [dependencies]
-tauri = { version = "2.5.0", features = ["devtools", "tray-icon"] }
+tauri = { version = "2.5.0", features = ["devtools", "tray-icon", "macos-private-api"] }
 tauri-plugin-fs = "2.2.1"
 tauri-plugin-os = "2.2.1"
 tauri-plugin-notification = "2.2.2"

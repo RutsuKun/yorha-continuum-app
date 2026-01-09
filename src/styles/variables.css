@@ -1,0 +1,7 @@
+:root {
+    overscroll-behavior: none;
+
+    --side-navigation-bg: #4E4B42;
+    --nier-bg-dark: #4E4B42;
+    --nier-bg-light: #CDC8B0;
+}

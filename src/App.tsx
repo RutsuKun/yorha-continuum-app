@@ -1,5 +1,6 @@
 import AuthScreen from './screens/auth';
 import MainScreen from './screens/main';
+import MainV2Screen from './screens/main-v2';
 import OverlayButtonScreen from './screens/overlay-button';
 import OverlayScreen from './screens/overlay';
 import SplashScreen from './screens/splash';
@@ -7,7 +8,13 @@ import { NextUIProvider } from '@nextui-org/react';
 import { Toaster } from 'sonner';
 import { useMemo, useRef } from 'react';
 import { webviewWindow, core } from '@tauri-apps/api';
-import './App.css';
+
+import "./styles/app.css";
+import "./styles/variables.css";
+import "./styles/side-navigation.css";
+import "./styles/browse-page.css";
+import './styles/legacy.css';
+import AppContextProvider from './context';
 
 function App() {
   const windowRef = useRef<webviewWindow.WebviewWindow>(core.isTauri() ? webviewWindow.getCurrentWebviewWindow() : null);
@@ -22,7 +29,7 @@ function App() {
       case "splashscreen":
         return <SplashScreen />
       case "main":
-        return <MainScreen />
+        return <MainV2Screen />
       case "overlay-button":
         return <OverlayButtonScreen />
       case "overlay":
@@ -34,8 +41,10 @@ function App() {
 
   return (
     <NextUIProvider>
-      <Toaster position='top-center' richColors />
-      {screen}
+      <AppContextProvider>
+        <Toaster position='top-center' richColors />
+        {screen}
+      </AppContextProvider>
     </NextUIProvider>
   );
 }
