@@ -10,18 +10,26 @@ import classNames from "classnames";
 import * as updater from "@tauri-apps/plugin-updater"
 import { open } from "@tauri-apps/plugin-shell";
 import { relaunch, exit } from '@tauri-apps/plugin-process';
+import { LogicalSize, PhysicalSize } from "@tauri-apps/api/dpi";
+import { ProgressBarStatus } from "@tauri-apps/api/window";
 
 export default function SplashScreen() {
     const [appVersion, setAppVersion] = useState<string>();
     const [updateProgress, setUpdateProgress] = useState<updater.DownloadEvent>(null);
     const [updateError, setUpdateError] = useState(false);
-    const [updateResult, setUpdateResult] = useState<updater.Update>(undefined);
+    const [updateResult, setUpdateResult] = useState<Partial<updater.Update>>(undefined);
+
+    const currentWindow = webviewWindow.getCurrentWebviewWindow();
 
 
     const checkUpdate = async () => {
-        updater.check().then((result) => {
+        updater.check().then(async (result) => {
             console.log("[TAURI UPDATER] result: ", result);
-            setUpdateResult(() => result);
+            await currentWindow.hide();
+
+            setTimeout(() => {
+                setUpdateResult(() => result);
+            }, 100);
         }).catch((err) => {
             console.log("[UPDATER] error:", err);
             setUpdateResult(() => undefined);
@@ -31,6 +39,10 @@ export default function SplashScreen() {
 
     const updateLauncher = async () => {
         console.log("updateLauncher()");
+
+        await currentWindow.setProgressBar({
+            status: ProgressBarStatus.Indeterminate
+        });
 
         updateResult.download((progress) => {
             setUpdateProgress(() => progress);
@@ -95,11 +107,26 @@ export default function SplashScreen() {
         await webviewWindow.getCurrentWebviewWindow().close();
     }
 
+    const onUpdateAvailable = async () => {
+        await currentWindow.setTitle("Update Available - NieR Automata: Online")
+        await currentWindow.setResizable(true);
+        await currentWindow.setSize(new LogicalSize(600, 400));
+        await currentWindow.center();
+        await currentWindow.setResizable(false);
+
+        setTimeout(async () => {
+            await currentWindow.show();
+            await currentWindow.setFocus();
+        }, 250);
+    }
+
     useEffect(() => {
         if (updateResult === null) {
-            setTimeout(() => {
-                onUpToDate();
-            }, 300);
+            onUpToDate();
+        }
+
+        if (updateResult) {
+            onUpdateAvailable();
         }
     }, [updateResult]);
 
@@ -107,8 +134,8 @@ export default function SplashScreen() {
         <div
             data-tauri-drag-region
             className={
-                classNames("flex flex-col items-center rounded-xl w-full min-h-screen select-none nier-automata transition-all relative",
-                    (updateResult && updateResult.available || updateError) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
+                classNames("flex flex-col items-center rounded-md w-full min-h-screen select-none nier-automata transition-all relative",
+                    (updateResult || updateError) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
                 )
             }
             style={{
@@ -162,20 +189,22 @@ export default function SplashScreen() {
 
             {
                 updateResult && updateResult.available && !updateError ? (
-                    <div className="flex flex-col flex-1 justify-center items-center gap-2" data-tauri-drag-region>
-                        <IconCircleArrowDown data-tauri-drag-region size={30} className="text-light" />
-                        <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
+                    <div className="flex flex-row flex-1 justify-evenly items-center gap-20 w-full p-6" data-tauri-drag-region>
+                        <div className="flex flex-col gap-2 justify-center items-center">
+                            <IconCircleArrowDown data-tauri-drag-region size={80} className="text-light" />
+                            <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
 
-                            <span>
-                                Update Available
+                                <span>
+                                    Update Available
+                                </span>
+
+                                <span className="flex flex-row items-center gap-2">
+                                    {appVersion} <IconArrowRight stroke={3} size={18} /> {updateResult.version}
+                                </span>
                             </span>
+                        </div>
 
-                            <span className="flex flex-row items-center gap-2">
-                                {appVersion} <IconArrowRight stroke={3} size={18} /> {updateResult.version}
-                            </span>
-                        </span>
-
-                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] max-h-[130px] text-dark text-small overflow-auto" data-tauri-drag-region>
+                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-[200px] max-w-[300px] max-h-[130px] text-dark text-small overflow-x-hidden overflow-y-auto break-words" data-tauri-drag-region>
                             <p><b data-tauri-drag-region>Notes:</b></p>
                             <p data-tauri-drag-region dangerouslySetInnerHTML={{ __html: updateResult.body }}></p>
                         </div>
@@ -183,8 +212,8 @@ export default function SplashScreen() {
                         <Button
                             color="primary"
                             size="sm"
-                            className="mt-4 tab-button"
-                            onClick={updateLauncher}
+                            className="mt-4 tab-button absolute right-4 bottom-4 rounded-full"
+                            onPress={updateLauncher}
                             isLoading={!!updateProgress}
                         >
                             {updateProgress ? "Updating" : "Update Launcher"}

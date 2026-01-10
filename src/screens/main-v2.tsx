@@ -134,7 +134,6 @@ export default function MainV2Screen() {
 
     const osType = useOsType();
 
-
     const getTitleVarHeightByOsType = () => {
         switch (osType) {
             case "macos":

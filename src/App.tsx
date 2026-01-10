@@ -6,7 +6,7 @@ import OverlayScreen from './screens/overlay';
 import SplashScreen from './screens/splash';
 import { NextUIProvider } from '@nextui-org/react';
 import { Toaster } from 'sonner';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { webviewWindow, core } from '@tauri-apps/api';
 
 import "./styles/app.css";
@@ -16,9 +16,20 @@ import "./styles/browse-page.css";
 import "./styles/mod-view.css";
 import './styles/legacy.css';
 import AppContextProvider from './context';
+import useOsType from './hooks/use-os-type';
 
 function App() {
   const windowRef = useRef<webviewWindow.WebviewWindow>(core.isTauri() ? webviewWindow.getCurrentWebviewWindow() : null);
+
+  const os = useOsType();
+
+  useEffect(() => {
+    if (!os) {
+      return;
+    }
+
+    document.body.classList.add(`platform-${os}`);
+  }, [os]);
 
   const screen = useMemo(() => {
 
