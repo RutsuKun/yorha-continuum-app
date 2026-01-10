@@ -1,7 +1,7 @@
-import { IconArrowDown, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconCircleArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircle, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconNews, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
+import { IconArrowDown, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconCircleArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircle, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconNews, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled, IconX } from "@tabler/icons-react";
 import { Manifest, ManifestRelease, ModManifest, ModManifestLinkType, ModManifestVariation } from "../interfaces";
 import { ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { Button, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner, useDisclosure } from "@nextui-org/react";
+import { Button, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Modal, ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
 import * as shell from "@tauri-apps/plugin-shell"
 import { AppContext } from "../context";
@@ -629,6 +629,28 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                     </div>
                 ) : null
             }
+
+            {/* INFO MODAL */}
+            <Modal
+                className="nier-automata"
+                classNames={{ base: "modal" }}
+                isOpen={isInfoOpen}
+                onOpenChange={onInfoOpenChange}
+                scrollBehavior="inside"
+                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
+                size='2xl'
+            >
+                <ModalContent>
+                    {() => (
+                        <ModalBody
+                            className="gap-2 p-4 pt-2"
+                            dangerouslySetInnerHTML={{
+                                __html: manifest.links.find((link) => link.type === "modal")?.modal
+                            }}
+                        />
+                    )}
+                </ModalContent>
+            </Modal>
 
         </section>
     )

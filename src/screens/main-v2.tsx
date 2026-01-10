@@ -38,6 +38,7 @@ import {
     IconLayoutDashboardFilled,
     IconLayoutGridFilled,
     IconLogout,
+    IconSettingsFilled,
     IconSwords,
     IconX
 } from '@tabler/icons-react';
@@ -587,6 +588,20 @@ export default function MainV2Screen() {
                                 <div className='text-center'>No mods</div>
                             )
                         }
+
+                        <Button
+                            className={classNames("nav-button", {
+                                active: currentTab === "settings" ? "active" : null
+                            })}
+                            variant="solid"
+                            isDisabled={isLoading}
+                            onPress={() => setCurrentTab("settings")}
+                            key="nav-settings"
+                            radius='sm'
+                            title="Settings"
+                        >
+                            <IconSettingsFilled />
+                        </Button>
                     </div>
 
                     <div className="flex flex-col justify-center items-center gap-3 w-full  absolute bottom-4">
@@ -635,7 +650,7 @@ export default function MainV2Screen() {
                                 <div className='max-w-[500px] flex flex-col gap-4'>
                                     {isEasterEggActive ? (
                                         <Button
-                                        className='tab-button'
+                                            className='tab-button'
                                             onPress={() => invoke('open_devtools')}
                                         >
                                             Open DevTools
@@ -704,6 +719,14 @@ export default function MainV2Screen() {
                                             />
                                         </Button>
                                     </div>
+
+                                    {isEasterEggActive ? (
+                                        <code className='text-sm'>
+                                            <pre className='text-wrap'>
+                                                {JSON.stringify(appConfig, null, 4)}
+                                            </pre>
+                                        </code>
+                                    ) : null}
                                 </div>
                             </Container>
                         ) : currentTab && currentManifest ? (

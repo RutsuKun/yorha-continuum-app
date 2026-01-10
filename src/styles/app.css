@@ -39,6 +39,9 @@
             flex-direction: column;
             gap: 20px;
             padding: 30px;
+            height: 100vh;
+            overflow: auto;
+            overflow-x: hidden;
 
             header {
                 font-family: "NierLogoFont" !important;

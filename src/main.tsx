@@ -2,6 +2,9 @@ import * as Sentry from "@sentry/react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { LogtoProvider, LogtoConfig, UserScope, ReservedScope } from '@logto/react';
+import { NextUIProvider } from "@nextui-org/react";
+import AppContextProvider from "./context";
+import { Toaster } from "sonner";
 
 Sentry.init({
   dsn: "https://f635b27460e474043f2c52267aba576d@o1089884.ingest.us.sentry.io/4507917619494912",
@@ -42,7 +45,12 @@ const config: LogtoConfig = {
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   // <React.StrictMode>
   <LogtoProvider config={config}>
-    <App />
+    <NextUIProvider>
+      <AppContextProvider>
+        <Toaster position='top-center' richColors />
+        <App />
+      </AppContextProvider>
+    </NextUIProvider>
   </LogtoProvider>
 
   // </React.StrictMode>,
