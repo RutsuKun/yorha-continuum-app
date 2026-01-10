@@ -68,6 +68,7 @@
       "csp": null
     },
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "splashscreen",

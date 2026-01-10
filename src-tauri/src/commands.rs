@@ -150,11 +150,11 @@ pub fn process_exists(filename: &str) -> bool {
             }
 
             CloseHandle(snapshot).unwrap();
-            false
+            return false;
         }
     }
 
-    false
+    return false;
 }
 
 #[tauri::command]
@@ -189,7 +189,7 @@ pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
 
             app.emit_to("main", "game-status", "opened").unwrap();
 
-            true
+            return true;
         } else {
             *is_active = false;
             *start_time = None;
@@ -199,11 +199,11 @@ pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
 
             app.emit_to("main", "game-status", "closed").unwrap();
 
-            false
+            return false;
         }
     }
 
-    false
+    return false;
 }
 
 #[tauri::command]
