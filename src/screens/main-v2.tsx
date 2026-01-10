@@ -8,8 +8,13 @@ import useApi from '../hooks/use-api.tsx';
 import useOsType from '../hooks/use-os-type.tsx';
 import { app, core, webviewWindow } from '@tauri-apps/api';
 import {
+    Avatar,
     Button,
     Chip,
+    Dropdown,
+    DropdownItem,
+    DropdownMenu,
+    DropdownTrigger,
     Image,
     Input,
     Modal,
@@ -98,7 +103,6 @@ export default function MainV2Screen() {
 
     // const [appConfig, setAppConfig] = useState<AppConfig>();
 
-    const { isOpen: isSettingsOpen, onOpen: onSettingsOpen, onOpenChange: onSettingsOpenChange } = useDisclosure();
     const {
         isOpen: isUpdaterOpen,
         onOpen: onUpdaterOpen,
@@ -585,74 +589,30 @@ export default function MainV2Screen() {
                         }
                     </div>
 
-                    <div className="flex flex-col justify-between gap-3 w-full hidden">
-
-
-                        {/*{!isOverlay ? <div className="flex flex-wrap justify-between gap-2">*/}
-
-                        {/*    {import.meta.env.DEV ? (*/}
-                        {/*        <div className='flex justify-center gap-1 w-full'>*/}
-                        {/*            <Button*/}
-                        {/*                className="flex-1 tab-button"*/}
-                        {/*                radius="sm"*/}
-                        {/*                size="sm"*/}
-                        {/*                onClick={() => initOverlay(true)}*/}
-                        {/*            >*/}
-                        {/*                Init Overlay*/}
-                        {/*            </Button>*/}
-
-                        {/*            <Button*/}
-                        {/*                className="flex-1 tab-button"*/}
-                        {/*                radius="sm"*/}
-                        {/*                size="sm"*/}
-                        {/*                onClick={() => clearOverlay(true)}*/}
-                        {/*            >*/}
-                        {/*                Clear Overlay*/}
-                        {/*            </Button>*/}
-                        {/*        </div>*/}
-                        {/*    ) : null}*/}
-
-                        {/*</div> : null}*/}
-
+                    <div className="flex flex-col justify-center items-center gap-3 w-full  absolute bottom-4">
                         {
                             (!api.user) ? (
-                                <Button className='tab-button' size='sm' radius='sm' onPress={() => createAuthWindow()}>
+                                <Button className='tab-button w-12 rounded-full' isIconOnly radius='sm' onPress={() => createAuthWindow()}>
                                     <IconKey size={18} />
-                                    Sign In
                                 </Button>
                             ) : (
-                                <div className='flex flex-row gap-2'>
-                                    <User
-                                        avatarProps={{
-                                            src: api.user.picture,
-                                            style: {
-                                                width: "24px",
-                                                minWidth: "24px",
-                                                height: "24px",
-                                                minHeight: "24px"
-                                            }
-                                        }}
-                                        className="justify-between p-2 w-full min-w-0 font-bold tab-button truncate transition-transform cursor-pointer select-none"
-                                        classNames={{
-                                            wrapper: "w-full truncate",
-                                            name: "mr-2 truncate min-w-0 w-full text-center"
-                                        }}
-                                        name={api.user.name ? api.user.name : api.user.username}
-                                        onClick={() => onProfileOpen()}
-                                        as={Button}
-                                    />
-
-                                    <Button
-                                        size='md'
-                                        radius='sm'
-                                        className='p-2 !aspect-square tab-button'
-                                        // isDisabled={!formState.isValid}
-                                        onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}
-                                        isIconOnly
-                                    >
-                                        <IconLogout size={18} />
-                                    </Button>
-                                </div>
+                                <Dropdown placement="bottom-end" className='bg-dark'>
+                                    <DropdownTrigger>
+                                        <Avatar
+                                            as="button"
+                                            className="transition-transform w-12 h-12"
+                                            src={api.user.picture}
+                                        />
+                                    </DropdownTrigger>
+                                    <DropdownMenu aria-label="Profile Actions" variant="flat">
+                                        <DropdownItem key="profile-username" className="h-14 gap-2" onPress={onProfileOpen}>
+                                            <p className="font-semibold">Signed in as</p>
+                                            <p className="font-semibold">{api.user.name ? api.user.name : api.user.username}</p>
+                                        </DropdownItem>
+                                        <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
+                                        <DropdownItem key="logout" color="danger" onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}>Logout</DropdownItem>
+                                    </DropdownMenu>
+                                </Dropdown>
                             )
                         }
 
@@ -670,6 +630,82 @@ export default function MainV2Screen() {
                                     manifests={manifests}
                                 />
                             </Container>
+                        ) : currentTab === "settings" ? (
+                            <Container title='Settings'>
+                                <div className='max-w-[500px] flex flex-col gap-4'>
+                                    {isEasterEggActive ? (
+                                        <Button
+                                        className='tab-button'
+                                            onPress={() => invoke('open_devtools')}
+                                        >
+                                            Open DevTools
+                                        </Button>
+                                    ) : null}
+                                    {isEasterEggActive ? (
+                                        <Input
+                                            label="Build MODE"
+                                            defaultValue={import.meta.env.MODE}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                    ) : null}
+                                    {isEasterEggActive ? (
+                                        <Input
+                                            label="Meta URL"
+                                            defaultValue={import.meta.url}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                    ) : null}
+                                    {isEasterEggActive ? (
+                                        <Input
+                                            label="Location HREF"
+                                            defaultValue={window.location.href}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                    ) : null}
+                                    <div className="flex gap-2">
+                                        <Input
+                                            label="App Data Path"
+                                            defaultValue={appDataPath}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                        <Button
+                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
+                                            size="lg"
+                                            isIconOnly
+                                            radius="sm"
+                                            onPress={() => invoke("open_folder", { path: appDataPath })}
+                                        >
+                                            <IconEyeFilled
+                                                size={24}
+                                            />
+                                        </Button>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <Input
+                                            label="Nier Automata Path"
+                                            value={gamePath}
+                                            isDisabled
+                                            size="sm"
+                                            title={gamePath}
+                                        />
+                                        <Button
+                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
+                                            size="lg"
+                                            isIconOnly
+                                            radius="sm"
+                                            onPress={openFileDialog}
+                                        >
+                                            <IconFileSettings
+                                                size={24}
+                                            />
+                                        </Button>
+                                    </div>
+                                </div>
+                            </Container>
                         ) : currentTab && currentManifest ? (
                             <ModView
                                 manifest={currentManifest}
@@ -677,7 +713,7 @@ export default function MainV2Screen() {
                                 isGameOpened={isGameOpened}
                                 isLoading={isLoading}
                                 setLoading={setIsLoading}
-                                openSettings={() => {}}
+                                openSettings={() => setCurrentTab("settings")}
                                 runGame={runGame}
                             />
                         ) : null}
@@ -693,99 +729,6 @@ export default function MainV2Screen() {
                     </div>
                 ) : null}
             </div>
-
-
-            {/* SETTINGS MODAL */}
-            <Modal
-                className="nier-automata"
-                classNames={{ base: "modal" }}
-                isOpen={isSettingsOpen}
-                onOpenChange={onSettingsOpenChange}
-                scrollBehavior="inside"
-                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
-            >
-                <ModalContent>
-                    {() => (
-                        <>
-                            <ModalHeader className="flex flex-col justify-center items-center gap-1 p-2 h-12">
-                                <span className="h-6">Settings</span>
-                            </ModalHeader>
-                            <ModalBody className="p-4 pt-2">
-                                {isEasterEggActive ? (
-                                    <Button
-                                        onPress={() => invoke('open_devtools')}
-                                    >
-                                        Open DevTools
-                                    </Button>
-                                ) : null}
-                                {isEasterEggActive ? (
-                                    <Input
-                                        label="Build MODE"
-                                        defaultValue={import.meta.env.MODE}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                ) : null}
-                                {isEasterEggActive ? (
-                                    <Input
-                                        label="Meta URL"
-                                        defaultValue={import.meta.url}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                ) : null}
-                                {isEasterEggActive ? (
-                                    <Input
-                                        label="Location HREF"
-                                        defaultValue={window.location.href}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                ) : null}
-                                <div className="flex gap-2">
-                                    <Input
-                                        label="App Data Path"
-                                        defaultValue={appDataPath}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                    <Button
-                                        className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                        size="lg"
-                                        isIconOnly
-                                        radius="sm"
-                                        onPress={() => invoke("open_folder", { path: appDataPath })}
-                                    >
-                                        <IconEyeFilled
-                                            size={24}
-                                        />
-                                    </Button>
-                                </div>
-                                <div className="flex gap-2">
-                                    <Input
-                                        label="Nier Automata Path"
-                                        value={gamePath}
-                                        isDisabled
-                                        size="sm"
-                                        title={gamePath}
-                                    />
-                                    <Button
-                                        className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                        size="lg"
-                                        isIconOnly
-                                        radius="sm"
-                                        onPress={openFileDialog}
-                                    >
-                                        <IconFileSettings
-                                            size={24}
-                                        />
-                                    </Button>
-                                </div>
-                            </ModalBody>
-                        </>
-                    )}
-                </ModalContent>
-            </Modal>
 
             {/* INITIALIZATION MODAL */}
             <Modal

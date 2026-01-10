@@ -34,7 +34,7 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
                     onPress={() => {
                         setCurrentTab(`mod-${manifest.id}`);
                     }}>
-                    View <IconArrowBadgeRightFilled />
+                    View
                 </Button>
             </CardFooter>
         </Card>

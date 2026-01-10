@@ -11,6 +11,8 @@
 
         padding: 20px;
 
+        user-select: none;
+
         .mod-name {
             font-family: "NierLogoFont" !important;
             font-size: 50px;
