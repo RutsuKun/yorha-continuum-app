@@ -2,7 +2,6 @@ import * as dialog from '@tauri-apps/plugin-dialog';
 import * as updater from '@tauri-apps/plugin-updater';
 import classNames from 'classnames';
 import appIcon from './../assets/app-icon.svg';
-import ModBox from '../components/mod-box.tsx';
 import nierAutomataBg from './../assets/bg.png';
 import useApi from '../hooks/use-api.tsx';
 import useOsType from '../hooks/use-os-type.tsx';
@@ -24,20 +23,16 @@ import {
     ModalHeader,
     Skeleton,
     Spinner,
-    useDisclosure,
-    User
+    useDisclosure
 } from '@nextui-org/react';
 import {
-    IconAssemblyFilled,
     IconCircleArrowDown,
     IconCodeDots,
     IconEyeFilled,
     IconFileSettings,
     IconHomeFilled,
     IconKey,
-    IconLayoutDashboardFilled,
     IconLayoutGridFilled,
-    IconLogout,
     IconSettingsFilled,
     IconSwords,
     IconX
@@ -87,10 +82,6 @@ export default function MainV2Screen() {
         gamePath,
         initialization,
         getModLoaderById,
-        installMod,
-        updateMod,
-        uninstallMod,
-        checkChecksumMod,
         setGamePath
     } = useContext(AppContext);
 
@@ -139,17 +130,6 @@ export default function MainV2Screen() {
 
     const osType = useOsType();
 
-    const getTitleVarHeightByOsType = () => {
-        switch (osType) {
-            case "macos":
-                return "28px"
-            case "linux":
-            case "windows":
-                return "0px";
-            default:
-                return "32px";
-        }
-    }
 
     const openFileDialog = async () => {
         const selected = await dialog.open({

@@ -10,7 +10,7 @@ import classNames from "classnames";
 import * as updater from "@tauri-apps/plugin-updater"
 import { open } from "@tauri-apps/plugin-shell";
 import { relaunch, exit } from '@tauri-apps/plugin-process';
-import { LogicalSize, PhysicalSize } from "@tauri-apps/api/dpi";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 import { ProgressBarStatus } from "@tauri-apps/api/window";
 
 export default function SplashScreen() {

@@ -129,19 +129,6 @@ export default function MainScreen() {
 
     const osType = useOsType();
 
-
-    const getTitleVarHeightByOsType = () => {
-        switch (osType) {
-            case "macos":
-                return "28px"
-            case "linux":
-            case "windows":
-                return "0px";
-            default:
-                return "32px";
-        }
-    }
-
     const changeTab = (tab: string) => {
         setActiveTab(tab);
     }

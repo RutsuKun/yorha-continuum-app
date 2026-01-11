@@ -1,7 +1,7 @@
 import { IconArrowDown, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconCircleArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircle, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconNews, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled, IconX } from "@tabler/icons-react";
 import { Manifest, ManifestRelease, ModManifest, ModManifestLinkType, ModManifestVariation } from "../interfaces";
 import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Modal, ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
+import { Button, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Modal, ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
 import * as shell from "@tauri-apps/plugin-shell"
 import { AppContext } from "../context";
@@ -454,7 +454,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     }
 
     const imageBackground = manifest.images.find((i) => i.type === "background-image");
-    const imageVideo = manifest.images.find((i) => i.type === "background-video");
+    // const imageVideo = manifest.images.find((i) => i.type === "background-video");
 
     return (
         <section className='mod-view' style={{

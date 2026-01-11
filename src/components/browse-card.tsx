@@ -1,6 +1,5 @@
-import { Button, Card, CardFooter, CardHeader, Image } from "@nextui-org/react";
+import { Button, Card, CardFooter, Image } from "@nextui-org/react";
 import { ModManifest } from "../interfaces";
-import { IconArrowBadgeRight, IconArrowBadgeRightFilled, IconArrowNarrowRight, IconArrowRight } from "@tabler/icons-react";
 import { useContext } from "react";
 import { AppContext } from "../context";
 

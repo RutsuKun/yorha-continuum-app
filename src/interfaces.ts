@@ -62,7 +62,7 @@ interface ModManifestImageBackgroundVideo {
     fallback: string;
 }
 
-export type ModManifestImage = ModManifestImageBackgroundImage | ModManifestImageBackgroundVideo;
+export type ModManifestImage = ModManifestImageLogo | ModManifestImageBackgroundImage | ModManifestImageBackgroundVideo;
 
 interface ModManifestLink {
     type: "link";
