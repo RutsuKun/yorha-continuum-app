@@ -23,6 +23,10 @@
     }
 }
 
+.container {
+    max-width: unset !important;
+}
+
 .app {
     display: flex;
     width: 100vw;

@@ -4,12 +4,6 @@
     }
 }
 
-.platform-windows {
-    .side-navigation .logo {
-        top: 16px;
-    }
-}
-
 .side-navigation {
     display: flex;
     flex-direction: column;
@@ -27,6 +21,7 @@
         width: 50px;
         user-select: none;
         position: absolute;
+        top: 16px;
     }
 
     .wrapper {

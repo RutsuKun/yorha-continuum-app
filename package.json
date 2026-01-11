@@ -7,7 +7,7 @@
     "start": "tauri dev",
     "start:beta": "tauri dev --config \"src-tauri/tauri.conf.beta.json\"",
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc -b && vite build",
     "build:beta": "tauri build --config \"src-tauri/tauri.conf.beta.json\"",
     "build:stable": "tauri build",
     "preview": "vite preview",
@@ -48,7 +48,7 @@
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
-    "typescript": "^5.2.2",
-    "vite": "^5.3.1"
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1"
   }
 }

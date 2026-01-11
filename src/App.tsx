@@ -1,5 +1,4 @@
 import AuthScreen from './screens/auth';
-import MainScreen from './screens/main';
 import MainV2Screen from './screens/main-v2';
 import OverlayButtonScreen from './screens/overlay-button';
 import OverlayScreen from './screens/overlay';
@@ -31,7 +30,7 @@ function App() {
   const screen = useMemo(() => {
 
     if (!windowRef.current) {
-      return <MainScreen />
+      return <MainV2Screen />
     }
 
     switch (windowRef.current.label) {

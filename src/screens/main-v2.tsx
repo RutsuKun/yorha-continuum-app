@@ -30,7 +30,6 @@ import {
     IconCodeDots,
     IconEyeFilled,
     IconFileSettings,
-    IconHomeFilled,
     IconKey,
     IconLayoutGridFilled,
     IconSettingsFilled,
@@ -718,6 +717,7 @@ export default function MainV2Screen() {
                                 setLoading={setIsLoading}
                                 openSettings={() => setCurrentTab("settings")}
                                 runGame={runGame}
+                                key={`mod-view-${currentManifest.id}`}
                             />
                         ) : null}
                 </div>
