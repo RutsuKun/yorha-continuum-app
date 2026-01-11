@@ -2686,6 +2686,7 @@ dependencies = [
  "discord-sdk",
  "ipc",
  "launch_nier",
+ "libc",
  "libloading 0.8.9",
  "log",
  "mime",

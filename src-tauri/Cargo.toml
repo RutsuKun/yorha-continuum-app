@@ -60,6 +60,7 @@ discord-sdk = "0.3.8"
 rfd = "0.14.1"
 log = "0.4"
 mime = "0.3.17"
+libc = "0.2.180"
 
 # multiinput = { version = "0.1.0" }
 
