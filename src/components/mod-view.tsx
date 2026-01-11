@@ -1,12 +1,13 @@
 import { IconArrowDown, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconCircleArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircle, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconNews, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled, IconX } from "@tabler/icons-react";
 import { Manifest, ManifestRelease, ModManifest, ModManifestLinkType, ModManifestVariation } from "../interfaces";
-import { ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { Button, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Modal, ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
+import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Badge, Button, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Modal, ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
 import * as shell from "@tauri-apps/plugin-shell"
 import { AppContext } from "../context";
 import { OnProgressFn } from "../hooks/use-app-data";
 import { AppConfig } from "../config";
+import { fetchRelease } from "../hooks/use-manifests";
 
 interface MenuItem {
     id: string;
@@ -35,25 +36,8 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     // const [isVerifying] = useState(false);
     const [downloadProgress, setDownloadProgress] = useState<{ percent: number, downloaded: string, total: string }>(null);
 
-    // const [news, setNews] = useState<NewsItem[]>([]);
-    // const [updates, setUpdates] = useState<NewsItem[]>([]);
     const [release, setRelease] = useState<ManifestRelease>(null);
     const [modLoaderRelease, setModLoaderRelease] = useState<ManifestRelease>(null);
-
-    const changelogs = useMemo((): any[] => {
-        return [];
-
-        // if (activeTab === "news") {
-        //     return news;
-        // }
-
-        // if (activeTab === "updates") {
-        //     return updates
-        // }
-
-        // return [];
-    }, [activeTab]);
-
 
     const installedMod = useMemo(() => {
         if (!appConfig || !manifest) {
@@ -160,9 +144,6 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         }
     }, [manifest, hasModLoaderUpdate, appConfig]);
 
-
-
-
     const menu = useMemo((): MenuItem[] => {
         const list = [
             {
@@ -190,6 +171,62 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
         return list;
     }, [manifest]);
+
+    const fetchModRelease = async () => {
+        try {
+            const release = await fetchRelease(variation.release);
+            setRelease(() => release);
+        } catch (error) { }
+    }
+
+    const fetchModLoaderRelease = async () => {
+        try {
+            const release = await fetchRelease(modLoader.release);
+            setModLoaderRelease(() => release);
+        } catch (error) { }
+    }
+
+    useEffect(() => {
+        if (!variation) {
+            setRelease(() => null);
+            setModLoaderRelease(() => null);
+            return;
+        }
+
+        fetchModRelease();
+    }, [manifest, variation]);
+
+    useEffect(() => {
+        if (!variation) {
+            return;
+        }
+
+        fetchModLoaderRelease();
+    }, [manifest, modLoader]);
+
+    useEffect(() => {
+        setActiveTab("mod");
+
+        if (!manifest) {
+            return;
+        }
+
+        // fetchNews();
+        // fetchUpdates();
+
+        setIsDownloading(() => false);
+        setIsUninstalling(() => false);
+    }, [manifest?.id])
+
+    // useEffect(() => {
+    //     if (activeTab === "news") {
+    //         fetchNews();
+    //     }
+
+    //     if (activeTab === "updates") {
+    //         fetchUpdates();
+    //     }
+    // }, [activeTab]);
 
     const getManageModButtonIcon = useMemo(() => {
 
@@ -471,6 +508,111 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                         manifest.links.map((link, index) => getManifestLink(link, index))
                                     }
                                 </div>
+                            ) : null}
+
+                            {import.meta.env.MODE !== "production" ? (
+                                <>
+                                    {
+                                        isInstalled ? (
+                                            <>
+                                                <div className='flex flex-row gap-2 w-full mt-4'>
+                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                        <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod</span>
+                                                        <pre style={{ fontSize: "8px" }}>
+                                                            ID: {manifest?.id} <br />
+                                                            FILE: {manifest?.file} <br />
+                                                        </pre>
+                                                    </div>
+
+                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                        <span className='font-bold text-center' style={{ fontSize: "8px" }}>Variation</span>
+                                                        <pre style={{ fontSize: "8px" }}>
+                                                            ID: {variation?.id} <br />
+                                                            NAME: {variation?.name} <br />
+                                                            MOD LOADER: {variation?.modLoader}<br />
+                                                        </pre>
+                                                    </div>
+
+                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                        <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod Loader</span>
+                                                        <pre style={{ fontSize: "8px" }}>
+                                                            ID: {modLoader?.id} <br />
+                                                            RELEASE: {modLoader?.release} <br />
+                                                            FILE: {modLoader?.file}<br />
+                                                        </pre>
+                                                    </div>
+
+                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                        <span className='font-bold text-center' style={{ fontSize: "8px" }}>Releases</span>
+                                                        <pre style={{ fontSize: "8px" }}>
+                                                            MOD VERSION: {release?.version} <br />
+                                                            MOD LOADER VERSION: {modLoaderRelease?.version} <br />
+                                                        </pre>
+                                                    </div>
+
+                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                        <span className='font-bold text-center' style={{ fontSize: "8px" }}>Installed</span>
+                                                        <pre style={{ fontSize: "8px" }}>
+                                                            MOD VERSION: {installedMod.version} - {installedMod.variation} <br />
+                                                            MOD LOADER VERSION: {installedModLoader.version} - {installedModLoader.id} <br />
+                                                        </pre>
+                                                    </div>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className='text-dark bg-light rounded-lg p-1 overflow-auto flex flex-col h-auto max-h-[130px] mt-4'>
+                                                    <span className='font-bold text-center' style={{ fontSize: "8px" }}>Manifest</span>
+                                                    <pre style={{ fontSize: "8px", textWrap: "wrap" }}>{JSON.stringify(manifest, null, 4)}</pre>
+                                                </div>
+                                            </>
+                                        )
+                                    }
+
+
+                                    <div className="flex gap-2 mt-4">
+                                        <Chip
+                                            color={isInstalled ? "success" : "danger"}
+                                            variant="solid"
+                                            size="md"
+                                        >
+                                            Mod installed
+                                        </Chip>
+
+                                        <Chip
+                                            color={installedModLoader ? "success" : "danger"}
+                                            variant="solid"
+                                            size="md"
+                                        >
+                                            Mod loader installed
+                                        </Chip>
+
+                                        <Chip
+                                            color={hasUpdate ? "success" : "danger"}
+                                            variant="solid"
+                                            size="md"
+                                        >
+                                            Mod update
+                                        </Chip>
+
+                                        <Chip
+                                            color={hasModLoaderUpdate ? "success" : "danger"}
+                                            variant="solid"
+                                            size="md"
+                                        >
+                                            Mod loader update
+                                        </Chip>
+
+                                        <Chip
+                                            color={isDownloading ? "success" : "danger"}
+                                            variant="solid"
+                                            size="md"
+                                        >
+                                            Downloading
+                                        </Chip>
+                                    </div>
+                                </>
+
                             ) : null}
                         </div>
 

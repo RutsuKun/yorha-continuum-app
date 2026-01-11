@@ -262,48 +262,6 @@ export default function ModBox({
         return list;
     }, [manifest]);
 
-    // const fetchNews = async () => {
-
-    //     if (manifest && !manifest.news) {
-    //         return;
-    //     }
-
-    //     const response = await fetch((manifest as ModManifest).news, { method: "GET" });
-
-    //     try {
-    //         const data: NewsItem[] = await response.json();
-
-    //         if (data) {
-    //             setNews(data);
-    //             return;
-    //         }
-
-    //         setNews([]);
-    //     } catch (error) { }
-    // }
-
-    // const fetchUpdates = async () => {
-
-    //     if (manifest && !manifest.updates) {
-    //         return;
-    //     }
-
-    //     const response = await fetch((manifest as ModManifest).updates, { method: "GET" });
-
-    //     try {
-    //         const data: NewsItem[] = await response.json();
-
-    //         if (data) {
-    //             setUpdates(data);
-    //             return;
-    //         }
-
-    //         setUpdates([]);
-    //     } catch (error) {
-
-    //     }
-    // }
-
     const fetchModRelease = async () => {
         try {
             const release = await fetchRelease(variation.release);
