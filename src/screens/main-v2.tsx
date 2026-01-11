@@ -512,7 +512,7 @@ export default function MainV2Screen() {
 
                     <div className="wrapper">
 
-                        <Button
+                        {/* <Button
                             className={classNames("nav-button", {
                                 active: currentTab === "home" ? "active" : null
                             })}
@@ -524,7 +524,7 @@ export default function MainV2Screen() {
                             title="Home"
                         >
                             <IconHomeFilled />
-                        </Button>
+                        </Button> */}
 
                         <Button
                             className={classNames("nav-button", {

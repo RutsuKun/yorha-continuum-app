@@ -6,57 +6,61 @@ use std::panic;
 use tracing::{info, Level};
 use tracing_subscriber::FmtSubscriber;
 
-use std::env;
-use std::ffi::CStr;
-
 fn likely_launched_via_terminal() -> bool {
-    unsafe {
-        if libc::isatty(libc::STDIN_FILENO) == 1 {
+    #[cfg(target_os = "macos")]
+    {
+        use std::env;
+        use std::ffi::CStr;
+
+        unsafe {
+            if libc::isatty(libc::STDIN_FILENO) == 1 {
+                return true;
+            }
+        }
+
+        if env::var_os("TERM_PROGRAM").is_some() || env::var_os("TERM").is_some() {
             return true;
         }
-    }
 
-    if env::var_os("TERM_PROGRAM").is_some() || env::var_os("TERM").is_some() {
-        return true;
-    }
+        unsafe {
+            let ppid = libc::getppid();
+            if ppid > 0 {
+                let mut buf = vec![0u8; 1024];
+                extern "C" {
+                    fn proc_pidpath(pid: libc::pid_t, buf: *mut libc::c_void, bufsize: u32) -> i32;
+                }
+                let ret = proc_pidpath(
+                    ppid,
+                    buf.as_mut_ptr() as *mut libc::c_void,
+                    buf.len() as u32,
+                );
+                if ret > 0 {
+                    if let Ok(cstr) = CStr::from_bytes_with_nul(&buf[..ret as usize + 1]) {
+                        if let Ok(path) = cstr.to_str() {
+                            let lower = path.to_ascii_lowercase();
+                            let shells =
+                                ["zsh", "bash", "fish", "sh", "tcsh", "ksh", "python", "node"];
+                            for s in shells {
+                                if lower.contains(s) {
+                                    return true;
+                                }
+                            }
 
-    unsafe {
-        let ppid = libc::getppid();
-        if ppid > 0 {
-            let mut buf = vec![0u8; 1024];
-            extern "C" {
-                fn proc_pidpath(pid: libc::pid_t, buf: *mut libc::c_void, bufsize: u32) -> i32;
-            }
-            let ret = proc_pidpath(
-                ppid,
-                buf.as_mut_ptr() as *mut libc::c_void,
-                buf.len() as u32,
-            );
-            if ret > 0 {
-                if let Ok(cstr) = CStr::from_bytes_with_nul(&buf[..ret as usize + 1]) {
-                    if let Ok(path) = cstr.to_str() {
-                        let lower = path.to_ascii_lowercase();
-                        let shells = ["zsh", "bash", "fish", "sh", "tcsh", "ksh", "python", "node"];
-                        for s in shells {
-                            if lower.contains(s) {
+                            if lower.contains("terminal.app/")
+                                || lower.contains("iterm.app/")
+                                || lower.contains("iterm2")
+                            {
                                 return true;
                             }
                         }
-
-                        if lower.contains("terminal.app/")
-                            || lower.contains("iterm.app/")
-                            || lower.contains("iterm2")
-                        {
-                            return true;
-                        }
+                    } else {
                     }
-                } else {
                 }
             }
         }
     }
 
-    false
+    return false;
 }
 
 pub fn init_panic_handler() {

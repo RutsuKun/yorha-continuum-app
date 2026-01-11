@@ -119,7 +119,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 }));
                 const gamePath = await invoke('detect_steam_game_path') as string;
                 const initialConfig: AppConfig = {
-                    currentTab: "home",
+                    currentTab: "browse",
                     gamePath: gamePath !== "null" ? gamePath : null,
                     installed: {
                         modLoaders: [],
@@ -492,7 +492,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
     }, [manifests]);
 
     return {
-        currentTab: appConfig && appConfig.currentTab ? appConfig.currentTab : "home",
+        currentTab: appConfig && appConfig.currentTab ? appConfig.currentTab : "browse",
         appDataPath,
         appConfigPath,
         appConfig,

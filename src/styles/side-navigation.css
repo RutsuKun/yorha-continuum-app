@@ -1,3 +1,15 @@
+.platform-macos {
+    .side-navigation .logo {
+        top: 32px;
+    }
+}
+
+.platform-windows {
+    .side-navigation .logo {
+        top: 16px;
+    }
+}
+
 .side-navigation {
     display: flex;
     flex-direction: column;
@@ -15,7 +27,6 @@
         width: 50px;
         user-select: none;
         position: absolute;
-        top: 32px;
     }
 
     .wrapper {
