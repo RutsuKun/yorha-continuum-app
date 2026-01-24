@@ -1,5 +1,24 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "macOS": {
+      "dmg": {
+        "windowSize": {
+          "width": 800,
+          "height": 680
+        },
+        "appPosition": {
+          "x": 225,
+          "y": 295
+        },
+        "applicationFolderPosition": {
+          "x": 590,
+          "y": 295
+        },
+        "background": "./icons/dmg-installer-background.png"
+      }
+    }
+  },
   "app": {
     "windows": [
       {
