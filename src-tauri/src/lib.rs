@@ -8,6 +8,7 @@ use crate::discord::*;
 use crate::ipc::*;
 
 use ::ipc::connection::IpcConnection;
+use tauri::WindowEvent;
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, State};
 use tracing::{error, info};
@@ -124,6 +125,27 @@ pub fn run() {
                 main_window.set_focus().ok();
             }
         }))
+        .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event {
+                if window.label() == "splashscreen" {
+                    let app = window.app_handle();
+                    let visible_window_exists = app.webview_windows().values().any(|w| {
+                        if let Ok(visible) = w.is_visible() {
+                            visible
+                        } else {
+                            false
+                        }
+                    });
+
+                    if !visible_window_exists {
+                        info!("No visible windows - exiting application");
+                        app.exit(0);
+                    } else {
+                        info!("Main window is visible - not exiting application");
+                    }
+                }
+            }
+        })
         .manage(AppState {
             discord: DiscordState {
                 is_active: Arc::new(Mutex::new(false)),
