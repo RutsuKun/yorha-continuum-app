@@ -1,5 +1,6 @@
 #[allow(dead_code)]
 #[allow(unused_variables)]
+#[allow(unreachable_code)]
 
 use crate::{injector, AppState};
 use ipc::command::IpcServerCommand;
@@ -150,22 +151,25 @@ pub fn process_exists(filename: &str) -> bool {
             }
 
             CloseHandle(snapshot).unwrap();
-            return false;
+            false
         }
     }
-
-    return false;
+    #[allow(unreachable_code)]
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
 pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    let mut is_active = state.discord.is_active.lock().unwrap();
-    let mut start_time = state.discord.start_time.lock().unwrap();
-
     #[cfg(target_os = "windows")]
     {
+        let mut is_active = state.discord.is_active.lock().unwrap();
+        let mut start_time = state.discord.start_time.lock().unwrap();
+
         if process_exists("NieRAutomata.exe") {
             if start_time.is_none() {
                 *start_time = Some(
@@ -203,7 +207,11 @@ pub fn is_game_opened(state: State<AppState>, app: tauri::AppHandle) -> bool {
         }
     }
 
-    return false;
+    #[allow(unreachable_code)]
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
