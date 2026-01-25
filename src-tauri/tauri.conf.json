@@ -55,7 +55,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://gitlab.yasupa.de/nams/releases/-/raw/v2/launcher.json?ref_type=heads"
+        "https://gitlab.yasupa.de/nams/releases/-/raw/v3/launcher.json?ref_type=heads"
       ],
       "windows": {
         "installMode": "quiet",

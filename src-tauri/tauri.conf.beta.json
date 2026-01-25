@@ -43,7 +43,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://gitlab.yasupa.de/nams/releases/-/raw/v2/launcher-beta.json"
+        "https://gitlab.yasupa.de/nams/releases/-/raw/v3/launcher-beta.json"
       ],
       "windows": {
         "installMode": "quiet",
