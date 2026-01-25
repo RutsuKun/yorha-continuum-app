@@ -553,8 +553,8 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                     <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
                                                         <span className='font-bold text-center' style={{ fontSize: "8px" }}>Installed</span>
                                                         <pre style={{ fontSize: "8px" }}>
-                                                            MOD VERSION: {installedMod.version} - {installedMod.variation} <br />
-                                                            MOD LOADER VERSION: {installedModLoader.version} - {installedModLoader.id} <br />
+                                                            MOD VERSION: {installedMod?.version} - {installedMod?.variation} <br />
+                                                            MOD LOADER VERSION: {installedModLoader?.version} - {installedModLoader?.id} <br />
                                                         </pre>
                                                     </div>
                                                 </div>
