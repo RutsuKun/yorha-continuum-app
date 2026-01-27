@@ -3,7 +3,7 @@ import * as updater from '@tauri-apps/plugin-updater';
 import classNames from 'classnames';
 import appIcon from './../assets/app-icon.svg';
 import nierAutomataBg from './../assets/bg.png';
-import useApi from '../hooks/use-api.tsx';
+import useApi, { CheckDiscordUser } from '../hooks/use-api.tsx';
 import useOsType from '../hooks/use-os-type.tsx';
 import { app, core, webviewWindow } from '@tauri-apps/api';
 import {
@@ -28,12 +28,15 @@ import {
 import {
     IconCircleArrowDown,
     IconCodeDots,
+    IconCrown,
+    IconCrownFilled,
     IconEyeFilled,
     IconFileSettings,
     IconKey,
     IconLayoutGridFilled,
     IconSettingsFilled,
     IconSwords,
+    IconVip,
     IconX
 } from '@tabler/icons-react';
 import { invoke } from '@tauri-apps/api/core';
@@ -90,7 +93,7 @@ export default function MainV2Screen() {
     const [isLoading, setIsLoading] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
-    const [discordUsername, setDiscordUsername] = useState<string>(null);
+    const [discordUser, setDiscordUser] = useState<CheckDiscordUser>(null);
 
     // const [appConfig, setAppConfig] = useState<AppConfig>();
 
@@ -170,7 +173,7 @@ export default function MainV2Screen() {
                 if (!api.user) {
                     sendIpcCommand("UpdatePlayerInfo", {
                         id: null,
-                        name: discordUsername ? discordUsername : null,
+                        name: discordUser ? discordUser.user.username : null,
                         avatar: null,
                         country: null
                     } as PlayerInfo);
@@ -195,19 +198,50 @@ export default function MainV2Screen() {
         });
     }
 
-    const subscribeDiscordUsername = async () => {
-        const unlisten = await listen<string>("discord-username", (event) => {
-            if (event.payload && event.payload.length) {
-                setDiscordUsername((prev) => {
-                    if (prev !== event.payload) {
-                        console.log("[DISCORD USERNAME] ", event.payload);
-                        return event.payload;
-                    }
+    const subscribeDiscordUser = async () => {
+        const unlisten = await listen<{
+            id: string,
+            username: string
+        }>("discord-user", async (event) => {
+            if (event.payload) {
+                console.log("[DISCORD USER] IPC", event.payload);
 
-                    return prev;
-                });
+                const user = await api.checkDiscordUserById(event.payload.id);
+
+                console.log("[DISCORD USER] ", user);
+
+                if (user) {
+                    setDiscordUser((prev) => {
+                        if (!prev || prev && prev.user.username !== user.user.username) {
+                            console.log("[DISCORD USERNAME] ", event.payload.username);
+                            return user;
+                        }
+
+
+                        return prev;
+                    });
+                } else {
+                    setDiscordUser((prev) => {
+                        if (!prev || prev && prev.user.username !== event.payload.username) {
+                            console.log("[DISCORD USERNAME] ", event.payload.username);
+                            return {
+                                user: {
+                                    id: event.payload.id,
+                                    name: null,
+                                    username: event.payload.username,
+                                    avatar: null,
+                                },
+                                hasPatreonRole: false
+                            };
+                        }
+
+                        return prev;
+                    });
+                }
+
+
             } else {
-                setDiscordUsername(() => null);
+                setDiscordUser(() => null);
             }
         });
 
@@ -293,7 +327,7 @@ export default function MainV2Screen() {
 
 
         checkAppUpdate();
-        subscribeDiscordUsername();
+        subscribeDiscordUser();
         checkGameStatus();
     }
 
@@ -317,7 +351,7 @@ export default function MainV2Screen() {
         }
 
         subscribeIpcCommand();
-    }, [api.user, discordUsername]);
+    }, [api.user, discordUser]);
 
     useEffect(() => {
         init();
@@ -448,7 +482,7 @@ export default function MainV2Screen() {
             // }}
             >
                 {/* <div
-                    className="bg-dark app-bg rounded-xl w-full h-full overflow-hidden"
+                    className="bg-dark rounded-xl w-full h-full overflow-hidden app-bg"
                     // style={import.meta.env.MODE !== "production" ? {
                     //     willChange: "auto",
                     //     transition: "100ms easy-in-out",
@@ -583,28 +617,55 @@ export default function MainV2Screen() {
                         </Button>
                     </div>
 
-                    <div className="flex flex-col justify-center items-center gap-3 w-full  absolute bottom-4">
+                    <div className="bottom-4 absolute flex flex-col justify-center items-center gap-3 w-full">
                         {
-                            (!api.user) ? (
-                                <Button className='tab-button w-12 rounded-full' isIconOnly radius='sm' onPress={() => createAuthWindow()}>
+                            (!api.user && !discordUser) ? (
+                                <Button className='rounded-full w-12 tab-button' isIconOnly radius='sm' onPress={() => createAuthWindow()}>
                                     <IconKey size={18} />
                                 </Button>
                             ) : (
                                 <Dropdown placement="bottom-end" className='bg-dark'>
                                     <DropdownTrigger>
-                                        <Avatar
-                                            as="button"
-                                            className="transition-transform w-12 h-12"
-                                            src={api.user.picture}
-                                        />
+                                        <div className='relative'>
+                                            <Avatar
+                                                as="button"
+                                                className="relative w-12 h-12 transition-transform"
+                                                src={api.user ? api.user.picture : discordUser.user.avatar}
+                                            />
+                                            {
+                                                discordUser.hasPatreonRole ? (
+                                                    <div className='right-0 bottom-0 z-10 absolute bg-yellow-600 p-0.5 rounded-full'>
+                                                        <IconCrownFilled className='text-yellow-50' size={16} />
+                                                    </div>
+                                                ) : null
+                                            }
+                                        </div>
                                     </DropdownTrigger>
                                     <DropdownMenu aria-label="Profile Actions" variant="flat">
-                                        <DropdownItem key="profile-username" className="h-14 gap-2" onPress={onProfileOpen}>
-                                            <p className="font-semibold">Signed in as</p>
-                                            <p className="font-semibold">{api.user.name ? api.user.name : api.user.username}</p>
-                                        </DropdownItem>
-                                        <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
-                                        <DropdownItem key="logout" color="danger" onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}>Logout</DropdownItem>
+                                        {
+                                            api.user ? (
+                                                <>
+                                                    <DropdownItem key="profile-username" className="gap-2 h-14" onPress={onProfileOpen}>
+                                                        <p className="font-semibold">Signed in as</p>
+                                                        <p className="font-semibold">{api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}</p>
+                                                    </DropdownItem>
+                                                    <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
+                                                    <DropdownItem key="logout" color="danger" onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}>Logout</DropdownItem>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <DropdownItem key="profile-username" className="gap-2">
+                                                        <p className="font-semibold">Discord</p>
+                                                        <p className="font-medium">{discordUser.user.name} ({discordUser.user.username})</p>
+                                                        {
+                                                            discordUser.hasPatreonRole ? (
+                                                                <p className="bg-yellow-600 mt-2 px-2 py-1 rounded-full w-max font-bold text-yellow-50">Supporter</p>
+                                                            ) : null
+                                                        }
+                                                    </DropdownItem>
+                                                </>
+                                            )
+                                        }
                                     </DropdownMenu>
                                 </Dropdown>
                             )
@@ -626,7 +687,7 @@ export default function MainV2Screen() {
                             </Container>
                         ) : currentTab === "settings" ? (
                             <Container title='Settings'>
-                                <div className='max-w-[500px] flex flex-col gap-4'>
+                                <div className='flex flex-col gap-4 max-w-[500px]'>
                                     {isEasterEggActive ? (
                                         <Button
                                             className='tab-button'

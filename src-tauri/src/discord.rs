@@ -2,9 +2,17 @@ use std::sync::{Arc, Mutex};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 pub use discord_sdk as ds;
+use discord_sdk::{Snowflake};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::time::interval;
 use tracing::{error, info};
+
+#[derive(Debug, Clone, Serialize)]
+struct DiscordUser {
+    id: Snowflake,
+    username: String,
+}
 
 pub fn set_presence(client: &mut DiscordIpcClient, is_active: bool, start_time: Option<i64>) {
     info!("[Discord Rich Presence] set_presence()");
@@ -126,13 +134,18 @@ pub fn init_discord_username(app: AppHandle) {
 
             match user {
                 Ok(user) => {
-                    let mut username = user.username;
-                    username.push_str(" (Discord)");
-                    app.emit_to::<&str, Option<String>>("main", "discord-username", Some(username))
-                        .ok();
+                    app.emit_to::<&str, Option<DiscordUser>>(
+                        "main",
+                        "discord-user",
+                        Some(DiscordUser {
+                            id: user.id,
+                            username: user.username,
+                        }),
+                    )
+                    .ok();
                 }
                 Err(_err) => {
-                    app.emit_to::<&str, Option<String>>("main", "discord-username", None)
+                    app.emit_to::<&str, Option<DiscordUser>>("main", "discord-user", None)
                         .ok();
                 }
             }

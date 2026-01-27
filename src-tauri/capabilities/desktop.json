@@ -91,6 +91,12 @@
         },
         {
           "url": "https://tbnf2e.logto.app/*"
+        },
+        {
+          "url": "http://localhost:3001/api-graphql"
+        },
+        {
+          "url": "https://gitlab.yasupa.de/api-graphql"
         }
       ]
     },

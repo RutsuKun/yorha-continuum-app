@@ -1,6 +1,19 @@
 import { useLogto, UserInfoResponse } from "@logto/react";
-import { fetch } from "@tauri-apps/plugin-http";
+import { core } from "@tauri-apps/api";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { useEffect, useState } from "react";
+
+const fetch = core.isTauri() ? tauriFetch : window.fetch;
+
+export interface CheckDiscordUser {
+    user: {
+        id: string;
+        name: string;
+        username: string;
+        avatar: string;
+    },
+    hasPatreonRole: boolean;
+}
 
 export default function useApi() {
     const { isAuthenticated, getAccessToken, fetchUserInfo } = useLogto();
@@ -52,5 +65,31 @@ export default function useApi() {
         fetchUser();
     }
 
-    return { fetchUser, updateUser, user }
+    const checkDiscordUserById = async (id: string): Promise<CheckDiscordUser> => {
+        const response = await fetch("https://gitlab.yasupa.de/api-graphql", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                query: `
+                {
+                    checkDiscordUser(userId: "${id}") { user { id name username avatar } hasPatreonRole }
+                }
+                `
+            })
+        });
+
+        const data = await response.json();
+
+        console.log("[API] fetchDiscordUserById: ", data);
+
+        if (data.errors) {
+            return null;
+        }
+
+        return data.data.checkDiscordUser;
+    }
+
+    return { fetchUser, updateUser, checkDiscordUserById, user }
 }
