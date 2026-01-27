@@ -13,6 +13,7 @@ export interface CheckDiscordUser {
         avatar: string;
     },
     hasPatreonRole: boolean;
+    hasDeveloperRole: boolean;
 }
 
 export default function useApi() {
@@ -74,7 +75,7 @@ export default function useApi() {
             body: JSON.stringify({
                 query: `
                 {
-                    checkDiscordUser(userId: "${id}") { user { id name username avatar } hasPatreonRole }
+                    checkDiscordUser(userId: "${id}") { user { id name username avatar } hasPatreonRole hasDeveloperRole }
                 }
                 `
             })
