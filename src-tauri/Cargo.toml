@@ -1,6 +1,6 @@
 [package]
 name = "nao-app"
-version = "1.6.4"
+version = "1.6.5"
 description = "NieR Automata: Online"
 authors = ["RutsuKun <mateusz@henicz.pl>"]
 edition = "2021"
