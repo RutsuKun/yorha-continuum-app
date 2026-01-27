@@ -13,6 +13,7 @@ import {
     Dropdown,
     DropdownItem,
     DropdownMenu,
+    DropdownSection,
     DropdownTrigger,
     Image,
     Input,
@@ -26,6 +27,7 @@ import {
     useDisclosure
 } from '@nextui-org/react';
 import {
+    IconBrandDiscordFilled,
     IconCircleArrowDown,
     IconCodeDots,
     IconCrown,
@@ -36,6 +38,7 @@ import {
     IconLayoutGridFilled,
     IconSettingsFilled,
     IconSwords,
+    IconUserFilled,
     IconVip,
     IconX
 } from '@tabler/icons-react';
@@ -170,20 +173,25 @@ export default function MainV2Screen() {
             // }
 
             if (command === "GetPlayerInfo") {
-                if (!api.user) {
+                const isVip = discordUser && discordUser.hasPatreonRole;
+
+                if (!api.user && discordUser) {
                     sendIpcCommand("UpdatePlayerInfo", {
                         id: null,
-                        name: discordUser ? discordUser.user.username : null,
-                        avatar: null,
+                        name: `${discordUser.user.username} ${isVip ? "(VIP)" : ''}`,
+                        avatar: discordUser.user.avatar,
                         country: null
                     } as PlayerInfo);
-                } else {
+                    return;
+                }
+                if (api.user) {
                     sendIpcCommand("UpdatePlayerInfo", {
                         id: api.user.sub,
-                        name: api.user.name ? api.user.name : api.user.username,
+                        name: `${api.user.name ? api.user.name : api.user.username} ${isVip ? "(VIP)" : ''}`,
                         avatar: api.user.picture,
                         country: null
                     } as PlayerInfo);
+                    return;
                 }
             }
 
@@ -624,7 +632,10 @@ export default function MainV2Screen() {
                                     <IconKey size={18} />
                                 </Button>
                             ) : (
-                                <Dropdown placement="bottom-end" className='bg-dark'>
+                                <Dropdown
+                                    placement="bottom-end"
+                                    className='bg-dark'
+                                >
                                     <DropdownTrigger>
                                         <div className='relative'>
                                             <Avatar
@@ -633,7 +644,7 @@ export default function MainV2Screen() {
                                                 src={api.user ? api.user.picture : discordUser.user.avatar}
                                             />
                                             {
-                                                discordUser.hasPatreonRole ? (
+                                                discordUser && discordUser.hasPatreonRole ? (
                                                     <div className='right-0 bottom-0 z-10 absolute bg-yellow-600 p-0.5 rounded-full'>
                                                         <IconCrownFilled className='text-yellow-50' size={16} />
                                                     </div>
@@ -644,27 +655,49 @@ export default function MainV2Screen() {
                                     <DropdownMenu aria-label="Profile Actions" variant="flat">
                                         {
                                             api.user ? (
-                                                <>
-                                                    <DropdownItem key="profile-username" className="gap-2 h-14" onPress={onProfileOpen}>
-                                                        <p className="font-semibold">Signed in as</p>
-                                                        <p className="font-semibold">{api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}</p>
+                                                <DropdownSection
+                                                    // @ts-ignore
+                                                    title={<>
+                                                        <IconUserFilled size={12} /> NAO Account
+                                                    </>}
+                                                    classNames={{
+                                                        heading: "flex gap-1 items-center text-white !font-semibold"
+                                                    }}
+                                                >
+                                                    <DropdownItem key="nao-profile-username" onPress={onProfileOpen}>
+                                                        {api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}
                                                     </DropdownItem>
                                                     <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
-                                                    <DropdownItem key="logout" color="danger" onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}>Logout</DropdownItem>
-                                                </>
-                                            ) : (
-                                                <>
+                                                    <DropdownItem key="logout" onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}>Logout</DropdownItem>
+                                                </DropdownSection>
+                                            ) : null
+                                        }
+
+                                        {
+                                            discordUser ? (
+                                                <DropdownSection
+                                                    // @ts-ignore
+                                                    title={<>
+                                                        <IconBrandDiscordFilled size={12} /> Discord Account
+                                                    </>}
+                                                    classNames={{
+                                                        heading: "flex gap-1 items-center text-white !font-semibold"
+                                                    }}
+                                                >
                                                     <DropdownItem key="profile-username" className="gap-2">
-                                                        <p className="font-semibold">Discord</p>
-                                                        <p className="font-medium">{discordUser.user.name} ({discordUser.user.username})</p>
+                                                        {discordUser.user.name} ({discordUser.user.username})
                                                         {
                                                             discordUser.hasPatreonRole ? (
-                                                                <p className="bg-yellow-600 mt-2 px-2 py-1 rounded-full w-max font-bold text-yellow-50">Supporter</p>
+                                                                <p className="flex gap-1 items-center bg-yellow-600 mt-2 px-2 py-1 rounded-full w-max font-bold text-yellow-50">
+                                                                    <IconCrownFilled className='text-yellow-50' size={16} />
+                                                                    Supporter
+                                                                </p>
                                                             ) : null
                                                         }
                                                     </DropdownItem>
-                                                </>
-                                            )
+                                                    {!api.user ? <DropdownItem key="signin" onPress={() => createAuthWindow()}>Sign in</DropdownItem> : null}
+                                                </DropdownSection>
+                                            ) : null
                                         }
                                     </DropdownMenu>
                                 </Dropdown>
