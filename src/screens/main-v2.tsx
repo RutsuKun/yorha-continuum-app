@@ -30,7 +30,6 @@ import {
     IconBrandDiscordFilled,
     IconCircleArrowDown,
     IconCodeDots,
-    IconCrown,
     IconCrownFilled,
     IconEyeFilled,
     IconFileSettings,
@@ -39,7 +38,6 @@ import {
     IconSettingsFilled,
     IconSwords,
     IconUserFilled,
-    IconVip,
     IconX
 } from '@tabler/icons-react';
 import { invoke } from '@tauri-apps/api/core';
