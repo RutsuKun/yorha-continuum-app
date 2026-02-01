@@ -207,50 +207,46 @@ export default function MainV2Screen() {
     }
 
     const subscribeDiscordUser = async () => {
+        let currentDiscordUser = discordUser;
+
         const unlisten = await listen<{
             id: string,
             username: string
         }>("discord-user", async (event) => {
             if (event.payload) {
+
+                if (currentDiscordUser && currentDiscordUser.user.username === event.payload.username) {
+                    return;
+                }
+
                 console.log("[DISCORD USER] IPC", event.payload);
 
                 const user = await api.checkDiscordUserById(event.payload.id);
 
-                console.log("[DISCORD USER] ", user);
+                console.log("[DISCORD USER] checkDiscordUserById", user);
 
-                if (user) {
-                    setDiscordUser((prev) => {
-                        if (!prev || prev && prev.user.username !== user.user.username) {
-                            console.log("[DISCORD USERNAME] ", event.payload.username);
-                            return user;
-                        }
-
-
-                        return prev;
-                    });
+                if (user && user.user) {
+                    setDiscordUser(() => user);
+                    currentDiscordUser = user;
                 } else {
-                    setDiscordUser((prev) => {
-                        if (!prev || prev && prev.user.username !== event.payload.username) {
-                            console.log("[DISCORD USERNAME] ", event.payload.username);
-                            return {
-                                user: {
-                                    id: event.payload.id,
-                                    name: null,
-                                    username: event.payload.username,
-                                    avatar: null,
-                                },
-                                hasPatreonRole: false,
-                                hasDeveloperRole: false
-                            };
-                        }
+                    const newUser: any = {
+                        user: {
+                            id: event.payload.id,
+                            name: null,
+                            username: event.payload.username,
+                            avatar: null,
+                        },
+                        hasPatreonRole: false,
+                        hasDeveloperRole: false
+                    };
 
-                        return prev;
-                    });
+                    setDiscordUser(() => newUser);
+                    currentDiscordUser = newUser;
                 }
-
 
             } else {
                 setDiscordUser(() => null);
+                currentDiscordUser = null;
             }
         });
 
@@ -642,7 +638,7 @@ export default function MainV2Screen() {
                                             <Avatar
                                                 as="button"
                                                 className="relative w-12 h-12 transition-transform"
-                                                src={api.user ? api.user.picture : discordUser.user.avatar}
+                                                src={api.user ? api.user.picture : discordUser?.user?.avatar}
                                             />
                                             {
                                                 discordUser && discordUser.hasPatreonRole ? (
