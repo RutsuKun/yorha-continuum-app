@@ -7,6 +7,10 @@ export interface ModLoaderManifest extends ModManifestBase {
     file: string;
     release: string;
     url: string;
+    launch: {
+        file: string;
+        url: string;
+    };
 }
 
 export interface ModManifest extends ModManifestBase {

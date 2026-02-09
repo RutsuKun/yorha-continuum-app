@@ -219,6 +219,17 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         return new Blob(chunks);
     }
 
+    const saveFile = async (filePath: string, blob: Blob) => {
+        const data = await blob.arrayBuffer();
+
+        const arr = new Uint8Array(data);
+
+        await writeFile(
+            filePath, // Change this to where the file should be saved
+            arr
+        );
+    }
+
     const installMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig, onProgress: OnProgressFn) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
 
@@ -241,6 +252,15 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             setTimeout(resolve, 500);
         });
 
+        if(mod.type === "mod-loader") {
+            const path = await resolve(appDataPath, mod.launch.file);
+            const response = await downloadWithProgress(mod.launch.url, onProgress);
+            await saveFile(
+                path,
+                response
+            );
+        }
+
         const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
 
         await new Promise((resolve) => {
@@ -250,17 +270,12 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         onProgress(null, null, null);
 
         try {
-
-            const data = await response.arrayBuffer();
-
-            const arr = new Uint8Array(data);
-
             console.log('[INSTALL MOD] complete download');
             console.log('[INSTALL MOD] start install');
 
-            await writeFile(
+            await saveFile(
                 filePath, // Change this to where the file should be saved
-                arr
+                response
             );
 
             if (mod.type === "mod") {
@@ -337,6 +352,15 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             setTimeout(resolve, 500);
         });
 
+        if(mod.type === "mod-loader") {
+            const path = await resolve(appDataPath, mod.launch.file);
+            const response = await downloadWithProgress(mod.launch.url, onProgress);
+            await saveFile(
+                path,
+                response
+            );
+        }
+
         const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
 
         await new Promise((resolve) => {
@@ -346,16 +370,12 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         onProgress(null, null, null);
 
         try {
-            const data = await response.arrayBuffer();
-
-            const arr = new Uint8Array(data);
-
             console.log('[UPDATE MOD] complete download');
             console.log('[UPDATE MOD] start install');
 
-            await writeFile(
-                filePath, // Change this to where the file should be saved
-                arr
+            await saveFile(
+                filePath,
+                response
             );
 
             if (mod.type === "mod") {
