@@ -1,5 +1,5 @@
-import { IconArrowDown, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconCircleArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircle, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconNews, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled, IconX } from "@tabler/icons-react";
-import { Manifest, ManifestRelease, ModManifest, ModManifestLinkType, ModManifestVariation } from "../interfaces";
+import { IconArrowDown, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconCircleArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircle, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconNews, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled, IconVideo, IconX } from "@tabler/icons-react";
+import { Manifest, ManifestRelease, ModManifest, ModManifestLinkType, ModManifestModal, ModManifestVariation } from "../interfaces";
 import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Button, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Modal, ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
@@ -153,19 +153,27 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
             }
         ];
 
-        if (manifest) {
-            list.push({
-                id: "news",
-                icon: <IconNews size={20} />,
-                name: `News`
-            });
-        }
+        // if (manifest) {
+        //     list.push({
+        //         id: "news",
+        //         icon: <IconNews size={20} />,
+        //         name: `News`
+        //     });
+        // }
 
-        if (manifest) {
+        // if (manifest) {
+        //     list.push({
+        //         id: "updates",
+        //         icon: <IconCircleArrowDown size={20} />,
+        //         name: `Updates`
+        //     });
+        // }
+
+        if (manifest && manifest.assets.videos.length) {
             list.push({
-                id: "updates",
-                icon: <IconCircleArrowDown size={20} />,
-                name: `Updates`
+                id: "videos",
+                icon: <IconVideo size={20} />,
+                name: `Videos`
             });
         }
 
@@ -453,15 +461,15 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         }
     }
 
-    const imageBackground = manifest.images.find((i) => i.type === "background-image");
+    const imageBackground = manifest?.assets.backgroundImage;
     // const imageVideo = manifest.images.find((i) => i.type === "background-video");
 
     return (
         <section className='mod-view' style={{
             // @ts-ignore
-            "--mod-bg": imageBackground ? `url(${imageBackground.url})` : null
+            "--mod-bg": imageBackground ? `url(${imageBackground})` : null
         }}>
-            <div className="flex flex-row justify-between w-full hidden">
+            <div className="flex flex-row justify-between w-full">
                 <div className="flex gap-3">
                     {
                         menu.map((item) => (
@@ -496,11 +504,11 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                 activeTab === "mod" ? (
                     <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_57px] w-full">
                         <div className="relative rounded-xl w-full h-full overflow-hidden select-none'">
-                            <h1 className="mod-name text-light ">
+                            <h1 className="text-light mod-name">
                                 {manifest.name}
                             </h1>
 
-                            <p className="w-full max-w-[800px] text-left text-light text-md mod-description">{manifest?.description}</p>
+                            <p className="w-full max-w-[800px] text-light text-md text-left mod-description">{manifest?.description}</p>
 
                             {manifest && !!manifest.links?.length ? (
                                 <div className="flex justify-start gap-2 mt-4 w-auto">
@@ -515,8 +523,8 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                     {
                                         isInstalled ? (
                                             <>
-                                                <div className='flex flex-row gap-2 w-full mt-4'>
-                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                <div className='flex flex-row gap-2 mt-4 w-full'>
+                                                    <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
                                                         <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod</span>
                                                         <pre style={{ fontSize: "8px" }}>
                                                             ID: {manifest?.id} <br />
@@ -524,7 +532,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                         </pre>
                                                     </div>
 
-                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                    <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
                                                         <span className='font-bold text-center' style={{ fontSize: "8px" }}>Variation</span>
                                                         <pre style={{ fontSize: "8px" }}>
                                                             ID: {variation?.id} <br />
@@ -533,7 +541,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                         </pre>
                                                     </div>
 
-                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                    <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
                                                         <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod Loader</span>
                                                         <pre style={{ fontSize: "8px" }}>
                                                             ID: {modLoader?.id} <br />
@@ -542,7 +550,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                         </pre>
                                                     </div>
 
-                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                    <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
                                                         <span className='font-bold text-center' style={{ fontSize: "8px" }}>Releases</span>
                                                         <pre style={{ fontSize: "8px" }}>
                                                             MOD VERSION: {release?.version} <br />
@@ -550,7 +558,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                         </pre>
                                                     </div>
 
-                                                    <div className='text-dark bg-light rounded-lg p-1 flex-1 overflow-auto flex flex-col'>
+                                                    <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
                                                         <span className='font-bold text-center' style={{ fontSize: "8px" }}>Installed</span>
                                                         <pre style={{ fontSize: "8px" }}>
                                                             MOD VERSION: {installedMod?.version} - {installedMod?.variation} <br />
@@ -561,7 +569,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                             </>
                                         ) : (
                                             <>
-                                                <div className='text-dark bg-light rounded-lg p-1 overflow-auto flex flex-col h-auto max-h-[130px] mt-4'>
+                                                <div className='flex flex-col bg-light mt-4 p-1 rounded-lg h-auto max-h-[80px] overflow-auto text-dark'>
                                                     <span className='font-bold text-center' style={{ fontSize: "8px" }}>Manifest</span>
                                                     <pre style={{ fontSize: "8px", textWrap: "wrap" }}>{JSON.stringify(manifest, null, 4)}</pre>
                                                 </div>
@@ -650,7 +658,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                             className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
                                                             <IconCpu size={20} />
                                                             <div
-                                                                className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
+                                                                className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
                                                                 Mod Loader: {installedModLoader.version}
                                                             </div>
                                                         </div>
@@ -666,7 +674,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                                 title={variation.name}>
                                                                 <IconGitBranch size={20} style={{ flexShrink: "0" }} />
                                                                 <div
-                                                                    className='text-ellipsis text-sm whitespace-nowrap overflow-hidden'>
+                                                                    className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
                                                                     Variation: {variation.name} {installedMod.version}
                                                                 </div>
                                                             </div>
@@ -717,7 +725,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                                 manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
                                                                     <DropdownItem
                                                                         key={variation.id}
-                                                                        className='text-left outline-none outlined tab-button-dark'
+                                                                        className='outline-none text-left outlined tab-button-dark'
                                                                         as={Button}
                                                                         isDisabled={isDownloading}
                                                                         onPress={() => onAction("install", manifest, variation, appConfig)}
@@ -741,7 +749,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
                                                 {isInstalled ? (
                                                     <DropdownItem
-                                                        className='text-left outline-none tab-button'
+                                                        className='outline-none text-left tab-button'
                                                         as={Button}
                                                         startContent={<IconTrashFilled size={16} />}
                                                         onPress={() => onAction("uninstall", manifest, variation, appConfig)}
@@ -753,7 +761,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                 ) : null}
 
                                                 <DropdownItem
-                                                    className='text-left outline-none tab-button'
+                                                    className='outline-none text-left tab-button'
                                                     as={Button}
                                                     startContent={<IconSettingsFilled size={16} />}
                                                     onPress={openSettings}
@@ -768,6 +776,46 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                 ) : null
                             }
                         </div>
+                    </div>
+                ) : null
+            }
+
+            {
+                activeTab === "videos" ? (
+                    <div className="flex-col flex-1 items-start w-full overflow-auto select-none">
+                        {
+                            manifest.assets.videos.map((video, index) => (
+                                <div className="relative mb-4 rounded-xl w-full h-auto" key={"asset-video-" + index}>
+                                    <h1 className="text-light asset-name">
+                                        {video.name}
+                                    </h1>
+
+                                    {
+                                        video.description ? (
+                                            <p className="w-full max-w-[800px] text-light text-md text-left asset-description">
+                                                {video.description}
+                                            </p>
+                                        ) : null
+                                    }
+
+                                    {
+                                        video.type === "youtube" ? (
+                                            <iframe
+                                                className="rounded-xl"
+                                                width="560"
+                                                height="300"
+                                                src="https://www.youtube.com/embed/kFfPiH2uyf8?si=pD0QTxnkRFJZMDYO"
+                                                title="YouTube video player"
+                                                frameBorder="0"
+                                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                                referrerPolicy="strict-origin-when-cross-origin"
+                                                sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                                                allowFullScreen></iframe>
+                                        ) : null
+                                    }
+                                </div>
+                            ))
+                        }
                     </div>
                 ) : null
             }
@@ -787,7 +835,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                         <ModalBody
                             className="gap-2 p-4 pt-2"
                             dangerouslySetInnerHTML={{
-                                __html: manifest.links.find((link) => link.type === "modal")?.modal
+                                __html: (manifest.links.find((link) => link.type === "modal") as ModManifestModal)?.modal
                             }}
                         />
                     )}

@@ -113,6 +113,8 @@
     "core:app:allow-app-hide",
     "process:default",
     "updater:default",
-    "core:window:allow-set-progress-bar"
+    "core:window:allow-set-progress-bar",
+    "opener:default",
+    "opener:allow-default-urls"
   ]
 }

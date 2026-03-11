@@ -54,7 +54,11 @@ pub fn inject_mod_loader_windows(mod_loader_path: String, game_exe_path: String)
         args
     );
 
-    match Command::new(&launch_nier).creation_flags(0x08000000).args(&args).spawn() {
+    match Command::new(&launch_nier)
+        .creation_flags(0x08000000)
+        .args(&args)
+        .spawn()
+    {
         Ok(child) => {
             info!("launch_nier.exe running (pid {}).", child.id());
         }

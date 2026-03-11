@@ -8,8 +8,8 @@ use crate::discord::*;
 use crate::ipc::*;
 
 use ::ipc::connection::IpcConnection;
-use tauri::WindowEvent;
 use std::sync::{Arc, Mutex};
+use tauri::WindowEvent;
 use tauri::{Manager, State};
 use tracing::{error, info};
 
@@ -94,6 +94,7 @@ pub fn run() {
     let dir = std::env::temp_dir();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())

@@ -11,7 +11,7 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
 
     const { setCurrentTab } = useContext(AppContext);
 
-    const image = manifest.images.find((i) => i.type === "background-image");
+    const image = manifest?.assets.backgroundImage;
 
     return (
         <Card isFooterBlurred className="w-full aspect-[16/9]" isPressable onPress={() => {
@@ -20,11 +20,11 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
             <Image
                 removeWrapper
                 alt="Card example background"
-                className="z-0 w-full h-full scale-125 -translate-y-6 object-cover"
-                src={image.url}
+                className="z-0 w-full h-full object-cover scale-125 -translate-y-6"
+                src={image}
             />
-            <CardFooter className="absolute bg-white/40 bottom-0 border-t-1 border-zinc-100/20 z-10 justify-between items-center">
-                <h4 className="text-dark font-medium text-2xl text-nier !leading-6">{manifest.name}</h4>
+            <CardFooter className="bottom-0 z-10 absolute justify-between items-center bg-white/40 border-zinc-100/20 border-t-1">
+                <h4 className="font-medium text-dark text-nier text-2xl !leading-6">{manifest.name}</h4>
                 <Button
                     className="tab-button-dark"
                     color="primary"

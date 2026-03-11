@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 pub use discord_sdk as ds;
-use discord_sdk::{Snowflake};
+use discord_sdk::Snowflake;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::time::interval;

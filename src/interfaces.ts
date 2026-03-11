@@ -21,10 +21,25 @@ export interface ModManifest extends ModManifestBase {
      * @deprecated Use `images` instead
      */
     image: string;
+    /** 
+     * @deprecated Use `assets` instead
+     */
     images: ModManifestImage[];
+    assets: {
+        logo: string;
+        backgroundImage: string;
+        videos: ModManifestAssetVideo[];
+    };
     file: string;
     links: ModManifestLinkType[];
     variations: ModManifestVariation[];
+}
+
+interface ModManifestAssetVideo {
+    type: "youtube";
+    name: string;
+    description?: string;
+    url: string;
 }
 
 
@@ -75,7 +90,7 @@ interface ModManifestLink {
     link: string;
 }
 
-interface ModManifestModal {
+export interface ModManifestModal {
     type: "modal";
     icon: string;
     name: string;

@@ -1,7 +1,6 @@
 #[allow(dead_code)]
 #[allow(unused_variables)]
 #[allow(unreachable_code)]
-
 use crate::{injector, AppState};
 use ipc::command::IpcServerCommand;
 use tauri::{Emitter, Manager, State};
