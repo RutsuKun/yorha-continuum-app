@@ -1,0 +1,6 @@
+.gamepad-controller-button {
+    width: 30px !important;
+    height: 30px !important;
+    max-width: 30px !important;
+    max-height: 30px !important;
+}

@@ -34,6 +34,8 @@
         padding: 12px;
         overflow: auto;
 
+        anchor-name: --side-nav;
+
         .nav-button {
             background: transparent;
             color: var(--nier-bg-light);
@@ -75,7 +77,8 @@
                 color: currentColor;
             }
 
-            &:is(button):not(.active):hover, &:is(button[data-hover="true"]):not(.active)  {
+            &:is(button):not(.active):hover,
+            &:is(button[data-hover="true"]):not(.active) {
                 background: var(--nier-bg-light);
                 color: var(--nier-bg-dark) !important;
             }
@@ -95,4 +98,10 @@
             }
         }
     }
+}
+
+.side-nav.gamepad-controller-button {
+    position: absolute;
+    position-anchor: --side-nav;
+    position-area: end span-all;
 }

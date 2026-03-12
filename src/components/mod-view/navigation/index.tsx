@@ -1,6 +1,9 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { ModViewNavigationItem } from "..";
 import ModViewNavigationButton from "./button";
+import { useContext } from "react";
+import { AppContext } from "../../../context";
+import { getButtonDPadX } from "../../../services/gamepads";
 
 interface Props {
     activeTab: string;
@@ -9,7 +12,12 @@ interface Props {
 }
 
 export default function ModViewNavigation({ activeTab, items, setActiveTab }: Props) {
-    const { ref, focusKey } = useFocusable();
+    const { ref, hasFocusedChild, focusKey } = useFocusable({
+        focusKey: "mod-navigation",
+        trackChildren: true
+    });
+
+    const { gamepad } = useContext(AppContext);
 
     return (
         <FocusContext.Provider value={focusKey}>
@@ -25,6 +33,8 @@ export default function ModViewNavigation({ activeTab, items, setActiveTab }: Pr
                         />
                     ))
                 }
+
+                {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "ml-4") : null}
             </div>
         </FocusContext.Provider>
     )

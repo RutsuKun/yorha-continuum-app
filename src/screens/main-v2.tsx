@@ -592,7 +592,7 @@ export default function MainV2Screen() {
                                 key={`mod-view-${currentManifest.id}`}
                             />
                         ) : null}
-                S</div>
+                </div>
 
                 {appVersion ? (
                     <div

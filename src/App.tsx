@@ -8,6 +8,7 @@ import { webviewWindow, core } from '@tauri-apps/api';
 import useOsType from './hooks/use-os-type';
 
 import "./styles/app.css";
+import "./styles/gamepad.css";
 import "./styles/variables.css";
 import "./styles/side-navigation.css";
 import "./styles/browse-page.css";

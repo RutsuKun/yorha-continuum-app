@@ -177,6 +177,8 @@ export default function ModViewManage({
                 radius="none"
                 isDisabled={isGameOpened || !gamePath}
                 focusKey="run-game"
+                controllerButton={!isDownloading && !isGameOpened && gamePath ? "a" : null}
+                controllerButtonClassName="absolute right-4"
                 onPress={() => {
                     if (!isDownloading) {
 

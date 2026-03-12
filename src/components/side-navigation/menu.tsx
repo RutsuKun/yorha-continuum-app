@@ -7,21 +7,24 @@ import { useContext } from "react";
 import { AppContext } from "../../context";
 import { IconCodeDots, IconLayoutGridFilled, IconSettingsFilled, IconSwords } from "@tabler/icons-react";
 import SideNavigationMenuButton from "./button";
+import { getButtonDPadY } from "../../services/gamepads";
 
 interface IBrowsePage {
     isLoading: boolean;
 }
 
 export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
-    const { ref, focusKey } = useFocusable({
-        forceFocus: true
+    const { ref, hasFocusedChild, focusKey } = useFocusable({
+        forceFocus: true,
+        trackChildren: true
     });
 
     const {
         currentTab,
         setCurrentTab,
         manifests,
-        manifestsState
+        manifestsState,
+        gamepad
     } = useContext(AppContext);
 
     return (
@@ -76,6 +79,8 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                     key="nav-settings"
                 />
             </div>
+
+            {hasFocusedChild && gamepad.active ? getButtonDPadY(gamepad.type, "side-nav mt-2") : null}
         </FocusContext.Provider>
     )
 }

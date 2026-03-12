@@ -7,13 +7,21 @@ import { ModManifest, ModManifestLinkType, ModManifestModal } from "../../../int
 import { IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconInfoCircle, IconX, ReactNode } from "@tabler/icons-react";
 import * as shell from "@tauri-apps/plugin-shell"
 import SpatialButton from "../../spatial-button";
+import { useContext } from "react";
+import { AppContext } from "../../../context";
+import { getButtonDPadX } from "../../../services/gamepads";
 
 interface Props {
     manifest: ModManifest;
 }
 
 export default function ModViewManifestLinks({ manifest }: Props) {
-    const { ref, focusKey } = useFocusable();
+    const { ref, hasFocusedChild, focusKey } = useFocusable({
+        focusKey: "manifest-links",
+        trackChildren: true
+    });
+
+    const { gamepad } = useContext(AppContext);
 
     const { isOpen: isInfoOpen, onOpen: onInfoOpen, onOpenChange: onInfoOpenChange } = useDisclosure();
 
@@ -40,23 +48,22 @@ export default function ModViewManifestLinks({ manifest }: Props) {
         }
     }
 
-    const getManifestLink = (link: ModManifestLinkType, index: number) => {
-        return (
-            <ModViewManifestLink
-                icon={getIconByName(link.icon)}
-                name={link.name}
-                onPress={() => link.type === "link" ? openLinkInBrowser(link.link) : onInfoOpen()}
-                key={index}
-            />
-        )
-    }
 
     return (
         <FocusContext.Provider value={focusKey}>
-            <div className="flex justify-start gap-2 mt-4 w-auto" ref={ref}>
+            <div className="flex justify-start items-center gap-2 mt-4 w-auto" ref={ref}>
                 {
-                    manifest.links.map((link, index) => getManifestLink(link, index))
+                    manifest.links.map((link, index) => (
+                        <ModViewManifestLink
+                            icon={getIconByName(link.icon)}
+                            name={link.name}
+                            onPress={() => link.type === "link" ? openLinkInBrowser(link.link) : onInfoOpen()}
+                            key={index}
+                        />
+                    ))
                 }
+
+                {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "ml-4") : null}
             </div>
 
             {/* INFO MODAL */}

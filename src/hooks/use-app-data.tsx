@@ -224,7 +224,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         const arr = new Uint8Array(data);
 
-        await writeFile(
+        return writeFile(
             filePath, // Change this to where the file should be saved
             arr
         );
