@@ -1,0 +1,380 @@
+import { IconArrowDown, IconCpu, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
+import { AppConfig, InstalledMod } from "../../config";
+import { Manifest, ModLoaderManifest, ModManifest, ModManifestVariation } from "../../interfaces"
+import { Button, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
+import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import SpatialButton from "../spatial-button";
+import classNames from "classnames";
+import { DownloadProgress } from ".";
+import { useMemo } from "react";
+
+interface Props {
+    manifest: ModManifest;
+    variation: ModManifestVariation;
+    appConfig: AppConfig;
+    gamePath: string;
+    isInstalled: boolean;
+    hasUpdate: boolean;
+    hasModLoaderUpdate: boolean;
+    installedMod: InstalledMod;
+    installedModLoader: InstalledMod;
+    isReleased: boolean;
+    isUninstalling: boolean;
+    isDownloading: boolean;
+    downloadProgress: DownloadProgress;
+    canRunGame: boolean;
+    isGameOpened: boolean;
+    getModLoaderById: (id: string) => ModLoaderManifest;
+    onAction: (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
+    runGame: (modLoader: string) => void;
+    openSettings: () => void;
+}
+export default function ModViewManage({
+    manifest,
+    variation,
+    appConfig,
+    gamePath,
+    isInstalled,
+    hasUpdate,
+    hasModLoaderUpdate,
+    installedMod,
+    installedModLoader,
+    isReleased,
+    isUninstalling,
+    isDownloading,
+    downloadProgress,
+    canRunGame,
+    isGameOpened,
+    getModLoaderById,
+    onAction,
+    runGame,
+    openSettings
+}: Props) {
+    const { ref, focusKey } = useFocusable({
+        focusKey: "manage",
+        preferredChildFocusKey: "run-game"
+    });
+
+    const getManageModButtonIcon = useMemo(() => {
+
+        if (!manifest) {
+            return null
+        }
+
+        if (manifest.variations.length) {
+            if (isInstalled) {
+                if ((hasUpdate || hasModLoaderUpdate)) {
+                    return !isDownloading ? (
+                        <IconArrowDown
+                            size={24}
+                            className='transition-all'
+                        />
+                    ) : downloadProgress ? (
+                        <CircularProgress
+                            classNames={{
+                                svg: "w-8 h-8 drop-shadow-md",
+                                indicator: "stroke-current",
+                                track: "stroke-white/20",
+                                value: "text-xs font-bold text-current",
+                            }}
+                            strokeWidth={2}
+                            showValueLabel={true}
+                            formatOptions={{
+                                style: "decimal"
+                            }}
+                            value={Math.round(downloadProgress.percent)}
+                        />
+                    ) :
+                        <Spinner size='sm' color='current' />
+                }
+
+                return !isUninstalling && !isDownloading ?
+                    (
+                        <IconPlayerPlayFilled
+                            className='transition-all'
+                            size={24}
+                        />
+                    ) : downloadProgress ? (
+                        <CircularProgress
+                            classNames={{
+                                svg: "w-8 h-8 drop-shadow-md",
+                                indicator: "stroke-current",
+                                track: "stroke-white/20",
+                                value: "text-xs font-bold text-current",
+                            }}
+                            strokeWidth={2}
+                            showValueLabel={true}
+                            formatOptions={{
+                                style: "decimal"
+                            }}
+                            value={Math.round(downloadProgress.percent)}
+                        />
+                    ) :
+                        <Spinner size='sm' color='current' />
+            } else {
+                return !isDownloading ? (
+                    <IconArrowDown
+                        className='transition-all'
+                        size={24}
+                    />
+                ) : downloadProgress ? (
+                    <CircularProgress
+                        classNames={{
+                            svg: "w-8 h-8 drop-shadow-md",
+                            indicator: "stroke-current",
+                            track: "stroke-white/20",
+                            value: "text-xs font-bold text-current",
+                        }}
+                        strokeWidth={2}
+                        showValueLabel={true}
+                        formatOptions={{
+                            style: "decimal"
+                        }}
+                        value={Math.round(downloadProgress.percent)}
+                    />
+                ) :
+                    <Spinner size='sm' color='current' />
+            }
+        }
+
+        return (
+            <IconInfoSmall className='transition-all' size={36} />
+        )
+
+    }, [appConfig, manifest, isReleased, isInstalled, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate, downloadProgress])
+
+    const getManageModButtonText = useMemo(() => {
+        if (!manifest) {
+            return null
+        }
+
+        if (manifest.variations.length) {
+            if (isInstalled) {
+                if ((hasUpdate || hasModLoaderUpdate)) {
+                    return isDownloading ? "Updating" : "Update"
+                }
+
+                return isDownloading ? 'Installing' : isGameOpened ? 'Game Started' : `Play Game`
+            } else {
+                return isDownloading ? 'Installing' : `Install`
+            }
+        }
+
+        return "Coming soon";
+
+    }, [manifest, isReleased, isInstalled, isDownloading, isGameOpened, hasUpdate, hasModLoaderUpdate])
+
+    const getManageModButton = useMemo(() => {
+
+        if (!manifest) {
+            return null
+        }
+
+        return (
+            <SpatialButton
+                className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
+                size="lg"
+                radius="none"
+                isDisabled={isGameOpened || !gamePath}
+                focusKey="run-game"
+                onPress={() => {
+                    if (!isDownloading) {
+
+                        if (isInstalled) {
+
+                            if (hasUpdate) {
+                                return onAction('update', manifest, variation, appConfig)
+                            }
+
+                            if (hasModLoaderUpdate) {
+                                return onAction('update', getModLoaderById(installedModLoader.id), variation, appConfig)
+                            }
+
+                            if (canRunGame) {
+                                return runGame(variation.modLoader);
+                            }
+
+                        } else {
+                            onAction("install", manifest, manifest.variations[0], appConfig)
+                        }
+
+                    }
+                }}
+            >
+                <div
+                    className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
+                    {getManageModButtonIcon}
+                </div>
+
+                <div className='flex flex-col flex-1'>
+                    {getManageModButtonText}
+
+                    {
+                        downloadProgress && downloadProgress.downloaded ? (
+                            <>
+                                <div className='text-xs'>
+                                    {downloadProgress.downloaded} /  {downloadProgress.total}
+                                </div>
+                            </>
+                        ) : null
+                    }
+                </div>
+            </SpatialButton>
+        )
+    }, [appConfig, manifest, isReleased, isInstalled, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate, downloadProgress])
+
+    return (
+        <FocusContext.Provider value={focusKey}>
+            <div className='flex flex-1 justify-between items-end gap-2 w-full' ref={ref}>
+
+                {
+                    manifest ? (
+                        <div className='flex flex-wrap gap-2'>
+                            {appConfig && !gamePath ? (
+                                <div
+                                    className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                    <IconInfoCircleFilled size={20} />
+                                    <div className='flex items-center text-sm'>
+                                        Set game path in
+
+                                        <SpatialButton
+                                            className='ml-2 h-[18px] active tab-button'
+                                            size='sm'
+                                            radius='full'
+                                            onPress={openSettings}
+                                        >
+                                            Settings
+                                        </SpatialButton>
+                                    </div>
+                                </div>
+                            ) : null}
+
+
+                            {
+                                appConfig && variation ? (
+                                    <div
+                                        className='flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
+                                        {appConfig && installedModLoader ? (
+                                            <div
+                                                className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                                <IconCpu size={20} />
+                                                <div
+                                                    className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
+                                                    Mod Loader: {installedModLoader.version}
+                                                </div>
+                                            </div>
+                                        ) :
+                                            <Spinner size='sm' color='current' className='text-dark' />
+                                        }
+
+                                        {appConfig && manifest && variation ? (
+                                            <>
+                                                <Divider className="bg-dark opacity-30" />
+                                                <div
+                                                    className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'
+                                                    title={variation.name}>
+                                                    <IconGitBranch size={20} style={{ flexShrink: "0" }} />
+                                                    <div
+                                                        className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
+                                                        Variation: {variation.name} {installedMod.version}
+                                                    </div>
+                                                </div>
+                                            </>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                        </div>
+                    ) : null}
+
+                {
+                    manifest ? (
+                        <div className='flex justify-end'>
+
+                            {getManageModButton}
+
+                            <Dropdown
+                                classNames={{ content: "max-w-[400px] min-w-[120px]" }}
+                                radius='sm'
+                                className={classNames("bg-light p-0 nier-automata")}
+                                placement="top-start"
+                            >
+                                <DropdownTrigger>
+                                    <SpatialButton
+                                        className="rounded-r-lg active lg lg tab-button"
+                                        size="md"
+                                        radius="none"
+                                        isDisabled={isGameOpened}
+                                        isIconOnly
+                                    >
+                                        <IconMenu2 size={26} />
+                                    </SpatialButton>
+                                </DropdownTrigger>
+                                <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                                    {
+                                        manifest.variations.length > 1 && variation ? (
+                                            <DropdownSection
+                                                title="Switch to"
+                                                classNames={{
+                                                    heading: "text-light font-bold text-center",
+                                                    base: "bg-dark rounded-lg p-1 text-center gap-1",
+                                                    group: "flex flex-col gap-1"
+                                                }}
+                                            >
+                                                {
+                                                    manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
+                                                        <DropdownItem
+                                                            key={variation.id}
+                                                            className='outline-none text-left outlined tab-button-dark'
+                                                            as={Button}
+                                                            isDisabled={isDownloading}
+                                                            onPress={() => onAction("install", manifest, variation, appConfig)}
+                                                            textValue={variation.name}
+                                                        >
+                                                            <div className='flex flex-col'>
+                                                                <span className='font-bold text-center'>
+                                                                    {variation.name}
+                                                                </span>
+                                                                {/* <span className='font-bold text-[12px] text-center'>
+                                                                Version: { }
+                                                            </span> */}
+                                                            </div>
+                                                        </DropdownItem>
+                                                    ))
+                                                }
+
+                                            </DropdownSection>
+                                        ) : null
+                                    }
+
+                                    {isInstalled ? (
+                                        <DropdownItem
+                                            className='outline-none text-left tab-button'
+                                            as={Button}
+                                            startContent={<IconTrashFilled size={16} />}
+                                            onPress={() => onAction("uninstall", manifest, variation, appConfig)}
+                                            textValue='Uninstall'
+                                            key={'uninstall'}
+                                        >
+                                            <b>Uninstall</b>
+                                        </DropdownItem>
+                                    ) : null}
+
+                                    <DropdownItem
+                                        className='outline-none text-left tab-button'
+                                        as={Button}
+                                        startContent={<IconSettingsFilled size={16} />}
+                                        onPress={openSettings}
+                                        textValue='Settings'
+                                        key={'settings'}
+                                    >
+                                        <b>Settings</b>
+                                    </DropdownItem>
+                                </DropdownMenu>
+                            </Dropdown>
+                        </div>
+                    ) : null
+                }
+            </div>
+        </FocusContext.Provider>
+    )
+}

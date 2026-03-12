@@ -75,7 +75,7 @@
                 color: currentColor;
             }
 
-            &:is(button):not(.active):hover {
+            &:is(button):not(.active):hover, &:is(button[data-hover="true"]):not(.active)  {
                 background: var(--nier-bg-light);
                 color: var(--nier-bg-dark) !important;
             }

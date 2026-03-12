@@ -1,92 +1,108 @@
-import { listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef } from "react"
 
-export type PluginEvent = {
-    id: number;
-    uuid: string;
-    connected: boolean;
-    vibration: boolean;
-    event: string | object;
-    timestamp: number;
-    name: string;
-    buttons: ReadonlyArray<number>;
-    axes: ReadonlyArray<number>;
-    mapping: string;
-    power_info: string;
-};
+const DEADZONE = 0.5
+const MOVE_REPEAT_DELAY = 180
 
-type UnlistenFn = () => void;
-type Callback = (response: PluginEvent) => void;
-let callback: Callback | null = null;
-let unlisten: Promise<UnlistenFn>;
+function dispatchKey(key: string) {
+    const down = new KeyboardEvent("keydown", {
+        key,
+        code: key,
+        bubbles: true
+    })
 
-let gamepads: Gamepad[] = [];
+    const up = new KeyboardEvent("keyup", {
+        key,
+        code: key,
+        bubbles: true
+    })
 
-export const getGamepads = () => {
-    if (gamepads.length == 0) return [null, null, null, null];
-    else return gamepads;
-};
+    document.dispatchEvent(down)
+    document.dispatchEvent(up)
+}
 
-const gamepadsPolyfill  = () => {
-    invoke("plugin:gamepad|execute");
-    navigator.getGamepads = getGamepads;
+export function useGamepadSpatialNavigation() {
+    const frame = useRef<number>()
+    const lastMove = useRef(0)
+    const prevButtons = useRef<boolean[]>([])
 
-    unlisten = listen<PluginEvent>("event", ({ payload }) => {
-        console.log("GAMEPAD EVENT", payload);
-        
-        let gamepad = eventToGamepad(payload);
-        let added = false;
-        gamepads = gamepads.map((g) => {
-            if (g.id === gamepad.id && g.index === gamepad.index) {
-                added = true;
-                return gamepad;
+    useEffect(() => {
+        const loop = () => {
+            const gamepads = navigator.getGamepads()
+
+            if (!gamepads) {
+                frame.current = requestAnimationFrame(loop)
+                return
             }
-            return g;
-        });
 
-        if (!added) gamepads.push(gamepad);
+            const gp = gamepads[0]
 
-        if (payload.event === `Connected`) {
-            let event: any = new Event("gamepadconnected");
-            event.gamepad = gamepad;
-            window.dispatchEvent(event as GamepadEvent);
+            if (!gp) {
+                frame.current = requestAnimationFrame(loop)
+                return
+            }
+
+            const now = Date.now()
+
+            const axisX = gp.axes[0] ?? 0
+            const axisY = gp.axes[1] ?? 0
+
+            const dpadUp = gp.buttons[12]?.pressed
+            const dpadDown = gp.buttons[13]?.pressed
+            const dpadLeft = gp.buttons[14]?.pressed
+            const dpadRight = gp.buttons[15]?.pressed
+
+            if (now - lastMove.current > MOVE_REPEAT_DELAY) {
+                if (axisX > DEADZONE || dpadRight) {
+                    dispatchKey("ArrowRight")
+                    lastMove.current = now
+                } else if (axisX < -DEADZONE || dpadLeft) {
+                    dispatchKey("ArrowLeft")
+                    lastMove.current = now
+                } else if (axisY > DEADZONE || dpadDown) {
+                    dispatchKey("ArrowDown")
+                    lastMove.current = now
+                } else if (axisY < -DEADZONE || dpadUp) {
+                    dispatchKey("ArrowUp")
+                    lastMove.current = now
+                }
+            }
+
+            const buttons = gp.buttons.map(b => b.pressed)
+
+            buttons.forEach((pressed, index) => {
+                const wasPressed = prevButtons.current[index]
+
+                if (pressed && !wasPressed) {
+                    console.log("pressed", index);
+                    switch (index) {
+                        case 0:
+                            dispatchKey("Enter") // A / Cross
+                            break
+                        case 1:
+                            dispatchKey("Escape") // B / Circle
+                            break
+                        case 2:
+                            dispatchKey(" ") // X / Square
+                            break
+                        case 3:
+                            dispatchKey("Tab") // Y / Triangle
+                            break
+                        case 9:
+                            dispatchKey("Enter") // Start
+                            break
+                    }
+                }
+            })
+
+            prevButtons.current = buttons
+
+            frame.current = requestAnimationFrame(loop)
         }
-        if (payload.event === `Disconnected`) {
-            let event: any = new Event("gamepaddisconnected");
-            event.gamepad = gamepad;
-            window.dispatchEvent(event as GamepadEvent);
-            gamepads = gamepads.filter((g) => g.index !== gamepad.index);
+
+        frame.current = requestAnimationFrame(loop)
+
+        return () => {
+            if (frame.current) cancelAnimationFrame(frame.current)
         }
-
-        console.log("gamepads", gamepads);
-
-        if (callback !== null) callback(payload);
-    });
-};
-
-const eventToGamepad = (event: PluginEvent): Gamepad => {
-    const { id, axes, connected, name, timestamp, uuid, mapping } = event;
-    const buttons = event.buttons.map(
-        (value) => ({ value, touched: false, pressed: value > 0 } as GamepadButton)
-    );
-
-    return {
-        index: id,
-        id: `${name} (${uuid})`,
-        connected,
-        axes,
-        buttons,
-        timestamp,
-        mapping,
-        hapticActuators: [],
-        vibrationActuator: null,
-    } as Gamepad;
-};
-
-export const execute = async (cb: Callback) => {
-    callback = cb;
-
-    return unlisten;
-};
-
-export { gamepadsPolyfill };
+    }, [])
+}

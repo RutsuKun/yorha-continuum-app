@@ -13,10 +13,11 @@ import "./styles/side-navigation.css";
 import "./styles/browse-page.css";
 import "./styles/mod-view.css";
 import './styles/legacy.css';
+import { useGamepadSpatialNavigation } from './services/gamepads';
 
 function App() {
   const windowRef = useRef<webviewWindow.WebviewWindow>(core.isTauri() ? webviewWindow.getCurrentWebviewWindow() : null);
-
+  useGamepadSpatialNavigation();
   const os = useOsType();
 
   useEffect(() => {

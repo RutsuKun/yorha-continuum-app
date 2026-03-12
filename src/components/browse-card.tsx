@@ -2,21 +2,34 @@ import { Button, Card, CardFooter, Image } from "@nextui-org/react";
 import { ModManifest } from "../interfaces";
 import { useContext } from "react";
 import { AppContext } from "../context";
+import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 
 interface IBrowseCard {
     manifest: ModManifest;
 }
 
 export default function BrowseCard({ manifest }: IBrowseCard) {
+    const { ref, focused } = useFocusable({
+        onEnterPress: () => {
+            setCurrentTab(`mod-${manifest.id}`);
+        }
+    });
 
     const { setCurrentTab } = useContext(AppContext);
 
     const image = manifest?.assets.backgroundImage;
 
     return (
-        <Card isFooterBlurred className="w-full aspect-[16/9]" isPressable onPress={() => {
-            setCurrentTab(`mod-${manifest.id}`);
-        }}>
+        <Card
+            ref={ref}
+            isFooterBlurred
+            className="w-full aspect-[16/9]"
+            isPressable
+            onPress={() => {
+                setCurrentTab(`mod-${manifest.id}`);
+            }}
+            data-focus-visible={focused}
+        >
             <Image
                 removeWrapper
                 alt="Card example background"

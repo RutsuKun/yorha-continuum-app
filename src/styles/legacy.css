@@ -151,7 +151,7 @@ div[data-overlay-container] {
         color: var(--nier-bg-dark);
     }
 
-    &:is(button):hover {
+    &:is(button):hover, &:is(button[data-hover="true"] ){
         background: var(--nier-bg-dark);
         color: var(--nier-bg-light);
 
@@ -220,7 +220,7 @@ div[data-overlay-container] {
         color: var(--nier-bg-light);
     }
 
-    &:is(button):hover {
+    &:is(button):hover, &:is(button[data-hover="true"]) {
         background: var(--nier-bg-light) !important;
         color: var(--nier-bg-dark) !important;
 

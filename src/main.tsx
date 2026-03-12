@@ -6,6 +6,15 @@ import { NextUIProvider } from "@nextui-org/react";
 import AppContextProvider from "./context";
 import { Toaster } from "sonner";
 
+import { init } from '@noriginmedia/norigin-spatial-navigation';
+
+init({
+  debug: false,
+  visualDebug: false,
+  shouldFocusDOMNode: false,
+  shouldUseNativeEvents: false
+});
+
 Sentry.init({
   dsn: "https://f635b27460e474043f2c52267aba576d@o1089884.ingest.us.sentry.io/4507917619494912",
   integrations: [
