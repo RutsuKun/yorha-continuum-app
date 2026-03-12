@@ -1,7 +1,7 @@
 import { IconArrowDown, IconCpu, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "../../config";
 import { Manifest, ModLoaderManifest, ModManifest, ModManifestVariation } from "../../interfaces"
-import { Button, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
+import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import SpatialButton from "../spatial-button";
 import classNames from "classnames";
@@ -172,9 +172,8 @@ export default function ModViewManage({
 
         return (
             <SpatialButton
-                className="px-[10px] rounded-l-lg w-[250px] lg tab-button"
                 size="lg"
-                radius="none"
+                className="px-[10px] w-[250px] lg tab-button"
                 isDisabled={isGameOpened || !gamePath}
                 focusKey="run-game"
                 controllerButton={!isDownloading && !isGameOpened && gamePath ? "a" : null}
@@ -292,87 +291,93 @@ export default function ModViewManage({
                     manifest ? (
                         <div className='flex justify-end'>
 
-                            {getManageModButton}
-
-                            <Dropdown
-                                classNames={{ content: "max-w-[400px] min-w-[120px]" }}
-                                radius='sm'
-                                className={classNames("bg-light p-0 nier-automata")}
-                                placement="top-start"
+                            <ButtonGroup
+                                variant="flat"
+                                radius="sm"
+                                size="lg"
                             >
-                                <DropdownTrigger>
-                                    <SpatialButton
-                                        className="rounded-r-lg active lg lg tab-button"
-                                        size="md"
-                                        radius="none"
-                                        isDisabled={isGameOpened}
-                                        isIconOnly
-                                    >
-                                        <IconMenu2 size={26} />
-                                    </SpatialButton>
-                                </DropdownTrigger>
-                                <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
-                                    {
-                                        manifest.variations.length > 1 && variation ? (
-                                            <DropdownSection
-                                                title="Switch to"
-                                                classNames={{
-                                                    heading: "text-light font-bold text-center",
-                                                    base: "bg-dark rounded-lg p-1 text-center gap-1",
-                                                    group: "flex flex-col gap-1"
-                                                }}
-                                            >
-                                                {
-                                                    manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
-                                                        <DropdownItem
-                                                            key={variation.id}
-                                                            className='outline-none text-left outlined tab-button-dark'
-                                                            as={Button}
-                                                            isDisabled={isDownloading}
-                                                            onPress={() => onAction("install", manifest, variation, appConfig)}
-                                                            textValue={variation.name}
-                                                        >
-                                                            <div className='flex flex-col'>
-                                                                <span className='font-bold text-center'>
-                                                                    {variation.name}
-                                                                </span>
-                                                                {/* <span className='font-bold text-[12px] text-center'>
+                                {getManageModButton}
+                                <Dropdown
+                                    classNames={{ content: "max-w-[400px] min-w-[120px]" }}
+                                    className={classNames("bg-light p-0 nier-automata")}
+                                    placement="top-start"
+                                >
+                                    <DropdownTrigger>
+                                        <Button
+                                            size="lg"
+                                            className="z-[5] rounded-r-lg active lg tab-button"
+                                            isDisabled={isGameOpened}
+                                            isIconOnly
+                                        >
+                                            <IconMenu2 size={26} />
+                                        </Button>
+                                    </DropdownTrigger>
+                                    <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                                        {
+                                            manifest.variations.length > 1 && variation ? (
+                                                <DropdownSection
+                                                    title="Switch to"
+                                                    classNames={{
+                                                        heading: "text-light font-bold text-center",
+                                                        base: "bg-dark rounded-lg p-1 text-center gap-1",
+                                                        group: "flex flex-col gap-1"
+                                                    }}
+                                                >
+                                                    {
+                                                        manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
+                                                            <DropdownItem
+                                                                key={variation.id}
+                                                                className='outline-none text-left outlined tab-button-dark'
+                                                                as={Button}
+                                                                isDisabled={isDownloading}
+                                                                onPress={() => onAction("install", manifest, variation, appConfig)}
+                                                                textValue={variation.name}
+                                                            >
+                                                                <div className='flex flex-col'>
+                                                                    <span className='font-bold text-center'>
+                                                                        {variation.name}
+                                                                    </span>
+                                                                    {/* <span className='font-bold text-[12px] text-center'>
                                                                 Version: { }
                                                             </span> */}
-                                                            </div>
-                                                        </DropdownItem>
-                                                    ))
-                                                }
+                                                                </div>
+                                                            </DropdownItem>
+                                                        ))
+                                                    }
 
-                                            </DropdownSection>
-                                        ) : null
-                                    }
+                                                </DropdownSection>
+                                            ) : null
+                                        }
 
-                                    {isInstalled ? (
+                                        {isInstalled ? (
+                                            <DropdownItem
+                                                className='outline-none text-left tab-button'
+                                                as={Button}
+                                                startContent={<IconTrashFilled size={16} />}
+                                                onPress={() => onAction("uninstall", manifest, variation, appConfig)}
+                                                textValue='Uninstall'
+                                                key={'uninstall'}
+                                            >
+                                                <b>Uninstall</b>
+                                            </DropdownItem>
+                                        ) : null}
+
                                         <DropdownItem
                                             className='outline-none text-left tab-button'
                                             as={Button}
-                                            startContent={<IconTrashFilled size={16} />}
-                                            onPress={() => onAction("uninstall", manifest, variation, appConfig)}
-                                            textValue='Uninstall'
-                                            key={'uninstall'}
+                                            startContent={<IconSettingsFilled size={16} />}
+                                            onPress={openSettings}
+                                            textValue='Settings'
+                                            key={'settings'}
                                         >
-                                            <b>Uninstall</b>
+                                            <b>Settings</b>
                                         </DropdownItem>
-                                    ) : null}
+                                    </DropdownMenu>
+                                </Dropdown>
+                            </ButtonGroup>
 
-                                    <DropdownItem
-                                        className='outline-none text-left tab-button'
-                                        as={Button}
-                                        startContent={<IconSettingsFilled size={16} />}
-                                        onPress={openSettings}
-                                        textValue='Settings'
-                                        key={'settings'}
-                                    >
-                                        <b>Settings</b>
-                                    </DropdownItem>
-                                </DropdownMenu>
-                            </Dropdown>
+
+
                         </div>
                     ) : null
                 }

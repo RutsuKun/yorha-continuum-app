@@ -1,10 +1,8 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import { ModViewNavigationItem } from "..";
 import classNames from "classnames";
 import { Button, Modal, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
-import ModViewNavigationButton from "./button";
-import { ModManifest, ModManifestLinkType, ModManifestModal } from "../../../interfaces";
-import { IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconInfoCircle, IconX, ReactNode } from "@tabler/icons-react";
+import { ModManifest, ModManifestModal } from "../../../interfaces";
+import { IconBook, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconInfoCircle, IconX, ReactNode } from "@tabler/icons-react";
 import * as shell from "@tauri-apps/plugin-shell"
 import SpatialButton from "../../spatial-button";
 import { useContext } from "react";
@@ -41,6 +39,8 @@ export default function ModViewManifestLinks({ manifest }: Props) {
                 return <IconBrandPaypal size={18} />
             case "patreon":
                 return <IconBrandPatreon size={18} />
+            case "book":
+                return <IconBook size={18} />
             case "info-square-rounded":
                 return <IconInfoCircle size={18} />
             default:
@@ -51,7 +51,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
 
     return (
         <FocusContext.Provider value={focusKey}>
-            <div className="flex justify-start items-center gap-2 mt-4 w-auto" ref={ref}>
+            <div className="flex justify-start items-center gap-2 mt-4 pl-1 w-auto" ref={ref}>
                 {
                     manifest.links.map((link, index) => (
                         <ModViewManifestLink

@@ -30,7 +30,6 @@ export default function SpatialButton(props: Props) {
         <Button
             {...props}
             data-focus-visible={focused}
-            data-hover={focused}
             ref={ref}
         >
             {props.children}

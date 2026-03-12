@@ -23,7 +23,7 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
         <Card
             ref={ref}
             isFooterBlurred
-            className="w-full aspect-[16/9]"
+            className="w-full aspect-[16/9] browse-card"
             isPressable
             onPress={() => {
                 setCurrentTab(`mod-${manifest.id}`);

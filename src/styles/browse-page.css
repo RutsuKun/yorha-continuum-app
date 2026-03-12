@@ -2,4 +2,8 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 32px;
+
+    .browse-card[data-focus-visible="true"] {
+        outline-color: var(--nier-bg-light);
+    }
 }

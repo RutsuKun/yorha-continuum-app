@@ -78,9 +78,13 @@
             }
 
             &:is(button):not(.active):hover,
-            &:is(button[data-hover="true"]):not(.active) {
+            &:is(button[data-focus-visible="true"]):not(.active) {
                 background: var(--nier-bg-light);
                 color: var(--nier-bg-dark) !important;
+            }
+
+            &:is(button[data-focus-visible="true"]){
+                outline-color: var(--nier-bg-light);
             }
 
             &.active {

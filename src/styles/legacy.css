@@ -151,7 +151,26 @@ div[data-overlay-container] {
         color: var(--nier-bg-dark);
     }
 
-    &:is(button):hover, &:is(button[data-hover="true"] ){
+    &:is(button[data-focus-visible="true"]) {
+        background: var(--nier-bg-dark);
+        color: var(--nier-bg-light);
+        outline-color: var(--nier-bg-light);
+
+        svg {
+            color: var(--nier-bg-light);
+        }
+
+        .icon-box {
+            background: var(--nier-bg-light);
+            color: var(--nier-bg-dark);
+
+            svg {
+                color: var(--nier-bg-dark);
+            }
+        }
+    }
+
+    &:is(button):hover {
         background: var(--nier-bg-dark);
         color: var(--nier-bg-light);
 
@@ -220,9 +239,28 @@ div[data-overlay-container] {
         color: var(--nier-bg-light);
     }
 
-    &:is(button):hover, &:is(button[data-hover="true"]) {
-        background: var(--nier-bg-light) !important;
-        color: var(--nier-bg-dark) !important;
+    &:is(button[data-focus-visible="true"]) {
+        background: var(--nier-bg-light);
+        color: var(--nier-bg-dark);
+        outline-color: var(--nier-bg-dark);
+
+        svg {
+            color: var(--nier-bg-light);
+        }
+
+        .icon-box {
+            background: var(--nier-bg-dark);
+            color: var(--nier-bg-light);
+
+            svg {
+                color: var(--nier-bg-light);
+            }
+        }
+    }
+
+    &:is(button):hover {
+        background: var(--nier-bg-light);
+        color: var(--nier-bg-dark);
 
         .icon-box {
             background: var(--nier-bg-dark);
