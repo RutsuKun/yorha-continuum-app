@@ -1,8 +1,5 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import { ModManifest } from "../../interfaces";
-import BrowseCard from "../browse-card";
-import { Button, Chip, Skeleton } from "@nextui-org/react";
-import classNames from "classnames";
+import { Skeleton } from "@nextui-org/react";
 import { useContext } from "react";
 import { AppContext } from "../../context";
 import { IconCodeDots, IconLayoutGridFilled, IconSettingsFilled, IconSwords } from "@tabler/icons-react";

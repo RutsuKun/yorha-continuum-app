@@ -22,6 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+tsconfig.tsbuildinfo
+tsconfig.node.tsbuildinfo
 
 # Sentry Config File
 .env.sentry-build-plugin

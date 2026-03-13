@@ -1,8 +1,7 @@
-import { IconArrowDown, IconCpu, IconGitBranch, IconHome, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled, IconVideo } from "@tabler/icons-react";
+import { IconHome, IconVideo } from "@tabler/icons-react";
 import { Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "../../interfaces";
 import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Button, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
-import classNames from "classnames";
+import { Chip } from "@nextui-org/react";
 import { AppContext } from "../../context";
 import { OnProgressFn } from "../../hooks/use-app-data";
 import { AppConfig } from "../../config";
