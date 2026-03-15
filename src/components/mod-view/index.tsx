@@ -434,16 +434,16 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                         {
                                             video.type === "youtube" ? (
                                                 <iframe
-                                                    className="rounded-xl"
+                                                    className="rounded-xl aspect-[16/9]"
                                                     width="560"
-                                                    height="300"
-                                                    src="https://www.youtube.com/embed/kFfPiH2uyf8?si=pD0QTxnkRFJZMDYO"
+                                                    src={video.url}
                                                     title="YouTube video player"
                                                     frameBorder="0"
                                                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                                                     referrerPolicy="strict-origin-when-cross-origin"
                                                     sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-                                                    allowFullScreen></iframe>
+                                                    allowFullScreen
+                                                />
                                             ) : null
                                         }
                                     </div>
