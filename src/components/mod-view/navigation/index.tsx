@@ -3,7 +3,7 @@ import { ModViewNavigationItem } from "..";
 import ModViewNavigationButton from "./button";
 import { useContext } from "react";
 import { AppContext } from "../../../context";
-import { getButtonDPadX } from "../../../services/gamepads";
+import { getButtonDPadX } from "../../../services/spatial-navigation";
 
 interface Props {
     activeTab: string;
@@ -14,7 +14,9 @@ interface Props {
 export default function ModViewNavigation({ activeTab, items, setActiveTab }: Props) {
     const { ref, hasFocusedChild, focusKey } = useFocusable({
         focusKey: "mod-navigation",
-        trackChildren: true
+        trackChildren: true,
+        isFocusBoundary: true,
+        focusBoundaryDirections: ["left"]
     });
 
     const { gamepad } = useContext(AppContext);
@@ -30,6 +32,7 @@ export default function ModViewNavigation({ activeTab, items, setActiveTab }: Pr
                             isActive={item.id === activeTab}
                             onPress={() => setActiveTab(item.id)}
                             key={item.id}
+                            focusKey={`mod-manifest-nav-${item.id}`}
                         />
                     ))
                 }

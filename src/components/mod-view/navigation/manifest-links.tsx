@@ -7,7 +7,7 @@ import * as shell from "@tauri-apps/plugin-shell"
 import SpatialButton from "../../spatial-button";
 import { useContext } from "react";
 import { AppContext } from "../../../context";
-import { getButtonDPadX } from "../../../services/gamepads";
+import { getButtonDPadX } from "../../../services/spatial-navigation";
 
 interface Props {
     manifest: ModManifest;
@@ -15,7 +15,7 @@ interface Props {
 
 export default function ModViewManifestLinks({ manifest }: Props) {
     const { ref, hasFocusedChild, focusKey } = useFocusable({
-        focusKey: "manifest-links",
+        focusKey: `mod-manifest-links-${manifest.id}`,
         trackChildren: true
     });
 
@@ -59,6 +59,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
                             name={link.name}
                             onPress={() => link.type === "link" ? openLinkInBrowser(link.link) : onInfoOpen()}
                             key={index}
+                            focusKey={`mod-manifest-link-${index}`}
                         />
                     ))
                 }
@@ -92,12 +93,13 @@ export default function ModViewManifestLinks({ manifest }: Props) {
 }
 
 interface ManifestLinkProps {
+    focusKey: string;
     icon: ReactNode;
     name: string;
     onPress: () => void;
 }
 
-function ModViewManifestLink({ icon, name, onPress }: ManifestLinkProps) {
+function ModViewManifestLink({ focusKey, icon, name, onPress }: ManifestLinkProps) {
     return (
         <SpatialButton
             className={classNames("tab-button drop-shadow-lg")}
@@ -106,6 +108,7 @@ function ModViewManifestLink({ icon, name, onPress }: ManifestLinkProps) {
             size='sm'
             onPress={onPress}
             isIconOnly={!name}
+            focusKey={focusKey}
         >
             {icon}
             {name}

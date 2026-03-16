@@ -4,7 +4,7 @@ import { useContext } from "react";
 import { AppContext } from "../../context";
 import { IconCodeDots, IconLayoutGridFilled, IconSettingsFilled, IconSwords } from "@tabler/icons-react";
 import SideNavigationMenuButton from "./button";
-import { getButtonDPadY } from "../../services/gamepads";
+import { getButtonDPadY } from "../../services/spatial-navigation";
 
 interface IBrowsePage {
     isLoading: boolean;
@@ -12,6 +12,7 @@ interface IBrowsePage {
 
 export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
     const { ref, hasFocusedChild, focusKey } = useFocusable({
+        focusKey: "app-navigation",
         forceFocus: true,
         trackChildren: true
     });
@@ -49,6 +50,7 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                     isDisabled={isLoading}
                     onPress={() => setCurrentTab("browse")}
                     key="nav-browse"
+                    focusKey="nav-browse"
                 />
 
                 {
@@ -60,6 +62,7 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                             isDisabled={isLoading}
                             onPress={() => setCurrentTab(`mod-${manifest.id}`)}
                             key={manifest.id}
+                            focusKey={`nav-mod-${manifest.id}`}
                         />
                     )) : manifestsState === "loading" ? Array.from({ length: 3 }).map((_, index) => <Skeleton
                         className='rounded-lg w-full h-10 skeleton' key={"skeleton-" + index} />) : (
@@ -74,6 +77,7 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                     isDisabled={isLoading}
                     onPress={() => setCurrentTab("settings")}
                     key="nav-settings"
+                    focusKey="nav-settings"
                 />
             </div>
 

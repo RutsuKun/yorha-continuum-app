@@ -51,7 +51,7 @@ export default function ModViewManage({
     openSettings
 }: Props) {
     const { ref, focusKey } = useFocusable({
-        focusKey: "manage",
+        focusKey: `mod-manage-${manifest.id}`,
         preferredChildFocusKey: "run-game"
     });
 

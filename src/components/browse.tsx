@@ -7,7 +7,9 @@ interface IBrowsePage {
 }
 
 export default function Browse({ manifests }: IBrowsePage) {
-    const { ref, focusKey } = useFocusable();
+    const { ref, focusKey } = useFocusable({
+        focusKey: "mod-browse"
+    });
 
     return (
         <FocusContext.Provider value={focusKey}>

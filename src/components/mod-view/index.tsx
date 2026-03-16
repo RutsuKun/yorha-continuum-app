@@ -35,8 +35,9 @@ interface IModView {
 
 export default function ModView({ manifest, isGameInitializing, isGameOpened, isLoading, setLoading, openSettings, runGame }: IModView) {
     const { ref, focusKey } = useFocusable({
-        preferredChildFocusKey: "manage",
-        saveLastFocusedChild: false
+        focusKey: `mod-view-${manifest.id}`,
+        preferredChildFocusKey: `mod-manage-${manifest.id}`,
+        saveLastFocusedChild: true
     });
 
     const [activeTab, setActiveTab] = useState("mod");

@@ -59,20 +59,6 @@ export default function SideNavigation({ isLoading, discordUser, createAuthWindo
 
                 <div className='logo'>
                     <Image radius='none' src={appIcon} data-tauri-drag-region />
-
-                    {/* {import.meta.env.MODE !== "production" ? (
-                            <div
-                                className='flex justify-center items-center p-[5px_5px] rounded-lg w-full font-bold text-sm'
-                                style={{
-                                    fontFamily: "Open Sans",
-                                    background: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.70) 6px, rgba(243, 104, 18, 0.70) 12px)"
-                                }}
-                            >
-                                <IconExclamationMark />
-                                {import.meta.env.MODE.toUpperCase()}
-                                <IconExclamationMark />
-                            </div>
-                        ) : null} */}
                 </div>
 
                 <SideNavigationMenu isLoading={isLoading} />

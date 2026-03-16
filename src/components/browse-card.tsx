@@ -2,7 +2,7 @@ import { Button, Card, CardFooter, Image } from "@nextui-org/react";
 import { ModManifest } from "../interfaces";
 import { useContext } from "react";
 import { AppContext } from "../context";
-import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { SpatialNavigation, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 
 interface IBrowseCard {
     manifest: ModManifest;
@@ -10,7 +10,9 @@ interface IBrowseCard {
 
 export default function BrowseCard({ manifest }: IBrowseCard) {
     const { ref, focused } = useFocusable({
+        focusKey: `"mod-browse-card-${manifest.id}`,
         onEnterPress: () => {
+            SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
             setCurrentTab(`mod-${manifest.id}`);
         }
     });
