@@ -9,7 +9,7 @@ import { Toaster } from "sonner";
 import { init } from '@noriginmedia/norigin-spatial-navigation';
 
 init({
-  debug: true,
+  debug: false,
   visualDebug: false,
   shouldFocusDOMNode: true,
   shouldUseNativeEvents: false
