@@ -2679,7 +2679,7 @@ dependencies = [
 
 [[package]]
 name = "nao-app"
-version = "1.6.8"
+version = "1.6.9"
 dependencies = [
  "discord-presence",
  "discord-rich-presence",

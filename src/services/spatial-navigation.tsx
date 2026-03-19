@@ -1,9 +1,9 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef } from "react"
 import { ControllerType } from "../interfaces"
 import { AppContext } from "../context"
 import { isEqual } from "lodash";
 import classNames from "classnames";
-import { ROOT_FOCUS_KEY, SpatialNavigation, pause, resume, setFocus } from "@noriginmedia/norigin-spatial-navigation";
+import { ROOT_FOCUS_KEY, SpatialNavigation, pause, resume } from "@noriginmedia/norigin-spatial-navigation";
 
 const DEADZONE = 0.5
 const MOVE_REPEAT_DELAY = 180
