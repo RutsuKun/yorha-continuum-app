@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+    font-family: "NierLogoFont";
+    src: url("/ITCBenguiatStdBookCn.otf") format("opentype");
+}
+
+@font-face {
+    font-family: "NierLogoFont";
+    src: url("/ITCBenguiatStdBoldCn.otf") format("opentype");
+    font-weight: bold;
+}
+
+.electron-draggable, *[data-tauri-drag-region="true"] {
+    app-region: drag;
+}
+
+.text-nier {
+    font-family: "NierLogoFont" !important;
+}
+
+.platform-windows {
+    .app {
+        border-radius: 6px;
+    }
+}
+
+.container {
+    max-width: unset !important;
+}
+
+.app {
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+
+    .container {
+        position: relative;
+        overflow: hidden;
+        backdrop-filter: blur(10px) brightness(0.8);
+
+        .container-page {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            padding: 30px;
+            height: 100vh;
+            overflow: auto;
+            overflow-x: hidden;
+
+            header {
+                font-family: "NierLogoFont" !important;
+                letter-spacing: 0.4px;
+                font-size: 50px;
+            }
+        }
+    }
+
+    /* Rozmyte i przyciemnione tło */
+    .container::before {
+        content: "";
+        position: absolute;
+        inset: -100px;
+        /* większy obszar niż kontener, żeby blur nie tworzył białych krawędzi */
+        background-image: var(--container-bg);
+        background-size: cover;
+        background-position: center;
+        filter: brightness(0.6) blur(5px);
+        transform: scale(1.1);
+        z-index: -1;
+        /* pod treścią */
+    }
+
+    /* Dodatkowa warstwa przyciemniająca (jeśli chcesz jeszcze ciemniej) */
+    .container::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.3);
+        /* reguluj przezroczystość */
+        z-index: 0;
+    }
+
+    .container>* {
+        position: relative;
+        z-index: 1;
+    }
+}

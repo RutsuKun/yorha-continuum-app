@@ -1,13 +1,15 @@
-# NAO Launcher
+# NAO Launcher (Electron)
 
-# Requirements
+## Requirements
 
-- Tauri v2
+- Node.js 20+
+- npm
 
-# Build beta:
+## Development
 
-npm run start:beta
+- `npm run dev`
 
-## Recommended IDE Setup
+## Build
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- `npm run dist:win` for a Windows NSIS installer
+- `npm run dist` for all configured Electron Builder targets

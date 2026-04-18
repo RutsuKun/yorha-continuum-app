@@ -1,0 +1,77 @@
+    .mod-view {
+        position: relative;
+        overflow: hidden;
+        backdrop-filter: blur(10px) brightness(0.8);
+        height: 100%;
+        gap: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+
+        padding: 20px;
+
+        user-select: none;
+
+        .mod-name {
+            font-family: "NierLogoFont" !important;
+            font-size: 50px;
+            line-height: 60px;
+            letter-spacing: 0.4px;
+        }
+
+        .mod-description {
+            font-family: "NierLogoFont" !important;
+            letter-spacing: 1px;
+            margin-top: -6px;
+        }
+
+        .asset-name {
+            font-family: "NierLogoFont" !important;
+            font-size: 30px;
+            line-height: 40px;
+            letter-spacing: 0.4px;
+        }
+
+        .asset-description {
+            font-family: "NierLogoFont" !important;
+            letter-spacing: 1px;
+            margin-top: -5px;
+        }
+
+        /* .container-page {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            padding: 30px;
+
+            header {
+                font-size: 30px;
+                font-weight: bold;
+            }
+        } */
+    }
+
+    .mod-view::before {
+        content: "";
+        position: absolute;
+        inset: -100px;
+        background-image: var(--mod-bg);
+        background-size: cover;
+        background-position: center;
+        filter: brightness(0.6) blur(5px);
+        transform: scale(1.1);
+        z-index: -1;
+    }
+
+    .mod-view::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.3);
+        z-index: 0;
+    }
+
+    .mod-view>* {
+        position: relative;
+        z-index: 1;
+    }

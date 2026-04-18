@@ -1,0 +1,30 @@
+export {};
+
+declare global {
+  interface Window {
+    electronAPI: {
+      openAuthWindow: () => Promise<unknown>;
+      invoke: (command: string, payload?: Record<string, unknown>) => Promise<unknown>;
+      on: (channel: string, listener: (payload: unknown) => void) => () => void;
+      once: (channel: string, listener: (payload: unknown) => void) => void;
+      emit: (channel: string, payload?: unknown) => Promise<void>;
+      getVersion: () => Promise<string>;
+      getOsType: () => Promise<"windows" | "macos" | "linux">;
+      resolvePath: (...segments: string[]) => Promise<string>;
+      homeDir: () => Promise<string>;
+      openDialog: (options: unknown) => Promise<string | string[] | null>;
+      openExternal: (target: string) => Promise<void>;
+      relaunch: () => Promise<void>;
+      exit: () => Promise<void>;
+      fsExists: (target: string) => Promise<boolean>;
+      fsReadText: (target: string) => Promise<string>;
+      fsWriteText: (target: string, data: string) => Promise<void>;
+      fsWriteBinary: (target: string, data: number[]) => Promise<void>;
+      fsMkdir: (target: string) => Promise<void>;
+      fsRemove: (target: string) => Promise<void>;
+      createWindow: (label: string, options?: { url?: string }) => Promise<string>;
+      getAllWindowLabels: () => Promise<string[]>;
+      windowAction: (label: string, action: string, ...args: unknown[]) => Promise<void>;
+    };
+  }
+}

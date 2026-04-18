@@ -1,17 +1,15 @@
 {
-  "name": "tauri-app",
+  "name": "nao-app",
   "private": true,
   "version": "1.6.9",
   "type": "commonjs",
+  "main": "dist/main/index.js",
+  "description": "NieR Automata Online launcher (Electron)",
   "scripts": {
-    "start": "tauri dev",
-    "start:beta": "tauri dev --config \"src-tauri/tauri.conf.beta.json\"",
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:beta": "tauri build --config \"src-tauri/tauri.conf.beta.json\"",
-    "build:stable": "tauri build",
-    "preview": "vite preview",
-    "tauri": "tauri"
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:win": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.8.2",
@@ -21,16 +19,6 @@
     "@sentry/react": "^8.28.0",
     "@sentry/vite-plugin": "^2.22.4",
     "@tabler/icons-react": "^3.36.1",
-    "@tauri-apps/api": "^2.9.1",
-    "@tauri-apps/plugin-dialog": "^2.5.0",
-    "@tauri-apps/plugin-fs": "^2.4.5",
-    "@tauri-apps/plugin-http": "^2.5.5",
-    "@tauri-apps/plugin-notification": "^2.3.3",
-    "@tauri-apps/plugin-opener": "^2.5.3",
-    "@tauri-apps/plugin-os": "^2.3.2",
-    "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-shell": "^2.3.4",
-    "@tauri-apps/plugin-updater": "^2.9.0",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
     "framer-motion": "^11.3.19",
@@ -42,15 +30,48 @@
     "tailwind-merge": "^1.14.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.9.6",
     "@types/node": "^22.5.4",
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.19",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^41.2.1",
+    "electron-builder": "^26.8.1",
+    "electron-vite": "^5.0.0",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
+    "tsx": "^4.21.0",
     "typescript": "~5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "wait-on": "^9.0.5"
+  },
+  "build": {
+    "appId": "online.nier-automata",
+    "productName": "NieR Automata Online",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "src-tauri/icons/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": true,
+      "installerIcon": "src-tauri/icons/icon.ico",
+      "uninstallerIcon": "src-tauri/icons/icon.ico",
+      "include": "build/installer.nsh",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }
