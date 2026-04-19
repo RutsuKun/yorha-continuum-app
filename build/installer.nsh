@@ -28,7 +28,7 @@ Function UninstallLegacyTauri
     StrCpy $3 "$3 /S"
 
   execute_hklm:
-    ExecWait '$3'
+    ExecWait '"$3"'
     Goto done_hklm
 
   done_hklm:
@@ -52,7 +52,7 @@ Function UninstallLegacyTauri
     StrCpy $3 "$3 /S"
 
   execute_hkcu:
-    ExecWait '$3'
+    ExecWait '"$3"'
 
   done_hkcu:
     Pop $3

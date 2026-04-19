@@ -4,12 +4,14 @@
   "version": "1.6.9",
   "type": "commonjs",
   "main": "dist/main/index.js",
-  "description": "NieR Automata Online launcher (Electron)",
+  "description": "YoRHa: Continuum Launcher (Electron)",
+  "author": "YoRHa: Continuum",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "dist": "npm run build && electron-builder --publish never",
-    "dist:win": "npm run build && electron-builder --win nsis --publish never"
+    "dist:win": "npm run build && electron-builder --win nsis --publish never",
+    "generate-icons": "electron-icon-builder --input=icon.png --output=build"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.8.2",
@@ -21,6 +23,7 @@
     "@tabler/icons-react": "^3.36.1",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.3",
     "framer-motion": "^11.3.19",
     "js-md5": "^0.8.3",
     "react": "^18.2.0",
@@ -39,6 +42,7 @@
     "cross-env": "^10.1.0",
     "electron": "^41.2.1",
     "electron-builder": "^26.8.1",
+    "electron-icon-builder": "^2.0.1",
     "electron-vite": "^5.0.0",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
@@ -48,30 +52,55 @@
     "wait-on": "^9.0.5"
   },
   "build": {
-    "appId": "online.nier-automata",
-    "productName": "NieR Automata Online",
+    "appId": "yorha.continuum",
+    "productName": "YoRHa: Continuum",
+    "forceCodeSigning": false,
     "files": [
       "dist/**",
       "dist-electron/**",
       "package.json"
     ],
     "directories": {
-      "buildResources": "build"
+      "buildResources": "build",
+      "output": "app-dist"
     },
+    "extraResources": [
+      {
+        "from": "build/icons",
+        "to": "icons"
+      }
+    ],
     "win": {
       "target": [
         "nsis"
       ],
-      "icon": "src-tauri/icons/icon.ico"
+      "signAndEditExecutable": true,
+      "signtoolOptions": {
+        "sign": null
+      },
+      "icon": "build/icons/win/icon.ico"
+    },
+    "mac": {
+      "forceCodeSigning": false,
+      "identity": null
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": true,
-      "installerIcon": "src-tauri/icons/icon.ico",
-      "uninstallerIcon": "src-tauri/icons/icon.ico",
+      "installerIcon": "build/icons/win/icon.ico",
+      "installerSidebar": "build/icons/installer-sidebar-image.bmp",
+      "uninstallerIcon": "build/icons/win/icon.ico",
+      "uninstallerSidebar": "build/icons/installer-sidebar-image.bmp",
       "include": "build/installer.nsh",
-      "deleteAppDataOnUninstall": false
-    }
+      "deleteAppDataOnUninstall": false,
+      "warningsAsErrors": false
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://gitlab.yasupa.de/nams/releases/-/raw/v3/launcher-updates/"
+      }
+    ]
   }
 }

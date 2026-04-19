@@ -1,3 +1,5 @@
+import { UpdateInfo, UpdateProgress, UpdateStatus } from "src/types/updater";
+
 export {};
 
 declare global {
@@ -25,6 +27,13 @@ declare global {
       createWindow: (label: string, options?: { url?: string }) => Promise<string>;
       getAllWindowLabels: () => Promise<string[]>;
       windowAction: (label: string, action: string, ...args: unknown[]) => Promise<void>;
+    };
+    updater: {
+      onStatus: (cb: (status: UpdateStatus, data?: UpdateInfo | string) => void) => () => void;
+      onProgress: (cb: (progress: UpdateProgress) => void) => () => void;
+      checkUpdate: () => void;
+      download: () => void;
+      install: () => void;
     };
   }
 }

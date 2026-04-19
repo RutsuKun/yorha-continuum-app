@@ -1,14 +1,21 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { autoUpdater } from "electron-updater";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
+import { runGame } from "./runGame";
+import { getIconPath } from "./utils";
+
+let checkGameRunningTimeoutRef: NodeJS.Timeout = null;
+let isGameRunning = false;
+let lastGameStatus: "opened" | "closed" = null;
+let startTime: number | null = null;
 
 const execFileAsync = promisify(execFile);
 const windows = new Map<string, BrowserWindow>();
-
 
 function getRendererUrl(windowLabel: string, route?: string): string {
   const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : `file://${path.join(__dirname, "../renderer/index.html")}`;
@@ -33,10 +40,10 @@ function createSplashWindow(): BrowserWindow {
     closable: true,
     minimizable: false,
     show: false,
-    title: "NieR Automata: Online",
+    title: "YoRHa: Continuum",
     titleBarStyle: "hidden",
-    titleBarOverlay: true,
-    icon: path.join(process.cwd(), "src-tauri", "icons", "icon.ico"),
+    titleBarOverlay: process.platform === "darwin" ? true : false,
+    icon: getIconPath(),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -60,15 +67,19 @@ function createSplashWindow(): BrowserWindow {
 }
 
 function createMainWindow(): BrowserWindow {
+  if (windows.has("main")) {
+    return windows.get("main");
+  }
+
   const win = new BrowserWindow({
     width: 1050,
     height: 550,
     resizable: false,
     show: false,
-    title: "NieR Automata: Online",
+    title: "YoRHa: Continuum",
     titleBarStyle: "hidden",
-    titleBarOverlay: true,
-    icon: path.join(process.cwd(), "src-tauri", "icons", "icon.ico"),
+    titleBarOverlay: process.platform === "darwin" ? true : false,
+    icon: getIconPath(),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -98,6 +109,9 @@ function createMainWindow(): BrowserWindow {
     return { action: "allow" };
   });
 
+  win.on("show", () => {
+    startCheckIfGameIsOpened();
+  });
   win.on("closed", () => windows.delete("main"));
   win.loadURL(getRendererUrl("main", null));
   return win;
@@ -119,17 +133,18 @@ function createAuthWindow() {
     closable: true,
     minimizable: false,
     show: false,
-    title: "Auth - NieR Automata: Online",
+    title: "Auth - YoRHa: Continuum",
     titleBarStyle: "default",
     modal: false,
     parent: windows.get("main"),
-    icon: path.join(process.cwd(), "src-tauri", "icons", "icon.ico"),
+    icon: getIconPath(),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
     }
   });
+  win.setMenuBarVisibility(false);
 
   windows.set("auth", win);
   win.once('ready-to-show', () => {
@@ -142,16 +157,15 @@ function createAuthWindow() {
   return win;
 }
 
-
 function createWindow(label: string, route?: string): BrowserWindow {
   const win = new BrowserWindow({
     width: 900,
     height: 650,
     resizable: false,
     show: true,
-    title: "NieR Automata: Online",
+    title: "YoRHa: Continuum",
     autoHideMenuBar: true,
-    icon: path.join(process.cwd(), "src-tauri", "icons", "icon.ico"),
+    icon: getIconPath(),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -169,10 +183,54 @@ function getMainWindow(): BrowserWindow {
   return windows.get("main") ?? createMainWindow();
 }
 
-function emitToAll(channel: string, payload?: unknown): void {
+// Object.defineProperty(app, 'isPackaged', {
+//   get() {
+//     return true;
+//   },
+// });
+
+function initAutoUpdater() {
+  if (app.isPackaged) {
+    autoUpdater.setFeedURL({
+      provider: "generic",
+      url: "https://gitlab.yasupa.de/nams/releases/-/raw/v3/launcher-updates/"
+    });
+    autoUpdater.autoDownload = false;
+    autoUpdater.fullChangelog = false;
+  }
+
+  autoUpdater.on("checking-for-update", () => {
+    emitToAll("updater:update-status", "checking");
+  });
+
+  autoUpdater.on("update-available", (info) => {
+    emitToAll("updater:update-status", "available", {
+      version: info.version,
+      notes: info.releaseNotes
+    });
+  });
+
+  autoUpdater.on("update-not-available", () => {
+    emitToAll("updater:update-status", "not-available");
+  });
+
+  autoUpdater.on("download-progress", (progress: any) => {
+    emitToAll("updater:update-progress", progress);
+  });
+
+  autoUpdater.on("update-downloaded", () => {
+    emitToAll("updater:update-status", "downloaded");
+  });
+
+  autoUpdater.on("error", (err) => {
+    emitToAll("updater:update-status", "error", err.message);
+  });
+}
+
+function emitToAll(channel: string, ...args: any[]): void {
   for (const win of windows.values()) {
     if (!win.isDestroyed()) {
-      win.webContents.send(`event:${channel}`, payload);
+      win.webContents.send(`${channel}`, ...args);
     }
   }
 }
@@ -196,6 +254,38 @@ async function detectSteamGamePath(): Promise<string> {
   return "null";
 }
 
+export function startCheckIfGameIsOpened(): void {
+  console.log("startCheckIfGameIsOpened()");
+
+  if (checkGameRunningTimeoutRef) {
+    clearInterval(checkGameRunningTimeoutRef);
+  }
+
+  checkGameRunningTimeoutRef = setInterval(async () => {
+    const running = await isGameOpened();
+    const status = running ? "opened" : "closed";
+
+    if (running) {
+      console.log("GAME IS OPENED");
+
+      if (startTime === null) {
+        startTime = Math.floor(Date.now() / 1000);
+      }
+    } else {
+      isGameRunning = false;
+
+      if (startTime) {
+        startTime = null;
+      }
+    }
+
+    if (lastGameStatus !== status) {
+      isGameRunning = running;
+      emitToAll("game-status", status);
+    }
+  }, 5000);
+}
+
 async function isGameOpened(): Promise<boolean> {
   if (process.platform !== "win32") {
     return false;
@@ -204,21 +294,26 @@ async function isGameOpened(): Promise<boolean> {
   try {
     const { stdout } = await execFileAsync("tasklist", ["/FI", "IMAGENAME eq NieRAutomata.exe"]);
     const opened = stdout.toLowerCase().includes("nierautomata.exe");
-    emitToAll("game-status", opened ? "opened" : "closed");
     return opened;
   } catch {
     return false;
   }
 }
 
-function runGame(gameExePath: string): void {
-  if (!gameExePath) {
-    return;
-  }
-  spawn(gameExePath, [], { detached: true, stdio: "ignore" }).unref();
-}
-
 function registerIpc(): void {
+  ipcMain.on('updater:check-update', () => {
+    if (app.isPackaged) {
+      autoUpdater.checkForUpdates();
+    } else {
+      emitToAll("updater:update-status", "not-available");
+    }
+  });
+  ipcMain.on('updater:start-update-download', () => {
+    autoUpdater.downloadUpdate();
+  });
+  ipcMain.on('updater:install-update', () => {
+    autoUpdater.quitAndInstall();
+  });
   ipcMain.handle("window:open-auth", () => {
     createAuthWindow();
   });
@@ -274,7 +369,7 @@ function registerIpc(): void {
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game":
-        runGame(String(payload.gameExePath ?? ""));
+        runGame(String(payload.modLoaderPath ?? ""), String(payload.gameExePath ?? ""));
         return null;
       case "open_devtools":
         getMainWindow().webContents.openDevTools({ mode: "detach" });
@@ -298,6 +393,7 @@ app.whenReady().then(() => {
   registerIpc();
   createSplashWindow();
   createMainWindow();
+  initAutoUpdater();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

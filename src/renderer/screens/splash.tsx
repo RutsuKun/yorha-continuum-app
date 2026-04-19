@@ -7,81 +7,24 @@ import { webviewWindow, app } from "../tauri-compat/api";
 
 import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
-import * as updater from "../tauri-compat/plugin-updater"
 import { open } from "../tauri-compat/plugin-shell";
 import { relaunch, exit } from '../tauri-compat/plugin-process';
 import { LogicalSize } from "../tauri-compat/dpi";
-import { ProgressBarStatus } from "../tauri-compat/window";
+import { useUpdater } from "../hooks/use-updater";
 
 export default function SplashScreen() {
     const [appVersion, setAppVersion] = useState<string>();
-    const [updateProgress, setUpdateProgress] = useState<updater.DownloadEvent>(null);
-    const [updateError, setUpdateError] = useState(false);
-    const [updateResult, setUpdateResult] = useState<Partial<updater.Update>>(undefined);
+
+    const { status, progress, info, check, download, install } = useUpdater();
 
     const currentWindow = webviewWindow.getCurrentWebviewWindow();
 
     const checkUpdate = async () => {
-        // updater.check().then(async (result) => {
-        //     console.log("[TAURI UPDATER] result: ", result);
-        //     await currentWindow.hide();
-
-        //     setTimeout(() => {
-        //         setUpdateResult(() => result);
-        //     }, 100);
-        // }).catch((err) => {
-        //     console.log("[UPDATER] error:", err);
-        //     setUpdateResult(() => undefined);
-        //     setUpdateError(() => true);
-        // });
-
-        setTimeout(() => {
-            setUpdateResult(() => null);
-        }, 1000);
+        check();
     }
 
     const updateLauncher = async () => {
-        console.log("updateLauncher()");
-
-        await currentWindow.setProgressBar({
-            status: ProgressBarStatus.Indeterminate
-        });
-
-        updateResult.download((progress) => {
-            setUpdateProgress(() => progress);
-            console.log("[UPDATER] progress: ", progress);
-        }).then(() => {
-            setUpdateProgress(() => null);
-            updateResult.install();
-        }).catch((err) => {
-            console.log("[UPDATER] error:", err);
-            setUpdateError(() => true);
-        });
-    }
-
-    const subscribeEvents = async () => {
-        const splash = webviewWindow.getCurrentWebviewWindow();
-
-        splash.once("tauri://update", (e) => {
-            console.log('[TAURI EVENT] update: ', e);
-        });
-
-        splash.once("tauri://update-download-progress", (e) => {
-            console.log('[TAURI EVENT] update-download-progress: ', e);
-        });
-
-        splash.once("tauri://update-install", (e) => {
-            console.log('[TAURI EVENT] update-install: ', e);
-        });
-
-        splash.once("tauri://update-status", (e) => {
-            // setUpdateStatus(e.payload);
-            console.log('[TAURI EVENT] update-status: ', e);
-        });
-
-        splash.once("tauri://update-available", (e) => {
-            console.log('[TAURI EVENT] update-available: ', e);
-        });
+        download();
     }
 
     const initVersion = async () => {
@@ -97,7 +40,6 @@ export default function SplashScreen() {
         initVersion();
 
         setTimeout(() => {
-            subscribeEvents();
             checkUpdate();
         }, 1000);
     }, []);
@@ -111,34 +53,39 @@ export default function SplashScreen() {
     }
 
     const onUpdateAvailable = async () => {
-        await currentWindow.setTitle("Update Available - NieR Automata: Online")
-        await currentWindow.setResizable(true);
-        await currentWindow.setSize(new LogicalSize(600, 400));
-        await currentWindow.center();
-        await currentWindow.setResizable(false);
+        currentWindow.hide()
+        currentWindow.setTitle("Update Available - YoRHa: Continuum")
+        currentWindow.setResizable(true);
+        currentWindow.setSize(new LogicalSize(600, 400));
+        currentWindow.center();
+        currentWindow.setResizable(false);
 
         setTimeout(async () => {
-            await currentWindow.show();
-            await currentWindow.setFocus();
+            currentWindow.show();
+            currentWindow.setFocus();
         }, 250);
     }
 
     useEffect(() => {
-        if (updateResult === null) {
+        if (status === "not-available") {
             onUpToDate();
         }
 
-        if (updateResult) {
+        if (status === "available") {
             onUpdateAvailable();
         }
-    }, [updateResult]);
+
+        if (status === "downloaded") {
+            install();
+        }
+    }, [status, info]);
 
     return (
         <div
             data-tauri-drag-region
             className={
                 classNames("flex flex-col items-center rounded-md w-full min-h-screen select-none nier-automata transition-all relative",
-                    (updateResult || updateError) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
+                    (info) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
                 )
             }
             style={{
@@ -148,14 +95,14 @@ export default function SplashScreen() {
             <Image
                 className='w-[300px]'
                 classNames={{
-                    wrapper: classNames("select-none transition-all", (updateResult && updateResult.available || updateError) ? "w-[200px] absolute" : "w-[300px]")
+                    wrapper: classNames("select-none transition-all", (status === "available" || status === "error") ? "w-[200px] absolute" : "w-[300px]")
                 }}
                 radius='none' src={logoNAO}
                 data-tauri-drag-region
             />
 
             {
-                (updateResult === undefined && !updateError) ? (
+                status === "checking" ? (
                     <Spinner
                         classNames={{ wrapper: "text-light select-none pointer-events-none" }}
                         size="lg"
@@ -166,7 +113,7 @@ export default function SplashScreen() {
             }
 
             {
-                (updateResult === null && !updateError) ? (
+                status === "not-available" ? (
                     <IconCircleCheck
                         size={40}
                         className="text-light pointer-events-none select-none"
@@ -175,7 +122,7 @@ export default function SplashScreen() {
             }
 
             {
-                updateResult === undefined && !updateError ? (
+                status === "checking" ? (
                     <span className="flex flex-col justify-center items-center gap-4 text-light">
                         Checking updates
                     </span>
@@ -183,7 +130,7 @@ export default function SplashScreen() {
             }
 
             {
-                updateResult === null ? (
+                status === "not-available" ? (
                     <span className="flex flex-col justify-center items-center gap-4 text-light">
                         Launching now...
                     </span>
@@ -191,7 +138,7 @@ export default function SplashScreen() {
             }
 
             {
-                updateResult && updateResult.available && !updateError ? (
+                status === "available" && info ? (
                     <div className="flex flex-row flex-1 justify-evenly items-center gap-20 p-6 w-full" data-tauri-drag-region>
                         <div className="flex flex-col justify-center items-center gap-2">
                             <IconCircleArrowDown data-tauri-drag-region size={80} className="text-light" />
@@ -202,14 +149,14 @@ export default function SplashScreen() {
                                 </span>
 
                                 <span className="flex flex-row items-center gap-2">
-                                    {appVersion} <IconArrowRight stroke={3} size={18} /> {updateResult.version}
+                                    {appVersion} <IconArrowRight stroke={3} size={18} /> {info.version}
                                 </span>
                             </span>
                         </div>
 
                         <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-[200px] max-w-[300px] max-h-[130px] overflow-x-hidden overflow-y-auto text-dark text-small break-words" data-tauri-drag-region>
                             <p><b data-tauri-drag-region>Notes:</b></p>
-                            <p data-tauri-drag-region dangerouslySetInnerHTML={{ __html: updateResult.body }}></p>
+                            <p data-tauri-drag-region dangerouslySetInnerHTML={{ __html: info.notes }}></p>
                         </div>
 
                         <Button
@@ -217,16 +164,16 @@ export default function SplashScreen() {
                             size="sm"
                             className="right-4 bottom-4 absolute mt-4 rounded-full tab-button"
                             onPress={updateLauncher}
-                            isLoading={!!updateProgress}
+                            isLoading={!!progress}
                         >
-                            {updateProgress ? "Updating" : "Update Launcher"}
+                            {progress ? "Updating" : "Update Launcher"}
                         </Button>
                     </div>
                 ) : null
             }
 
             {
-                updateError ? (
+                status === "error" ? (
                     <div className="flex flex-col flex-1 justify-center items-center gap-2" data-tauri-drag-region>
                         <IconX data-tauri-drag-region size={30} className="text-light" />
                         <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
@@ -262,7 +209,7 @@ export default function SplashScreen() {
                                 color="primary"
                                 size="sm"
                                 className="tab-button"
-                                onClick={() => relaunch()}
+                                onPress={() => relaunch()}
                             >
                                 Restart Launcher
                             </Button>
@@ -271,7 +218,7 @@ export default function SplashScreen() {
                                 color="primary"
                                 size="sm"
                                 className="tab-button"
-                                onClick={() => exit()}
+                                onPress={() => exit()}
                             >
                                 Exit Launcher
                             </Button>

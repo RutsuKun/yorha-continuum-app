@@ -1,12 +1,13 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { UpdateProgress, UpdateStatus } from "src/types/updater";
 
 contextBridge.exposeInMainWorld("electronAPI", {
   openAuthWindow: () => ipcRenderer.invoke("window:open-auth"),
   invoke: (command: string, payload?: Record<string, unknown>) => ipcRenderer.invoke("invoke", command, payload ?? {}),
   on: (channel: string, listener: (payload: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown) => listener(payload);
-    ipcRenderer.on(`event:${channel}`, handler);
-    return () => ipcRenderer.removeListener(`event:${channel}`, handler);
+    ipcRenderer.on(`${channel}`, handler);
+    return () => ipcRenderer.removeListener(`${channel}`, handler);
   },
   once: (channel: string, listener: (payload: unknown) => void) => {
     ipcRenderer.once(`event:${channel}`, (_event, payload) => listener(payload));
@@ -29,4 +30,20 @@ contextBridge.exposeInMainWorld("electronAPI", {
   createWindow: (label: string, options?: { url?: string }) => ipcRenderer.invoke("window:create", label, options ?? {}),
   getAllWindowLabels: () => ipcRenderer.invoke("window:getAll"),
   windowAction: (label: string, action: string, ...args: unknown[]) => ipcRenderer.invoke(`window:${action}`, label, ...args)
+});
+
+contextBridge.exposeInMainWorld('updater', {
+  onStatus: (cb: (status: UpdateStatus, data?: any) => void) => {
+    const handler = (_event: unknown, status: UpdateStatus, data?: any) => cb(status, data);
+    ipcRenderer.on("updater:update-status", handler);
+    return () => ipcRenderer.removeListener("updater:update-status", handler);
+  },
+  onProgress: (cb: (progress: UpdateProgress) => void) => {
+    const handler = (_event: unknown, progress: UpdateProgress) => cb(progress);
+    ipcRenderer.on("updater:update-progress", handler);
+    return () => ipcRenderer.removeListener("updater:update-progress", handler);
+  },
+  checkUpdate: () => ipcRenderer.send('updater:check-update'),
+  download: () => ipcRenderer.send('updater:start-update-download'),
+  install: () => ipcRenderer.send('updater:install-update'),
 });
