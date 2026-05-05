@@ -85,16 +85,19 @@
       "identity": null
     },
     "nsis": {
+      "include": "build/installer.nsh",
       "oneClick": false,
+      "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
       "perMachine": true,
       "installerIcon": "build/icons/win/icon.ico",
       "installerSidebar": "build/icons/installer-sidebar-image.bmp",
       "uninstallerIcon": "build/icons/win/icon.ico",
       "uninstallerSidebar": "build/icons/installer-sidebar-image.bmp",
-      "include": "build/installer.nsh",
-      "deleteAppDataOnUninstall": false,
-      "warningsAsErrors": false
+      "uninstallDisplayName": "${productName}",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
     },
     "publish": [
       {
