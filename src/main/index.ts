@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, protocol, BrowserWindow, dialog, ipcMain, shell, net } from "electron";
 import { autoUpdater } from "electron-updater";
 import path from "node:path";
 import os from "node:os";
@@ -9,6 +9,10 @@ import { promisify } from "node:util";
 import { runGame } from "./runGame";
 import { getIconPath } from "./utils";
 
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+]);
+
 let checkGameRunningTimeoutRef: NodeJS.Timeout = null;
 let isGameRunning = false;
 let lastGameStatus: "opened" | "closed" = null;
@@ -18,7 +22,7 @@ const execFileAsync = promisify(execFile);
 const windows = new Map<string, BrowserWindow>();
 
 function getRendererUrl(windowLabel: string, route?: string): string {
-  const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : `file://${path.join(__dirname, "../renderer/index.html")}`;
+  const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : `app://renderer/index.html`;
   const url = new URL(baseUrl);
   url.searchParams.set("windowLabel", windowLabel);
   if (route) {
@@ -28,7 +32,7 @@ function getRendererUrl(windowLabel: string, route?: string): string {
 }
 
 function createSplashWindow(): BrowserWindow {
-  const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173/splash.html" : `file://${path.join(__dirname, "../renderer/splash.html")}`;
+  const baseUrl = `app://renderer/splash.html`;
 
   const url = new URL(baseUrl);
   url.searchParams.set("windowLabel", "splash");
@@ -121,7 +125,7 @@ function createAuthWindow() {
   if (windows.has("auth")) {
     return windows.get("auth").focus();
   }
-  const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173/auth.html" : `file://${path.join(__dirname, "../renderer/auth.html")}`;
+  const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173/auth.html" : `app://renderer/auth.html`;
 
   const url = new URL(baseUrl);
   url.searchParams.set("windowLabel", "auth");
@@ -390,6 +394,13 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
+
+  protocol.handle('app', (request) => {
+    const url = request.url.replace('app://', '');
+    const filePath = path.join(__dirname, "..", url)
+    return net.fetch('file://' + filePath);
+  });
+
   registerIpc();
   createSplashWindow();
   createMainWindow();

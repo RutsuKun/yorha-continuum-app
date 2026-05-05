@@ -259,6 +259,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 path,
                 response
             );
+            onProgress(null, null, null);
         }
 
         const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
@@ -359,6 +360,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 path,
                 response
             );
+            onProgress(null, null, null);
         }
 
         const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);

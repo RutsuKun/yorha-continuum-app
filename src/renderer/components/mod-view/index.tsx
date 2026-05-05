@@ -182,13 +182,13 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         //     });
         // }
 
-        if (manifest && manifest.assets.videos.length) {
-            list.push({
-                id: "videos",
-                icon: <IconVideo size={20} />,
-                name: `Videos`
-            });
-        }
+        // if (manifest && manifest.assets.videos.length) {
+        //     list.push({
+        //         id: "videos",
+        //         icon: <IconVideo size={20} />,
+        //         name: `Videos`
+        //     });
+        // }
 
         return list;
     }, [manifest]);
