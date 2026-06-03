@@ -1,4 +1,4 @@
-import MainV2Screen from './screens/main-v2';
+import MainScreen from './screens/main';
 import { useEffect } from 'react';
 import useOsType from './hooks/use-os-type';
 
@@ -23,7 +23,7 @@ function App() {
     document.body.classList.add(`platform-${os}`);
   }, [os]);
 
-  return <MainV2Screen />
+  return <MainScreen />
 }
 
 export default App;

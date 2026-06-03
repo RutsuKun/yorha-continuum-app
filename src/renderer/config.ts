@@ -2,7 +2,7 @@ export interface AppConfig {
     currentTab: string;
     gamePath: string;
     installed: {
-        modLoaders: InstalledMod[];
+        launchers: InstalledMod[];
         mods:  InstalledMod[];
     }
 }

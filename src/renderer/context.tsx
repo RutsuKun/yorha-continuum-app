@@ -29,13 +29,11 @@ export default function AppContextProvider({ children }: Props) {
     const {
         manifests,
         manifestsState,
-        modLoaders,
+        launchers,
         fetchManifests
-    } = useManifests({
-        useV3: true
-    });
+    } = useManifests();
 
-    const appData = useAppData({ init: true, manifests, modLoaders });
+    const appData = useAppData({ init: true, manifests, launchers });
 
     return (
         <AppContext.Provider value={{
@@ -43,7 +41,7 @@ export default function AppContextProvider({ children }: Props) {
             setGamepad: setGamepad,
             manifests,
             manifestsState,
-            modLoaders,
+            launchers,
             fetchManifests,
             ...appData
         }}>

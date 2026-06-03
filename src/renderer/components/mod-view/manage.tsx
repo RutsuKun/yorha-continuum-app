@@ -1,6 +1,6 @@
 import { IconArrowDown, IconCpu, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "../../config";
-import { Manifest, ModLoaderManifest, ModManifest, ModManifestVariation } from "../../interfaces"
+import { Manifest, LauncherManifest, ModManifest, ModManifestVariation } from "../../interfaces"
 import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import SpatialButton from "../spatial-button";
@@ -13,20 +13,19 @@ interface Props {
     variation: ModManifestVariation;
     appConfig: AppConfig;
     gamePath: string;
-    isInstalled: boolean;
     hasUpdate: boolean;
-    hasModLoaderUpdate: boolean;
+    hasLauncherUpdate: boolean;
     installedMod: InstalledMod;
-    installedModLoader: InstalledMod;
+    installedLauncher: InstalledMod;
     isReleased: boolean;
     isUninstalling: boolean;
     isDownloading: boolean;
     downloadProgress: DownloadProgress;
     canRunGame: boolean;
     isGameOpened: boolean;
-    getModLoaderById: (id: string) => ModLoaderManifest;
+    getLauncherById: (id: string) => LauncherManifest;
     onAction: (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
-    runGame: (modLoader: string) => void;
+    runGame: (launcher: string) => void;
     openSettings: () => void;
 }
 export default function ModViewManage({
@@ -34,18 +33,17 @@ export default function ModViewManage({
     variation,
     appConfig,
     gamePath,
-    isInstalled,
     hasUpdate,
-    hasModLoaderUpdate,
+    hasLauncherUpdate,
     installedMod,
-    installedModLoader,
+    installedLauncher,
     isReleased,
     isUninstalling,
     isDownloading,
     downloadProgress,
     canRunGame,
     isGameOpened,
-    getModLoaderById,
+    getLauncherById,
     onAction,
     runGame,
     openSettings
@@ -62,8 +60,8 @@ export default function ModViewManage({
         }
 
         if (manifest.variations.length) {
-            if (isInstalled) {
-                if ((hasUpdate || hasModLoaderUpdate)) {
+            if (installedMod && installedLauncher) {
+                if ((hasUpdate || hasLauncherUpdate)) {
                     return !isDownloading ? (
                         <IconArrowDown
                             size={24}
@@ -141,7 +139,7 @@ export default function ModViewManage({
             <IconInfoSmall className='transition-all' size={36} />
         )
 
-    }, [appConfig, manifest, isReleased, isInstalled, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate, downloadProgress])
+    }, [appConfig, manifest, isReleased, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate, downloadProgress])
 
     const getManageModButtonText = useMemo(() => {
         if (!manifest) {
@@ -149,8 +147,8 @@ export default function ModViewManage({
         }
 
         if (manifest.variations.length) {
-            if (isInstalled) {
-                if ((hasUpdate || hasModLoaderUpdate)) {
+            if (installedMod && installedLauncher) {
+                if ((hasUpdate || hasLauncherUpdate)) {
                     return isDownloading ? "Updating" : "Update"
                 }
 
@@ -162,7 +160,7 @@ export default function ModViewManage({
 
         return "Coming soon";
 
-    }, [manifest, isReleased, isInstalled, isDownloading, isGameOpened, hasUpdate, hasModLoaderUpdate])
+    }, [manifest, isReleased, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate])
 
     const getManageModButton = useMemo(() => {
 
@@ -181,18 +179,18 @@ export default function ModViewManage({
                 onPress={() => {
                     if (!isDownloading) {
 
-                        if (isInstalled) {
+                        if (installedMod && installedLauncher) {
 
                             if (hasUpdate) {
                                 return onAction('update', manifest, variation, appConfig)
                             }
 
-                            if (hasModLoaderUpdate) {
-                                return onAction('update', getModLoaderById(installedModLoader.id), variation, appConfig)
+                            if (hasLauncherUpdate) {
+                                return onAction('update', getLauncherById(installedLauncher.id), variation, appConfig)
                             }
 
                             if (canRunGame) {
-                                return runGame(variation.modLoader);
+                                return runGame(variation.launcher);
                             }
 
                         } else {
@@ -222,7 +220,7 @@ export default function ModViewManage({
                 </div>
             </SpatialButton>
         )
-    }, [appConfig, manifest, isReleased, isInstalled, isDownloading, isGameOpened, installedMod, hasUpdate, hasModLoaderUpdate, downloadProgress])
+    }, [appConfig, manifest, isReleased, installedMod, installedLauncher, isDownloading, isGameOpened, installedMod, hasUpdate, hasLauncherUpdate, downloadProgress])
 
     return (
         <FocusContext.Provider value={focusKey}>
@@ -255,22 +253,23 @@ export default function ModViewManage({
                                 appConfig && variation ? (
                                     <div
                                         className='flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
-                                        {appConfig && installedModLoader ? (
+                                        {appConfig && installedLauncher ? (
                                             <div
                                                 className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
                                                 <IconCpu size={20} />
                                                 <div
                                                     className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
-                                                    Mod Loader: {installedModLoader.version}
+                                                    Launcher: {installedLauncher.version}
                                                 </div>
                                             </div>
-                                        ) :
+                                        ) : isDownloading ? (
                                             <Spinner size='sm' color='current' className='text-dark' />
+                                        ) : null
                                         }
 
                                         {appConfig && manifest && variation ? (
                                             <>
-                                                <Divider className="bg-dark opacity-30" />
+                                                {installedLauncher ? (<Divider className="bg-dark opacity-30" />) : null}
                                                 <div
                                                     className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'
                                                     title={variation.name}>
@@ -349,7 +348,7 @@ export default function ModViewManage({
                                             ) : null
                                         }
 
-                                        {isInstalled ? (
+                                        {installedMod ? (
                                             <DropdownItem
                                                 className='outline-none text-left tab-button'
                                                 as={Button}

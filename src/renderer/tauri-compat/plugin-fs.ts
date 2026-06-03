@@ -2,6 +2,10 @@ export async function exists(path: string): Promise<boolean> {
   return window.electronAPI.fsExists(path);
 }
 
+export async function rename(oldPath: string, newPath: string): Promise<void> {
+  return window.electronAPI.fsRename(oldPath, newPath);
+}
+
 export async function readTextFile(path: string): Promise<string> {
   return window.electronAPI.fsReadText(path);
 }

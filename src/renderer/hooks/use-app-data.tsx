@@ -5,11 +5,12 @@ import {
     remove,
     writeFile,
     writeTextFile,
-    mkdir
+    mkdir,
+    rename
 } from './../tauri-compat/plugin-fs';
 import {
     Manifest,
-    ModLoaderManifest,
+    LauncherManifest,
     ModManifest,
     ModManifestVariation
 } from '../interfaces';
@@ -28,16 +29,15 @@ import { core } from '../tauri-compat/api';
 interface Props {
     init: boolean;
     manifests: ModManifest[];
-    modLoaders: ModLoaderManifest[];
+    launchers: LauncherManifest[];
 }
 
 export type OnProgressFn = (percent: number, downloaded: string, total: string) => void;
 
 
-export default function useAppData({ init, manifests, modLoaders }: Props) {
+export default function useAppData({ init, manifests, launchers }: Props) {
     const [appDataPath, setAppDataPath] = useState<string>();
     const [appConfigPath, setAppConfigPath] = useState<string>();
-    const [modLoadersPath, setModLoadersPath] = useState<string>();
     const [modsPath, setModsPath] = useState<string>();
     const [appConfig, setAppConfig] = useState<AppConfig>(null);
 
@@ -47,7 +47,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
     });
 
     // const getManifestById = useCallback((id: string) => manifests.length ? manifests.find((m) => m.id === id) : null, [manifests]);
-    const getModLoaderById = useCallback((id: string): ModLoaderManifest => modLoaders.length ? modLoaders.find((m) => m.id === id) : null, [modLoaders]);
+    const getLauncherById = useCallback((id: string): LauncherManifest => launchers.length ? launchers.find((m) => m.id === id) : null, [launchers]);
 
     const saveAppConfig = async (appConfigPath: string, appConfig: AppConfig) => {
         await writeTextFile(appConfigPath, JSON.stringify(appConfig, null, 2))
@@ -61,76 +61,78 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         const homePath = await homeDir();
 
-        const appDataPath = await resolve(homePath, 'AppData', 'Roaming');
-        const appPath = await resolve(appDataPath, "nao-app");
+        const roamingPath = await resolve(homePath, 'AppData', 'Roaming');
+        const appPath = await resolve(roamingPath, "nao-app");
         const _appConfigPath = await resolve(appPath, `nier-automata-config.json`);
-        const _modLoadersPath = await resolve(appPath, `nier-automata-mod-loaders`);
-        const _modsPath = await resolve(appPath, 'mods');
+        const _modsPath = await resolve(appPath, 'plugins');
+        const _legacyModsPath = await resolve(appPath, 'mods');
 
         setAppDataPath(appPath);
         setAppConfigPath(_appConfigPath);
-        setModLoadersPath(_modLoadersPath);
         setModsPath(_modsPath);
 
-        exists(appPath).then(async (exists) => {
-            if (!exists) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Pre-configuration in progress'
-                }));
-                await mkdir(appPath);
-            }
-        }).catch((error) => {
-            console.log('exists error', error);
-        });
+        const existsAppPath = await exists(appPath);
 
-        exists(_modsPath).then(async (exists) => {
-            if (!exists) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Pre-configuration in progress'
-                }));
-                await mkdir(_modsPath);
-            }
-        }).catch((error) => {
-            console.log('exists error', error);
-        });
+        if (!existsAppPath) {
+            setInitialization(() => ({
+                inProgress: true,
+                message: 'Pre-configuration in progress'
+            }));
+            await mkdir(appPath);
+        }
 
-        exists(_modLoadersPath).then(async (exists) => {
-            if (!exists) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Pre-configuration in progress'
-                }));
-                await mkdir(_modLoadersPath);
-            }
-        }).catch((error) => {
-            console.log('error', error);
-        });
+        // legacy mods path migration
+        const existsLegacyModsPath = await exists(_legacyModsPath);
 
-        exists(_appConfigPath).then(async (exists) => {
-            if (exists) {
-                const config = await readTextFile(_appConfigPath);
-                setAppConfig(JSON.parse(config));
-            } else {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Pre-configuration in progress'
-                }));
-                const gamePath = await invoke('detect_steam_game_path') as string;
-                const initialConfig: AppConfig = {
-                    currentTab: "browse",
-                    gamePath: gamePath !== "null" ? gamePath : null,
-                    installed: {
-                        modLoaders: [],
-                        mods: []
-                    }
+        if (existsLegacyModsPath) {
+            setInitialization(() => ({
+                inProgress: true,
+                message: 'Pre-configuration in progress'
+            }));
+            await rename(_legacyModsPath, _modsPath);
+        }
+
+        const existsModsPath = await exists(_modsPath);
+
+        if (!existsModsPath) {
+            setInitialization(() => ({
+                inProgress: true,
+                message: 'Pre-configuration in progress'
+            }));
+            await mkdir(_modsPath);
+        }
+
+        const existsAppConfigPath = await exists(_appConfigPath);
+
+        if (existsAppConfigPath) {
+            const config = await readTextFile(_appConfigPath);
+            const parsed: AppConfig = JSON.parse(config);
+            const { currentTab, gamePath, installed } = parsed;
+
+            setAppConfig(() => ({
+                currentTab: currentTab ?? "browse",
+                gamePath: gamePath ?? null,
+                installed: {
+                    launchers: installed && installed.launchers ? installed.launchers : [],
+                    mods: installed && installed.mods ? installed.mods : [],
                 }
-                await saveAppConfig(_appConfigPath, initialConfig);
+            }));
+        } else {
+            setInitialization(() => ({
+                inProgress: true,
+                message: 'Pre-configuration in progress'
+            }));
+            const gamePath = await invoke('detect_steam_game_path') as string;
+            const initialConfig: AppConfig = {
+                currentTab: "browse",
+                gamePath: gamePath !== "null" ? gamePath : null,
+                installed: {
+                    launchers: [],
+                    mods: []
+                }
             }
-        }).catch((error) => {
-            console.log('exists error', error);
-        });
+            await saveAppConfig(_appConfigPath, initialConfig);
+        }
 
         setTimeout(() => {
             setInitialization(() => ({
@@ -138,10 +140,6 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 message: null
             }));
         }, 1500);
-
-        // const tray = await TrayIcon.new({ tooltip: 'awesome tray tooltip' });
-        // tray.setTooltip('new tooltip');
-
     }
 
     const setCurrentTab = async (tab: string) => {
@@ -233,7 +231,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
     const installMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig, onProgress: OnProgressFn) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
 
-        const filePath = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
+        const filePath = await resolve(mod.type === "mod" ? modsPath : appDataPath, mod.file);
         const releaseUrl = mod.type === "mod" ? variation.release : mod.release;
         const release = await fetchRelease(releaseUrl);
 
@@ -244,7 +242,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         console.log('[INSTALL MOD] file path: ', filePath);
 
-        console.log('[INSTALL MOD] start download', mod.type === "mod-loader" ? mod.url : variation.url);
+        console.log('[INSTALL MOD] start download', mod.type === "launcher" ? mod.url : variation.url);
 
         onProgress(0, null, null);
 
@@ -252,17 +250,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             setTimeout(resolve, 500);
         });
 
-        if(mod.type === "mod-loader") {
-            const path = await resolve(appDataPath, mod.launch.file);
-            const response = await downloadWithProgress(mod.launch.url, onProgress);
-            await saveFile(
-                path,
-                response
-            );
-            onProgress(null, null, null);
-        }
-
-        const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
+        const response = await downloadWithProgress(mod.type === "launcher" ? mod.url : variation.url, onProgress);
 
         await new Promise((resolve) => {
             setTimeout(resolve, 500);
@@ -275,7 +263,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             console.log('[INSTALL MOD] start install');
 
             await saveFile(
-                filePath, // Change this to where the file should be saved
+                filePath,
                 response
             );
 
@@ -283,7 +271,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        ...newConfig.installed,
+                        launchers: newConfig.installed.launchers,
                         mods: [
                             ...newConfig.installed.mods.filter((m) => m.id !== mod.id),
                             {
@@ -298,13 +286,13 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 await saveAppConfig(appConfigPath, newConfig);
             }
 
-            if (mod.type === "mod-loader") {
+            if (mod.type === "launcher") {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        ...newConfig.installed,
-                        modLoaders: [
-                            ...newConfig.installed.modLoaders.filter((m) => m.id !== mod.id),
+                        mods: newConfig.installed.mods,
+                        launchers: [
+                            ...newConfig.installed.launchers.filter((m) => m.id !== mod.id),
                             {
                                 id: mod.id,
                                 variation: null,
@@ -317,11 +305,11 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 await saveAppConfig(appConfigPath, newConfig);
             }
 
-            if (mod.type === "mod" && variation.modLoader) {
-                await installMod(getModLoaderById(variation.modLoader), null, newConfig, onProgress);
+            if (mod.type === "mod" && variation.launcher) {
+                await installMod(getLauncherById(variation.launcher), null, newConfig, onProgress);
             }
 
-            if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
+            if (!mod.id.includes("launcher")) {
                 toast.success("Mod installed successfully");
             }
 
@@ -329,11 +317,11 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         } catch (error) {
             console.log('[INSTALL MOD] error', error);
         }
-    }, [appConfig, modLoaders]);
+    }, [appConfig, launchers]);
 
-    const updateMod = async (mod: Manifest, variation: ModManifestVariation, updateModLoader: boolean, onProgress: OnProgressFn) => {
+    const updateMod = async (mod: Manifest, variation: ModManifestVariation, updateLauncher: boolean, onProgress: OnProgressFn) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
-        const filePath = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
+        const filePath = await resolve(mod.type === "mod" ? modsPath : appDataPath, mod.file);
 
         const releaseUrl = mod.type === "mod" ? variation.release : mod.release;
         const release = await fetchRelease(releaseUrl);
@@ -345,7 +333,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         console.log('[UPDATE MOD] file path: ', filePath);
 
-        console.log('[UPDATE MOD] start download', mod.type === "mod-loader" ? mod.url : variation.url);
+        console.log('[UPDATE MOD] start download', mod.type === "launcher" ? mod.url : variation.url);
 
         onProgress(0, null, null);
 
@@ -353,17 +341,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
             setTimeout(resolve, 500);
         });
 
-        if(mod.type === "mod-loader") {
-            const path = await resolve(appDataPath, mod.launch.file);
-            const response = await downloadWithProgress(mod.launch.url, onProgress);
-            await saveFile(
-                path,
-                response
-            );
-            onProgress(null, null, null);
-        }
-
-        const response = await downloadWithProgress(mod.type === "mod-loader" ? mod.url : variation.url, onProgress);
+        const response = await downloadWithProgress(mod.type === "launcher" ? mod.url : variation.url, onProgress);
 
         await new Promise((resolve) => {
             setTimeout(resolve, 500);
@@ -384,17 +362,17 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        modLoaders: appConfig.installed.modLoaders,
+                        launchers: appConfig.installed.launchers,
                         mods: JSON.parse(JSON.stringify(appConfig.installed.mods)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = release.version; m.variation = variation.id; } return m })
                     }
                 }
             }
 
-            if (mod.type === "mod-loader") {
+            if (mod.type === "launcher") {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        modLoaders: JSON.parse(JSON.stringify(appConfig.installed.modLoaders)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = release.version; m.variation = null; } return m }),
+                        launchers: JSON.parse(JSON.stringify(appConfig.installed.launchers)).map((m: InstalledMod) => { if (m.id === mod.id) { m.version = release.version; m.variation = null; } return m }),
                         mods: newConfig.installed.mods
                     }
                 }
@@ -403,11 +381,11 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
             await saveAppConfig(appConfigPath, newConfig);
 
-            if (mod.type === "mod" && variation.modLoader && updateModLoader) {
-                await installMod(getModLoaderById(variation.modLoader), null, newConfig, onProgress);
+            if (mod.type === "mod" && variation.launcher && updateLauncher) {
+                await installMod(getLauncherById(variation.launcher), null, newConfig, onProgress);
             }
 
-            if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
+            if (!mod.id.includes("launcher")) {
                 toast.success("Mod updated successfully");
             }
         } catch (error) {
@@ -419,7 +397,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
     const uninstallMod = useCallback(async (mod: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         let newConfig: AppConfig = JSON.parse(JSON.stringify(appConfig));
-        const fileToRemove = await resolve(mod.type === "mod" ? modsPath : modLoadersPath, mod.file);
+        const fileToRemove = await resolve(mod.type === "mod" ? modsPath : appDataPath, mod.file);
 
         console.log('[UNINSTALL MOD] ', mod);
         console.log('[UNINSTALL MOD] config ', appConfig);
@@ -432,39 +410,39 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        ...newConfig.installed,
+                        launchers: newConfig.installed.launchers,
                         mods: newConfig.installed.mods.filter((m) => m.id !== mod.id)
                     }
                 }
             }
 
-            if (mod.type === "mod-loader") {
+            if (mod.type === "launcher") {
                 newConfig = {
                     ...newConfig,
                     installed: {
-                        ...newConfig.installed,
-                        modLoaders: newConfig.installed.modLoaders.filter((m) => m.id !== mod.id)
+                        mods: newConfig.installed.mods,
+                        launchers: newConfig.installed.launchers.filter((m) => m.id !== mod.id)
                     }
                 }
             }
 
             await saveAppConfig(appConfigPath, newConfig);
 
-            if (mod.type === "mod" && variation.modLoader) {
-                const otherManifestsWithThatModLoader = manifests.filter((m) => appConfig.installed.mods.find((i) => i.id === m.id)).filter((m) => m.type === "mod" && m.id !== mod.id && m.variations.find((v) => v.modLoader === variation.modLoader));
+            if (mod.type === "mod" && variation.launcher) {
+                const otherManifestsWithThatLauncher = manifests.filter((m) => appConfig.installed.mods.find((i) => i.id === m.id)).filter((m) => m.type === "mod" && m.id !== mod.id && m.variations.find((v) => v.launcher === variation.launcher));
 
-                console.log("otherManifestsWithThatModLoader", otherManifestsWithThatModLoader);
+                console.log("otherManifestsWithThatLauncher", otherManifestsWithThatLauncher);
 
-                if (otherManifestsWithThatModLoader.length) {
+                if (otherManifestsWithThatLauncher.length) {
                     return;
                 }
 
-                const modLoader = getModLoaderById(variation.modLoader);
+                const launcher = getLauncherById(variation.launcher);
 
-                await uninstallMod(modLoader, variation, newConfig);
+                await uninstallMod(launcher, variation, newConfig);
             }
 
-            if (mod.id !== "nao-modloader" && mod.id !== "nao-modloader-beta") {
+            if (!mod.id.includes("launcher")) {
                 toast.success("Mod uninstalled successfully");
             }
         }).catch((error) => {
@@ -473,7 +451,7 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
 
         console.log('[UNINSTALL MOD] complete uninstall');
 
-    }, [appConfig, manifests, modLoaders])
+    }, [appConfig, manifests, launchers])
 
     const checkChecksumMod = (mod: Manifest) => {
         return new Promise<boolean>(async (res) => {
@@ -519,12 +497,11 @@ export default function useAppData({ init, manifests, modLoaders }: Props) {
         appConfigPath,
         appConfig,
         modsPath,
-        modLoadersPath,
         gamePath,
         initialization,
         setCurrentTab,
         setGamePath,
-        getModLoaderById,
+        getLauncherById,
         installMod,
         updateMod,
         uninstallMod,

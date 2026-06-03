@@ -4,7 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runGame } from "./runGame";
 import { getIconPath } from "./utils";
@@ -87,7 +87,8 @@ function createMainWindow(): BrowserWindow {
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      devTools: true
     }
   });
 
@@ -103,6 +104,8 @@ function createMainWindow(): BrowserWindow {
       shell.openExternal(url);
     }
   });
+
+  win.webContents.openDevTools({ mode: "detach" });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (blockYoutube(url)) {
@@ -197,7 +200,7 @@ function initAutoUpdater() {
   if (app.isPackaged) {
     autoUpdater.setFeedURL({
       provider: "generic",
-      url: "https://gitlab.yasupa.de/nams/releases/-/raw/v3/launcher-updates/"
+      url: "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/"
     });
     autoUpdater.autoDownload = false;
     autoUpdater.fullChangelog = false;
@@ -296,8 +299,8 @@ async function isGameOpened(): Promise<boolean> {
   }
 
   try {
-    const { stdout } = await execFileAsync("tasklist", ["/FI", "IMAGENAME eq NieRAutomata.exe"]);
-    const opened = stdout.toLowerCase().includes("nierautomata.exe");
+    const { stdout } = await execFileAsync("tasklist", ["/FI", "IMAGENAME eq nams.exe"]);
+    const opened = stdout.toLowerCase().includes("nams.exe");
     return opened;
   } catch {
     return false;
@@ -362,6 +365,7 @@ function registerIpc(): void {
   });
 
   ipcMain.handle("fs:exists", async (_e, target: string) => existsSync(target));
+  ipcMain.handle("fs:rename", async (_e, oldPath: string, newPath: string) => fs.rename(oldPath, newPath));
   ipcMain.handle("fs:mkdir", async (_e, target: string) => fs.mkdir(target, { recursive: true }));
   ipcMain.handle("fs:readTextFile", async (_e, target: string) => fs.readFile(target, "utf8"));
   ipcMain.handle("fs:writeTextFile", async (_e, target: string, data: string) => fs.writeFile(target, data, "utf8"));
@@ -373,7 +377,7 @@ function registerIpc(): void {
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game":
-        runGame(String(payload.modLoaderPath ?? ""), String(payload.gameExePath ?? ""));
+        runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""));
         return null;
       case "open_devtools":
         getMainWindow().webContents.openDevTools({ mode: "detach" });

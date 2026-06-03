@@ -1,5 +1,5 @@
 import { fetch as tauriFetch } from '../tauri-compat/plugin-http';
-import { Manifest, ManifestRelease, ModLoaderManifest, ModManifest } from '../interfaces';
+import { Manifest, ManifestRelease, LauncherManifest, ModManifest } from '../interfaces';
 import { useEffect, useState } from 'react';
 import { core } from '../tauri-compat/api';
 
@@ -17,20 +17,13 @@ export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     }
 }
 
-interface Props {
-    useV3: boolean;
-}
-
-export default function useManifests(props?: Props) {
-
-    const useV3 = props?.useV3 || false;
-
+export default function useManifests() {
     const [manifestsState, setManifestsState] = useState<"loading" | "fetched" | "error">("loading");
     const [manifests, setManifests] = useState<ModManifest[]>([]);
-    const [modLoaders, setModLoaders] = useState<ModLoaderManifest[]>([]);
+    const [launchers, setLaunchers] = useState<LauncherManifest[]>([]);
 
     const fetchManifestsList = async (): Promise<Manifest[]> => {
-        const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/${useV3 ? "v3" : "v2"}/manifests.json`, { method: "GET" });
+        const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json`, { method: "GET" });
 
         try {
             const data = await response.json();
@@ -44,7 +37,7 @@ export default function useManifests(props?: Props) {
 
             setManifests(() => list.filter((item) => item.type === "mod"));
             setManifestsState(() => "fetched");
-            setModLoaders(() => list.filter((item) => item.type === "mod-loader"));
+            setLaunchers(() => list.filter((item) => item.type === "launcher"));
 
             console.log('[useManifests] fetchManifests allManifests: ', list);
         } catch (err) {
@@ -57,10 +50,10 @@ export default function useManifests(props?: Props) {
 
     useEffect(() => {
         setManifests([]);
-        setModLoaders([]);
+        setLaunchers([]);
         setManifestsState("loading");
         fetchManifests();
     }, []);
 
-    return { manifests, manifestsState, modLoaders, fetchManifests }
+    return { manifests, manifestsState, launchers, fetchManifests }
 }

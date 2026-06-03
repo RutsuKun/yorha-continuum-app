@@ -1,99 +1,74 @@
 import * as dialog from '../tauri-compat/plugin-dialog.ts';
 import * as updater from '../tauri-compat/plugin-updater.ts';
-import classNames from 'classnames';
-import logoNAO from './../assets/nier-automata-online-logo.png';
-import ModBox from '../components/mod-box';
 import nierAutomataBg from './../assets/bg.png';
-import useApi from '../hooks/use-api.tsx';
-import useAppData from '../hooks/use-app-data';
-import useManifests from '../hooks/use-manifests';
-import useOsType from '../hooks/use-os-type';
-import { app, core, webviewWindow } from '../tauri-compat/api.ts';
+import useApi, { CheckDiscordUser } from '../hooks/use-api.tsx';
+import useOsType from '../hooks/use-os-type.tsx';
+import { app, appWindow, core, webviewWindow } from '../tauri-compat/api.ts';
 import {
     Button,
-    Chip,
-    Image,
     Input,
     Modal,
     ModalBody,
     ModalContent,
     ModalFooter,
     ModalHeader,
-    Skeleton,
     Spinner,
-    useDisclosure,
-    User
+    useDisclosure
 } from '@nextui-org/react';
 import {
     IconCircleArrowDown,
-    IconExclamationMark,
     IconEyeFilled,
     IconFileSettings,
-    IconKey,
-    IconLogout,
     IconX
 } from '@tabler/icons-react';
 import { invoke } from '../tauri-compat/core.ts';
 import { listen, UnlistenFn } from '../tauri-compat/event.ts';
-import { PlayerInfo } from '../interfaces';
+import { PlayerInfo } from '../interfaces.ts';
 import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
 import { resolve } from '../tauri-compat/path.ts';
 import {
+    useContext,
     useEffect,
     useMemo,
     useRef,
     useState
 } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { useLogto } from '@logto/react';
-import { WebviewWindow } from '../tauri-compat/webviewWindow.ts';
-import { toast } from 'sonner';
+import Browse from '../components/browse.tsx';
+import Container from '../components/container.tsx';
+import { AppContext } from '../context.tsx';
+import ModView from '../components/mod-view/index.tsx';
+import SideNavigation from '../components/side-navigation/index.tsx';
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
-interface ProfileForm {
-    name: string;
-    username: string;
-}
-
-export default function MainScreen() {
+export default function MainV2Screen() {
     const mainRef = useRef<WebviewWindow>();
     // const overlayButtonRef = useRef<tauriWindow.WebviewWindow>();
     // const overlayRef = useRef<tauriWindow.WebviewWindow>();
 
     const [appVersion, setAppVersion] = useState<string>();
-    const [activeTab, setActiveTab] = useState("nao-pvp");
 
     const {
+        currentTab,
+        setCurrentTab,
         manifests,
-        manifestsState,
-        modLoaders,
-        fetchManifests
-    } = useManifests();
-
-    const {
+        fetchManifests,
         appConfig,
         appDataPath,
-        modLoadersPath,
         gamePath,
         initialization,
-        getModLoaderById,
-        installMod,
-        updateMod,
-        uninstallMod,
-        checkChecksumMod,
+        getLauncherById,
         setGamePath
-    } = useAppData({ init: true, manifests, modLoaders });
+    } = useContext(AppContext);
 
-    const { signOut } = useLogto();
     const api = useApi();
 
     const [isLoading, setIsLoading] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
-    const [discordUsername, setDiscordUsername] = useState<string>(null);
+    const [discordUser, setDiscordUser] = useState<CheckDiscordUser>(null);
 
     // const [appConfig, setAppConfig] = useState<AppConfig>();
 
-    const { isOpen: isSettingsOpen, onOpen: onSettingsOpen, onOpenChange: onSettingsOpenChange } = useDisclosure();
     const {
         isOpen: isUpdaterOpen,
         onOpen: onUpdaterOpen,
@@ -106,12 +81,7 @@ export default function MainScreen() {
         onOpenChange: onInitializationChange,
         onClose: onInitializationClose
     } = useDisclosure();
-    const {
-        isOpen: isProfileOpen,
-        onOpen: onProfileOpen,
-        onClose: onProfileClose,
-        onOpenChange: onProfileOpenChange
-    } = useDisclosure();
+
     const [updaterManifest, setUpdaterManifest] = useState<updater.Update>(null);
 
     const [_gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
@@ -119,19 +89,13 @@ export default function MainScreen() {
     const [__, setDiscordUsernameUnlistenFn] = useState<UnlistenFn>();
     const [___, setGameStatusUnlistenFn] = useState<UnlistenFn>();
 
-    const { control, setValue, watch, handleSubmit, reset } = useForm<ProfileForm>({
-        criteriaMode: "firstError",
-        mode: "onChange"
-    });
+
 
     const [isEasterEggActive, setIsEasterEggActive] = useState(false);
 
 
     const osType = useOsType();
 
-    const changeTab = (tab: string) => {
-        setActiveTab(tab);
-    }
 
     const openFileDialog = async () => {
         const selected = await dialog.open({
@@ -170,20 +134,26 @@ export default function MainScreen() {
             // }
 
             if (command === "GetPlayerInfo") {
-                if (!api.user) {
+                const isVip = discordUser && discordUser.hasPatreonRole;
+                const isDev = discordUser && discordUser.hasDeveloperRole;
+
+                if (!api.user && discordUser) {
                     sendIpcCommand("UpdatePlayerInfo", {
                         id: null,
-                        name: discordUsername ? discordUsername : null,
-                        avatar: null,
+                        name: `${discordUser.user.username} ${isVip ? "(VIP)" : isDev ? '(DEV)' : ''}`,
+                        avatar: discordUser.user.avatar,
                         country: null
                     } as PlayerInfo);
-                } else {
+                    return;
+                }
+                if (api.user) {
                     sendIpcCommand("UpdatePlayerInfo", {
                         id: api.user.sub,
-                        name: api.user.name ? api.user.name : api.user.username,
+                        name: `${api.user.name ? api.user.name : api.user.username} ${isVip ? "(VIP)" : isDev ? '(DEV)' : ''}`,
                         avatar: api.user.picture,
                         country: null
                     } as PlayerInfo);
+                    return;
                 }
             }
 
@@ -198,19 +168,47 @@ export default function MainScreen() {
         });
     }
 
-    const subscribeDiscordUsername = async () => {
-        const unlisten = await listen<string>("discord-username", (event) => {
-            if (event.payload && event.payload.length) {
-                setDiscordUsername((prev) => {
-                    if (prev !== event.payload) {
-                        console.log("[DISCORD USERNAME] ", event.payload);
-                        return event.payload;
-                    }
+    const subscribeDiscordUser = async () => {
+        let currentDiscordUser = discordUser;
 
-                    return prev;
-                });
+        const unlisten = await listen<{
+            id: string,
+            username: string
+        }>("discord-user", async (event) => {
+            if (event.payload) {
+
+                if (currentDiscordUser && currentDiscordUser.user.username === event.payload.username) {
+                    return;
+                }
+
+                console.log("[DISCORD USER] IPC", event.payload);
+
+                const user = await api.checkDiscordUserById(event.payload.id);
+
+                console.log("[DISCORD USER] checkDiscordUserById", user);
+
+                if (user && user.user) {
+                    setDiscordUser(() => user);
+                    currentDiscordUser = user;
+                } else {
+                    const newUser: any = {
+                        user: {
+                            id: event.payload.id,
+                            name: null,
+                            username: event.payload.username,
+                            avatar: null,
+                        },
+                        hasPatreonRole: false,
+                        hasDeveloperRole: false
+                    };
+
+                    setDiscordUser(() => newUser);
+                    currentDiscordUser = newUser;
+                }
+
             } else {
-                setDiscordUsername(() => null);
+                setDiscordUser(() => null);
+                currentDiscordUser = null;
             }
         });
 
@@ -245,15 +243,15 @@ export default function MainScreen() {
         });
     }
 
-    const runGame = async (modLoader: string) => {
+    const runGame = async (launcher: string) => {
         try {
-            const modLoaderPath = await resolve(modLoadersPath, getModLoaderById(modLoader).file);
+            const launcherExePath = await resolve(appDataPath, getLauncherById(launcher).file);
 
             const config = {
                 os: osType,
-                gameExePath: gamePath,
-                modLoaderPath
-            }
+                launcherExePath,
+                gameExePath: gamePath
+            } 
 
             console.log("[RUN GAME] ", config);
 
@@ -296,7 +294,7 @@ export default function MainScreen() {
 
 
         checkAppUpdate();
-        subscribeDiscordUsername();
+        subscribeDiscordUser();
         checkGameStatus();
     }
 
@@ -304,23 +302,13 @@ export default function MainScreen() {
         await updaterManifest.downloadAndInstall();
     }
 
-    const updateForm = () => {
-        if (api.user) {
-            reset();
-            setValue("name", api.user.name ?? "");
-            setValue("username", api.user.username ?? "");
-        }
-    }
-
     useEffect(() => {
-        updateForm();
-
         if (!core.isTauri()) {
             return;
         }
 
         subscribeIpcCommand();
-    }, [api.user, discordUsername]);
+    }, [api.user, discordUser]);
 
     useEffect(() => {
         init();
@@ -374,154 +362,9 @@ export default function MainScreen() {
         }
     }, [initialization])
 
-    const createAuthWindow = (): Promise<WebviewWindow> => {
-        return new Promise((resolve) => {
-            const webview = new WebviewWindow("auth", {
-                // "title": "Auth - NieR Automata: Online",
-                // "width": 900,
-                // "height": import.meta.env.PROD ? 600 : 710,
-                // "visible": true,
-                // "resizable": false,
-                // "focus": true,
-                // "skipTaskbar": false,
-                // "center": true,
-                // "parent": "main",
-                "url": import.meta.env.PROD ? "/auth" : "http://localhost:1420/auth"
-            });
-
-            webview.once('tauri://created', function () {
-                resolve(webview);
-            })
-        })
+    const createAuthWindow = ()=> {
+        appWindow.openAuthWindow();
     }
-
-    // const createOverlayWindow = (): Promise<tauriWindow.WebviewWindow> => {
-    //     return new Promise((resolve) => {
-    //         const webview = new WebviewWindow("overlay", {
-    //             title: "NAO - Overlay",
-    //             width: window.screen.width,
-    //             height: window.screen.height,
-    //             transparent: true,
-    //             decorations: false,
-    //             alwaysOnTop: true,
-    //             visible: false,
-    //             resizable: false,
-    //             skipTaskbar: true,
-    //             maximized: true,
-    //             fileDropEnabled: false,
-    //             x: 0,
-    //             y: 0
-    //         });
-    //
-    //         webview.once('tauri://created', function () {
-    //             resolve(webview);
-    //         })
-    //     })
-    // }
-    //
-    // const createOverlayButtonWindow = (activeGame: string): Promise<tauriWindow.WebviewWindow> => {
-    //     return new Promise((resolve) => {
-    //         const webview = new WebviewWindow("overlay-button", {
-    //             title: `NAO - Overlay Button | ${activeGame}`,
-    //             width: 100,
-    //             height: 100,
-    //             maxWidth: 100,
-    //             maxHeight: 100,
-    //             transparent: true,
-    //             decorations: false,
-    //             alwaysOnTop: true,
-    //             visible: false,
-    //             resizable: false,
-    //             skipTaskbar: true,
-    //             fileDropEnabled: false,
-    //             x: window.screen.width - 55 - 20,
-    //             y: 20
-    //         });
-    //
-    //         webview.once('tauri://created', function () {
-    //             resolve(webview);
-    //         })
-    //     })
-    // }
-
-    // const closeOverlay = async (overlay: tauriWindow.WebviewWindow, overlayButton: tauriWindow.WebviewWindow) => {
-    //     await overlay.hide();
-    //     await overlayButton.unminimize();
-    // }
-
-    // const toggleOverlay = async (overlay: tauriWindow.WebviewWindow, overlayButton: tauriWindow.WebviewWindow) => {
-    //     console.log('toggleOverlay');
-    //
-    //     const monitor = await currentMonitor();
-    //
-    //     const overlayVisible = await overlay.isVisible();
-    //
-    //     console.log('overlay visible', overlayVisible);
-    //
-    //     if (overlayVisible) {
-    //         await closeOverlay(overlay, overlayButton);
-    //     } else {
-    //         await overlayButton.minimize();
-    //
-    //         await overlay.setSize(new PhysicalSize(monitor.size.width, monitor.size.height));
-    //         await overlay.setPosition(new PhysicalPosition(0, 0));
-    //
-    //         setTimeout(async () => {
-    //             await overlay.show();
-    //             await overlay.setFocus();
-    //         }, 100);
-    //     }
-    // }
-
-    // const initOverlay = useCallback(async (debug = false) => {
-    //     const overlayButton = await createOverlayButtonWindow(activeGame);
-    //     const overlay = await createOverlayWindow();
-    //
-    //     overlayButtonRef.current = overlayButton;
-    //     overlayRef.current = overlay;
-    //
-    //     if (mainRef.current && !debug) {
-    //         await mainRef.current.hide();
-    //     }
-    //
-    //     await register("Insert", async () => {
-    //         toggleOverlay(overlay, overlayButton);
-    //     });
-    //
-    //     await overlayButton.setSize(new LogicalSize(55, 75));
-    //     await overlayButton.minimize();
-    //
-    //     setTimeout(async () => {
-    //         await overlayButton.show();
-    //         await overlayButton.unminimize();
-    //     }, 100);
-    //
-    // }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
-    //
-    // const clearOverlay = useCallback(async (debug = false) => {
-    //
-    //     const splash = await tauriWindow.getAll().find((w) => w.label === "splashscreen");
-    //
-    //     if (overlayButtonRef.current) {
-    //         await overlayButtonRef.current.minimize();
-    //         await overlayButtonRef.current.close();
-    //         overlayButtonRef.current = null;
-    //     }
-    //
-    //     if (overlayRef.current) {
-    //         await overlayRef.current.hide();
-    //         await overlayRef.current.close();
-    //         overlayRef.current = null;
-    //     }
-    //
-    //     if (mainRef.current && !debug && !splash) {
-    //         await mainRef.current.show();
-    //         await mainRef.current.setFocus();
-    //     }
-    //
-    //     unregister("Insert");
-    //
-    // }, [mainRef?.current, overlayRef?.current, overlayButtonRef?.current, activeGame]);
 
     // const onGameStatus = useCallback(async (status: "opened" | "closed") => {
     //     switch (status) {
@@ -555,9 +398,7 @@ export default function MainScreen() {
     //     setActiveTab(manifests[0].id);
     // }, [activeGame, manifests]);
 
-
-
-    const currentManifest = useMemo(() => manifests.length ? manifests.find((m) => m.id === activeTab) : null, [activeTab, manifests]);
+    const currentManifest = useMemo(() => manifests.length ? manifests.find((m) => currentTab.includes("mod") ? m.id === currentTab.replace("mod-", "") : null) : null, [currentTab, manifests]);
 
     const windowAction = async (action: "minimize" | "close") => {
         const main = webviewWindow.getCurrentWebviewWindow();
@@ -575,12 +416,12 @@ export default function MainScreen() {
         <>
             <div data-tauri-drag-region className='top-0 z-20 fixed w-full h-6'></div>
             <div
-                className={classNames("flex gap-4 app-legacy p-2 rounded-xl overflow-hidden nier-automata h-screen")}
-                // style={{
-                //     height: `calc(100vh - ${getTitleVarHeightByOsType()})`,
-                // }}
+                className="app"
+            // style={{
+            //     height: `calc(100vh - ${getTitleVarHeightByOsType()})`,
+            // }}
             >
-                <div
+                {/* <div
                     className="bg-dark rounded-xl w-full h-full overflow-hidden app-bg"
                     // style={import.meta.env.MODE !== "production" ? {
                     //     willChange: "auto",
@@ -591,7 +432,7 @@ export default function MainScreen() {
                     // } : null}
                 >
                     <img src={nierAutomataBg} className='select-none' />
-                </div>
+                </div> */}
 
                 {
                     osType === "windows" ? (
@@ -620,157 +461,119 @@ export default function MainScreen() {
                     ) : null
                 }
 
-                <div
-                    className={classNames("flex flex-col justify-between items-center gap-4 p-2 rounded-xl w-[250px] min-w-[250px] h-full nav", {
-                        "pt-4": osType === "macos"
-                    })}
-                >
+                <SideNavigation
+                    isLoading={isLoading}
+                    createAuthWindow={createAuthWindow}
+                    discordUser={discordUser}
+                />
 
-                    <div className='flex flex-col items-center gap-2 w-full select-none'>
-                        <Image className='my-2 w-[235px]' radius='none' src={logoNAO} data-tauri-drag-region />
-
-                        {import.meta.env.MODE !== "production" ? (
-                            <div
-                                className='flex justify-center items-center p-[5px_5px] rounded-lg w-full font-bold text-sm'
-                                style={{
-                                    fontFamily: "Open Sans",
-                                    background: "repeating-linear-gradient(-45deg, rgba(243, 104, 18, 0.90), rgba(243, 104, 18, 0.90) 6px, rgba(243, 104, 18, 0.70) 6px, rgba(243, 104, 18, 0.70) 12px)"
-                                }}
-                            >
-                                <IconExclamationMark />
-                                {import.meta.env.MODE.toUpperCase()}
-                                <IconExclamationMark />
-                            </div>
-                        ) : null}
-                    </div>
-
-                    <div className="flex flex-col gap-3 w-full overflow-auto">
-                        {
-                            manifests.length ? manifests.map((manifest) => (
-                                <Button
-                                    className={classNames("tab-button justify-between min-h-10 h-10 min-w-0 truncate", manifest.id === activeTab ? "active" : null)}
-                                    variant="solid"
-                                    isDisabled={isLoading}
-                                    onPress={() => changeTab(manifest.id)}
-                                    key={manifest.id}
-                                    radius='sm'
-                                    title={manifest.name}
-                                >
-                                    <div className='flex flex-col items-start gap-0.5 w-full min-w-0'>
-                                        <span className='w-full text-left truncate'>
-                                            {manifest.name}
-                                        </span>
+                <div className="container" style={{
+                    // @ts-ignore
+                    "--container-bg": `url(${nierAutomataBg})`
+                }}>
+                    {
+                        currentTab === "browse" ? (
+                            <Container title='Browse mods'>
+                                <Browse
+                                    manifests={manifests}
+                                />
+                            </Container>
+                        ) : currentTab === "settings" ? (
+                            <Container title='Settings'>
+                                <div className='flex flex-col gap-4 max-w-[500px]'>
+                                    {isEasterEggActive ? (
+                                        <Button
+                                            className='tab-button'
+                                            onPress={() => invoke('open_devtools')}
+                                        >
+                                            Open DevTools
+                                        </Button>
+                                    ) : null}
+                                    {isEasterEggActive ? (
+                                        <Input
+                                            label="Build MODE"
+                                            defaultValue={import.meta.env.MODE}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                    ) : null}
+                                    {isEasterEggActive ? (
+                                        <Input
+                                            label="Meta URL"
+                                            defaultValue={import.meta.url}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                    ) : null}
+                                    {isEasterEggActive ? (
+                                        <Input
+                                            label="Location HREF"
+                                            defaultValue={window.location.href}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                    ) : null}
+                                    <div className="flex gap-2">
+                                        <Input
+                                            label="App Data Path"
+                                            defaultValue={appDataPath}
+                                            isDisabled
+                                            size="sm"
+                                        />
+                                        <Button
+                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
+                                            size="lg"
+                                            isIconOnly
+                                            radius="sm"
+                                            onPress={() => invoke("open_folder", { path: appDataPath })}
+                                        >
+                                            <IconEyeFilled
+                                                size={24}
+                                            />
+                                        </Button>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <Input
+                                            label="Nier Automata Path"
+                                            value={gamePath}
+                                            isDisabled
+                                            size="sm"
+                                            title={gamePath}
+                                        />
+                                        <Button
+                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
+                                            size="lg"
+                                            isIconOnly
+                                            radius="sm"
+                                            onPress={openFileDialog}
+                                        >
+                                            <IconFileSettings
+                                                size={24}
+                                            />
+                                        </Button>
                                     </div>
 
-                                    {!manifest.variations.length ? <Chip
-                                        className={classNames("tab-button chip", manifest.id !== activeTab ? "active" : null)}
-                                        size='sm'
-                                        radius='sm'
-                                    >
-                                        Soon
-                                    </Chip> : null}
-                                </Button>
-                            )) : manifestsState === "loading" ? Array.from({ length: 3 }).map((_, index) => <Skeleton
-                                className='rounded-lg w-full h-10 skeleton' key={"skeleton-" + index} />) : (
-                                <div className='text-center'>No mods</div>
-                            )
-                        }
-                    </div>
-
-                    <div className="flex flex-col justify-between gap-3 w-full">
-
-
-                        {/*{!isOverlay ? <div className="flex flex-wrap justify-between gap-2">*/}
-
-                        {/*    {import.meta.env.DEV ? (*/}
-                        {/*        <div className='flex justify-center gap-1 w-full'>*/}
-                        {/*            <Button*/}
-                        {/*                className="flex-1 tab-button"*/}
-                        {/*                radius="sm"*/}
-                        {/*                size="sm"*/}
-                        {/*                onClick={() => initOverlay(true)}*/}
-                        {/*            >*/}
-                        {/*                Init Overlay*/}
-                        {/*            </Button>*/}
-
-                        {/*            <Button*/}
-                        {/*                className="flex-1 tab-button"*/}
-                        {/*                radius="sm"*/}
-                        {/*                size="sm"*/}
-                        {/*                onClick={() => clearOverlay(true)}*/}
-                        {/*            >*/}
-                        {/*                Clear Overlay*/}
-                        {/*            </Button>*/}
-                        {/*        </div>*/}
-                        {/*    ) : null}*/}
-
-                        {/*</div> : null}*/}
-
-                        {
-                            (!api.user) ? (
-                                <Button className='tab-button' size='sm' radius='sm' onPress={() => createAuthWindow()}>
-                                    <IconKey size={18} />
-                                    Sign In
-                                </Button>
-                            ) : (
-                                <div className='flex flex-row gap-2'>
-                                    <User
-                                        avatarProps={{
-                                            src: api.user.picture,
-                                            style: {
-                                                width: "24px",
-                                                minWidth: "24px",
-                                                height: "24px",
-                                                minHeight: "24px"
-                                            }
-                                        }}
-                                        className="justify-between p-2 w-full min-w-0 font-bold truncate transition-transform cursor-pointer select-none tab-button"
-                                        classNames={{
-                                            wrapper: "w-full truncate",
-                                            name: "mr-2 truncate min-w-0 w-full text-center"
-                                        }}
-                                        name={api.user.name ? api.user.name : api.user.username}
-                                        onClick={() => onProfileOpen()}
-                                        as={Button}
-                                    />
-
-                                    <Button
-                                        size='md'
-                                        radius='sm'
-                                        className='p-2 !aspect-square tab-button'
-                                        // isDisabled={!formState.isValid}
-                                        onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:1420")}
-                                        isIconOnly
-                                    >
-                                        <IconLogout size={18} />
-                                    </Button>
+                                    {isEasterEggActive ? (
+                                        <code className='text-sm'>
+                                            <pre className='text-wrap'>
+                                                {JSON.stringify(appConfig, null, 4)}
+                                            </pre>
+                                        </code>
+                                    ) : null}
                                 </div>
-                            )
-                        }
-
-                    </div>
-
-                </div>
-
-                <div className="flex flex-col gap-4 pl-0 w-full h-full">
-                    {activeTab ? (
-                        <ModBox
-                            appConfig={appConfig}
-                            manifest={currentManifest}
-                            isGameInitializing={isGameInitializing}
-                            isGameOpened={isGameOpened}
-                            gamePath={gamePath}
-                            isLoading={isLoading}
-                            getModLoaderById={getModLoaderById}
-                            installMod={installMod}
-                            updateMod={updateMod}
-                            uninstallMod={uninstallMod}
-                            checkChecksumMod={checkChecksumMod}
-                            setLoading={setIsLoading}
-                            runGame={runGame}
-                            openSettings={onSettingsOpen}
-                        />
-                    ) : null}
+                            </Container>
+                        ) : currentTab && currentManifest ? (
+                            <ModView
+                                manifest={currentManifest}
+                                isGameInitializing={isGameInitializing}
+                                isGameOpened={isGameOpened}
+                                isLoading={isLoading}
+                                setLoading={setIsLoading}
+                                openSettings={() => setCurrentTab("settings")}
+                                runGame={runGame}
+                                key={`mod-view-${currentManifest.id}`}
+                            />
+                        ) : null}
                 </div>
 
                 {appVersion ? (
@@ -783,99 +586,6 @@ export default function MainScreen() {
                     </div>
                 ) : null}
             </div>
-
-
-            {/* SETTINGS MODAL */}
-            <Modal
-                className="nier-automata"
-                classNames={{ base: "modal" }}
-                isOpen={isSettingsOpen}
-                onOpenChange={onSettingsOpenChange}
-                scrollBehavior="inside"
-                closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
-            >
-                <ModalContent>
-                    {() => (
-                        <>
-                            <ModalHeader className="flex flex-col justify-center items-center gap-1 p-2 h-12">
-                                <span className="h-6">Settings</span>
-                            </ModalHeader>
-                            <ModalBody className="p-4 pt-2">
-                                {isEasterEggActive ? (
-                                    <Button
-                                        onPress={() => invoke('open_devtools')}
-                                    >
-                                        Open DevTools
-                                    </Button>
-                                ) : null}
-                                {isEasterEggActive ? (
-                                    <Input
-                                        label="Build MODE"
-                                        defaultValue={import.meta.env.MODE}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                ) : null}
-                                {isEasterEggActive ? (
-                                    <Input
-                                        label="Meta URL"
-                                        defaultValue={import.meta.url}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                ) : null}
-                                {isEasterEggActive ? (
-                                    <Input
-                                        label="Location HREF"
-                                        defaultValue={window.location.href}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                ) : null}
-                                <div className="flex gap-2">
-                                    <Input
-                                        label="App Data Path"
-                                        defaultValue={appDataPath}
-                                        isDisabled
-                                        size="sm"
-                                    />
-                                    <Button
-                                        className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                        size="lg"
-                                        isIconOnly
-                                        radius="sm"
-                                        onPress={() => invoke("open_folder", { path: appDataPath })}
-                                    >
-                                        <IconEyeFilled
-                                            size={24}
-                                        />
-                                    </Button>
-                                </div>
-                                <div className="flex gap-2">
-                                    <Input
-                                        label="Nier Automata Path"
-                                        value={gamePath}
-                                        isDisabled
-                                        size="sm"
-                                        title={gamePath}
-                                    />
-                                    <Button
-                                        className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                        size="lg"
-                                        isIconOnly
-                                        radius="sm"
-                                        onPress={openFileDialog}
-                                    >
-                                        <IconFileSettings
-                                            size={24}
-                                        />
-                                    </Button>
-                                </div>
-                            </ModalBody>
-                        </>
-                    )}
-                </ModalContent>
-            </Modal>
 
             {/* INITIALIZATION MODAL */}
             <Modal
@@ -936,96 +646,6 @@ export default function MainScreen() {
                                     Update Launcher
                                 </Button>
                             </ModalFooter>
-                        </>
-                    )}
-                </ModalContent>
-            </Modal>
-
-            {/* PROFILE MODAL */}
-            <Modal
-                className="nier-automata"
-                classNames={{ base: "modal !my-2" }}
-                isOpen={isProfileOpen}
-                onOpenChange={onProfileOpenChange}
-                onClose={() => { onProfileClose(); api.fetchUser(); }}
-                scrollBehavior="inside"
-                size='xs'
-                closeButton={
-                    <Button
-                        variant="bordered"
-                        size="sm"
-                        isIconOnly
-                        className='top-2 right-2 z-50 absolute'
-                        style={{ zIndex: "16" }}
-                    >
-                        <IconX />
-                    </Button>
-                }
-            >
-                <ModalContent>
-                    {() => (
-                        <>
-                            <ModalHeader className="flex flex-col justify-center items-center gap-1 p-2 h-12">
-                                <span className="h-6">Profile</span>
-                            </ModalHeader>
-                            <ModalBody className="gap-1 p-4 pt-2">
-
-                                <Controller
-                                    control={control}
-                                    name='name'
-                                    render={({ field }) => (
-                                        <Input
-                                            label="Name"
-                                            size='sm'
-                                            type='text'
-                                            description={<span className='font-bold text-dark'>Name overwrites the username</span>}
-                                            {...field}
-                                        />
-                                    )}
-                                />
-
-                                <Controller
-                                    control={control}
-                                    name='username'
-                                    rules={{
-                                        required: {
-                                            value: true,
-                                            message: "Username is required"
-                                        }
-                                    }}
-                                    render={({ field, fieldState }) => (
-                                        <Input
-                                            label="Username"
-                                            size='sm'
-                                            type='text'
-                                            isRequired
-                                            isInvalid={fieldState.invalid}
-                                            errorMessage={fieldState.error?.message}
-                                            {...field}
-                                        />
-                                    )}
-                                />
-
-                                <Button
-                                    size='sm'
-                                    className='mt-3 active tab-button'
-                                    // isDisabled={!formState.isValid}
-                                    onPress={
-                                        () => handleSubmit(async () => {
-                                            await api.updateUser(watch());
-                                            onProfileClose();
-                                            toast.success("Profile updated successfully");
-                                        },
-                                            (errors) => {
-                                                if (errors.username) {
-                                                    toast.error(errors.username.message);
-                                                }
-                                            })()
-                                    }
-                                >
-                                    Save
-                                </Button>
-                            </ModalBody>
                         </>
                     )}
                 </ModalContent>

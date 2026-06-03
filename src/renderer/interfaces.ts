@@ -9,15 +9,11 @@ interface ModManifestBase {
     id: string;
 }
 
-export interface ModLoaderManifest extends ModManifestBase {
-    type: "mod-loader";
+export interface LauncherManifest extends ModManifestBase {
+    type: "launcher";
     file: string;
     release: string;
     url: string;
-    launch: {
-        file: string;
-        url: string;
-    };
 }
 
 export interface ModManifest extends ModManifestBase {
@@ -55,7 +51,7 @@ export interface ModManifestVariation {
     name: string;
     description: string;
     default: boolean;
-    modLoader: string;
+    launcher: string;
     news: string;
     updates: string;
     release: string;
@@ -68,7 +64,7 @@ export interface ManifestRelease {
     checksum: string;
 }
 
-export type Manifest = ModLoaderManifest | ModManifest;
+export type Manifest = LauncherManifest | ModManifest;
 
 export type ModManifestLinkType = ModManifestLink | ModManifestModal;
 

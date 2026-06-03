@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   relaunch: () => ipcRenderer.invoke("process:relaunch"),
   exit: () => ipcRenderer.invoke("process:exit"),
   fsExists: (target: string) => ipcRenderer.invoke("fs:exists", target),
+  fsRename: (oldPath: string, newPath: string) => ipcRenderer.invoke("fs:rename", oldPath, newPath),
   fsReadText: (target: string) => ipcRenderer.invoke("fs:readTextFile", target),
   fsWriteText: (target: string, data: string) => ipcRenderer.invoke("fs:writeTextFile", target, data),
   fsWriteBinary: (target: string, data: number[]) => ipcRenderer.invoke("fs:writeFile", target, data),

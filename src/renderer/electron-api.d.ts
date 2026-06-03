@@ -19,6 +19,7 @@ declare global {
       relaunch: () => Promise<void>;
       exit: () => Promise<void>;
       fsExists: (target: string) => Promise<boolean>;
+      fsRename: (oldPath: string, newPath: string) => Promise<void>;
       fsReadText: (target: string) => Promise<string>;
       fsWriteText: (target: string, data: string) => Promise<void>;
       fsWriteBinary: (target: string, data: number[]) => Promise<void>;

@@ -1,4 +1,4 @@
-import { IconHome, IconVideo } from "@tabler/icons-react";
+import { IconHome } from "@tabler/icons-react";
 import { Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "../../interfaces";
 import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Chip } from "@nextui-org/react";
@@ -30,7 +30,7 @@ interface IModView {
     isLoading: boolean;
     setLoading: (loading: boolean) => void;
     openSettings: () => void;
-    runGame: (modLoader: string) => void;
+    runGame: (launcher: string) => void;
 }
 
 export default function ModView({ manifest, isGameInitializing, isGameOpened, isLoading, setLoading, openSettings, runGame }: IModView) {
@@ -42,7 +42,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
     const [activeTab, setActiveTab] = useState("mod");
 
-    const { appConfig, gamePath, getModLoaderById, installMod, updateMod, uninstallMod } = useContext(AppContext);
+    const { appConfig, gamePath, getLauncherById, installMod, updateMod, uninstallMod } = useContext(AppContext);
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -50,7 +50,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     const [downloadProgress, setDownloadProgress] = useState<DownloadProgress>(null);
 
     const [release, setRelease] = useState<ManifestRelease>(null);
-    const [modLoaderRelease, setModLoaderRelease] = useState<ManifestRelease>(null);
+    const [launcherRelease, setLauncherRelease] = useState<ManifestRelease>(null);
 
     const installedMod = useMemo(() => {
         if (!appConfig || !manifest) {
@@ -70,25 +70,23 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         return manifest.variations.find((v) => v.id === installedMod.variation)
     }, [installedMod, manifest]);
 
-    const installedModLoader = useMemo(() => {
+    const installedLauncher = useMemo(() => {
         if (!appConfig || !manifest || !variation) {
             return null;
         }
 
-        return appConfig.installed.modLoaders.find((m) => m.id === variation.modLoader)
+        return appConfig.installed.launchers.find((m) => m.id === variation.launcher)
     }, [manifest, variation, appConfig, appConfig?.installed]);
 
-    const isInstalled = useMemo(() => appConfig && manifest ? !!appConfig.installed.mods.find((m) => m.id === manifest.id) : false, [manifest, appConfig]);
+    const hasLauncherUpdate = useMemo(() => {
+        const launcher = installedLauncher ? getLauncherById(installedLauncher.id) : null;
 
-    const hasModLoaderUpdate = useMemo(() => {
-        const modLoader = installedModLoader ? getModLoaderById(installedModLoader.id) : null;
-
-        if (!modLoader || !modLoaderRelease) {
+        if (!launcher || !launcherRelease) {
             return false;
         }
 
-        return installedModLoader ? installedModLoader.version !== modLoaderRelease.version : false
-    }, [installedMod, manifest, modLoaderRelease]);
+        return installedLauncher ? installedLauncher.version !== launcherRelease.version : false
+    }, [installedMod, manifest, launcherRelease]);
 
     const isReleased = useMemo(() => manifest ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
     const hasUpdate = useMemo(() => {
@@ -103,12 +101,12 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
     // const osType = useOsType();
 
-    const modLoader = useMemo(() => {
+    const launcher = useMemo(() => {
         if (!manifest || !appConfig || !variation) {
             return null;
         }
 
-        return getModLoaderById(variation.modLoader);
+        return getLauncherById(variation.launcher);
     }, [manifest, variation, appConfig, appConfig?.installed]);
 
     const onDownloadProgress: OnProgressFn = (percent, downloaded, total) => {
@@ -144,7 +142,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                     break;
                 case "update":
                     setIsDownloading(() => true);
-                    await updateMod(manifest, variation, hasModLoaderUpdate, onDownloadProgress);
+                    await updateMod(manifest, variation, hasLauncherUpdate, onDownloadProgress);
                     setIsDownloading(() => false);
                     break;
             }
@@ -155,7 +153,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
             setIsDownloading(() => false);
             setIsUninstalling(() => false);
         }
-    }, [manifest, hasModLoaderUpdate, appConfig]);
+    }, [manifest, hasLauncherUpdate, appConfig]);
 
     const menu = useMemo((): ModViewNavigationItem[] => {
         const list = [
@@ -200,17 +198,17 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         } catch (error) { }
     }
 
-    const fetchModLoaderRelease = async () => {
+    const fetchLauncherRelease = async () => {
         try {
-            const release = await fetchRelease(modLoader.release);
-            setModLoaderRelease(() => release);
+            const release = await fetchRelease(launcher.release);
+            setLauncherRelease(() => release);
         } catch (error) { }
     }
 
     useEffect(() => {
         if (!variation) {
             setRelease(() => null);
-            setModLoaderRelease(() => null);
+            setLauncherRelease(() => null);
             return;
         }
 
@@ -222,8 +220,8 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
             return;
         }
 
-        fetchModLoaderRelease();
-    }, [manifest, modLoader]);
+        fetchLauncherRelease();
+    }, [manifest, launcher]);
 
     useEffect(() => {
         setActiveTab("mod");
@@ -286,7 +284,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                 {import.meta.env.MODE !== "production" ? (
                                     <>
                                         {
-                                            isInstalled ? (
+                                            installedMod ? (
                                                 <>
                                                     <div className='flex flex-row gap-2 mt-4 w-full'>
                                                         <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
@@ -302,16 +300,16 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                             <pre style={{ fontSize: "8px" }}>
                                                                 ID: {variation?.id} <br />
                                                                 NAME: {variation?.name} <br />
-                                                                MOD LOADER: {variation?.modLoader}<br />
+                                                                LAUNCHER: {variation?.launcher}<br />
                                                             </pre>
                                                         </div>
 
                                                         <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
-                                                            <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod Loader</span>
+                                                            <span className='font-bold text-center' style={{ fontSize: "8px" }}>Launcher</span>
                                                             <pre style={{ fontSize: "8px" }}>
-                                                                ID: {modLoader?.id} <br />
-                                                                RELEASE: {modLoader?.release} <br />
-                                                                FILE: {modLoader?.file}<br />
+                                                                ID: {launcher?.id} <br />
+                                                                RELEASE: {launcher?.release} <br />
+                                                                FILE: {launcher?.file}<br />
                                                             </pre>
                                                         </div>
 
@@ -319,7 +317,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                             <span className='font-bold text-center' style={{ fontSize: "8px" }}>Releases</span>
                                                             <pre style={{ fontSize: "8px" }}>
                                                                 MOD VERSION: {release?.version} <br />
-                                                                MOD LOADER VERSION: {modLoaderRelease?.version} <br />
+                                                                LAUNCHER VERSION: {launcherRelease?.version} <br />
                                                             </pre>
                                                         </div>
 
@@ -327,7 +325,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                             <span className='font-bold text-center' style={{ fontSize: "8px" }}>Installed</span>
                                                             <pre style={{ fontSize: "8px" }}>
                                                                 MOD VERSION: {installedMod?.version} - {installedMod?.variation} <br />
-                                                                MOD LOADER VERSION: {installedModLoader?.version} - {installedModLoader?.id} <br />
+                                                                LAUNCHER VERSION: {installedLauncher?.version} - {installedLauncher?.id} <br />
                                                             </pre>
                                                         </div>
                                                     </div>
@@ -345,7 +343,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
                                         <div className="flex gap-2 mt-4">
                                             <Chip
-                                                color={isInstalled ? "success" : "danger"}
+                                                color={installedMod ? "success" : "danger"}
                                                 variant="solid"
                                                 size="md"
                                             >
@@ -353,11 +351,11 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                             </Chip>
 
                                             <Chip
-                                                color={installedModLoader ? "success" : "danger"}
+                                                color={installedLauncher ? "success" : "danger"}
                                                 variant="solid"
                                                 size="md"
                                             >
-                                                Mod loader installed
+                                                Launcher installed
                                             </Chip>
 
                                             <Chip
@@ -369,11 +367,11 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                             </Chip>
 
                                             <Chip
-                                                color={hasModLoaderUpdate ? "success" : "danger"}
+                                                color={hasLauncherUpdate ? "success" : "danger"}
                                                 variant="solid"
                                                 size="md"
                                             >
-                                                Mod loader update
+                                                Launcher update
                                             </Chip>
 
                                             <Chip
@@ -394,18 +392,17 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                 variation={variation}
                                 appConfig={appConfig}
                                 gamePath={gamePath}
-                                isInstalled={isInstalled}
                                 hasUpdate={hasUpdate}
-                                hasModLoaderUpdate={hasModLoaderUpdate}
+                                hasLauncherUpdate={hasLauncherUpdate}
                                 installedMod={installedMod}
-                                installedModLoader={installedModLoader}
+                                installedLauncher={installedLauncher}
                                 isReleased={isReleased}
                                 isUninstalling={isUninstalling}
                                 isDownloading={isDownloading}
                                 downloadProgress={downloadProgress}
                                 canRunGame={canRunGame}
                                 isGameOpened={isGameOpened}
-                                getModLoaderById={getModLoaderById}
+                                getLauncherById={getLauncherById}
                                 onAction={onAction}
                                 runGame={runGame}
                                 openSettings={openSettings}

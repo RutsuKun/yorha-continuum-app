@@ -3,9 +3,10 @@ import { existsSync } from "fs";
 import * as path from "path";
 
 export async function runGame(
-    modLoaderPath: string,
+    launcherExePath: string,
     gameExePath: string
 ): Promise<void> {
+    const launcherPath = path.resolve(launcherExePath);
     const gamePath = path.dirname(gameExePath);
 
     const appdata = process.env.APPDATA;
@@ -14,25 +15,19 @@ export async function runGame(
         return;
     }
 
-    const launchNier = path.join(appdata, "nao-app", "launch_nier.exe");
-
-    if (!existsSync(launchNier)) {
-        console.error(`launch_nier.exe not found at: ${launchNier}`);
+    if (!existsSync(launcherPath)) {
+        console.error(`launcher not found at: ${launcherExePath}`);
         return;
     }
 
     const args = [
-        "--modloader-dll",
-        modLoaderPath,
-        "--nier-exe-path",
-        gamePath,
-        "--is-launched-via-launcher",
-        "true",
+        "--nier-path",
+        gamePath
     ];
 
-    console.log(`Running: ${launchNier} with args:`, args);
+    console.log(`Running: ${launcherPath} with args:`, args);
 
-    const child = spawn(launchNier, args, {
+    const child = spawn(launcherPath, args, {
         windowsHide: true, // odpowiednik creation_flags(0x08000000)
         detached: true,
         stdio: "ignore",
@@ -41,8 +36,8 @@ export async function runGame(
     child.unref();
 
     child.on("error", (err) => {
-        console.error("launch_nier.exe run error:", err);
+        console.error("launcher run error:", err);
     });
 
-    console.log(`launch_nier.exe running (pid ${child.pid})`);
+    console.log(`launcher running (pid ${child.pid})`);
 }

@@ -1,5 +1,5 @@
 {
-  "name": "nao-app",
+  "name": "yorha-continuum-app",
   "private": true,
   "version": "1.6.9",
   "type": "commonjs",
@@ -102,7 +102,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://gitlab.yasupa.de/nams/releases/-/raw/v3/launcher-updates/"
+        "url": "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/"
       }
     ]
   }
