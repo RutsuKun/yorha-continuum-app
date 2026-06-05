@@ -21,6 +21,52 @@ let startTime: number | null = null;
 const execFileAsync = promisify(execFile);
 const windows = new Map<string, BrowserWindow>();
 
+function restoreAndFocusWindow(win: BrowserWindow): void {
+  if (win.isDestroyed()) {
+    return;
+  }
+
+  if (win.isMinimized()) {
+    win.restore();
+  }
+
+  if (!win.isVisible()) {
+    win.show();
+  }
+
+  win.moveTop();
+  win.focus();
+}
+
+function restoreExistingInstance(): void {
+  const main = windows.get("main");
+  if (main && !main.isDestroyed() && (main.isVisible() || main.isMinimized())) {
+    restoreAndFocusWindow(main);
+    return;
+  }
+
+  const splash = windows.get("splash");
+  if (splash && !splash.isDestroyed()) {
+    restoreAndFocusWindow(splash);
+    return;
+  }
+
+  if (main && !main.isDestroyed()) {
+    restoreAndFocusWindow(main);
+    return;
+  }
+
+  const availableWindow = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
+  if (availableWindow) {
+    restoreAndFocusWindow(availableWindow);
+    return;
+  }
+
+  if (app.isReady()) {
+    restoreAndFocusWindow(createMainWindow());
+  }
+}
+
 function getRendererUrl(windowLabel: string, route?: string): string {
   const baseUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : `app://renderer/index.html`;
   const url = new URL(baseUrl);
@@ -395,25 +441,35 @@ function registerIpc(): void {
   });
 }
 
-app.whenReady().then(() => {
+const gotTheLock = app.requestSingleInstanceLock();
 
-  protocol.handle('app', (request) => {
-    const url = request.url.replace('app://', '');
-    const filePath = path.join(__dirname, "..", url)
-    return net.fetch('file://' + filePath);
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    restoreExistingInstance();
   });
 
-  registerIpc();
-  createSplashWindow();
-  createMainWindow();
-  initAutoUpdater();
+  app.whenReady().then(() => {
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
-    }
+    protocol.handle('app', (request) => {
+      const url = request.url.replace('app://', '');
+      const filePath = path.join(__dirname, "..", url)
+      return net.fetch('file://' + filePath);
+    });
+
+    registerIpc();
+    createSplashWindow();
+    createMainWindow();
+    initAutoUpdater();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow();
+      }
+    });
   });
-});
+}
 
 app.on("window-all-closed", () => {
   // if (process.platform !== "darwin") {
