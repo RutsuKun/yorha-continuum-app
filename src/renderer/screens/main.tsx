@@ -1,5 +1,4 @@
 import * as dialog from '../tauri-compat/plugin-dialog.ts';
-import * as updater from '../tauri-compat/plugin-updater.ts';
 import nierAutomataBg from './../assets/bg.png';
 import useApi, { CheckDiscordUser } from '../hooks/use-api.tsx';
 import useOsType from '../hooks/use-os-type.tsx';
@@ -39,6 +38,7 @@ import { AppContext } from '../context.tsx';
 import ModView from '../components/mod-view/index.tsx';
 import SideNavigation from '../components/side-navigation/index.tsx';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { useUpdater } from '../hooks/use-updater.ts';
 
 export default function MainScreen() {
     const mainRef = useRef<WebviewWindow>();
@@ -61,6 +61,14 @@ export default function MainScreen() {
     } = useContext(AppContext);
 
     const api = useApi();
+    const {
+        status: updaterStatus,
+        progress: updaterProgress,
+        info: updaterInfo,
+        check: checkUpdater,
+        download: downloadUpdate,
+        install: installUpdate
+    } = useUpdater();
 
     const [isLoading, setIsLoading] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
@@ -81,9 +89,6 @@ export default function MainScreen() {
         onOpenChange: onInitializationChange,
         onClose: onInitializationClose
     } = useDisclosure();
-
-    const [updaterManifest, setUpdaterManifest] = useState<updater.Update>(null);
-
     const [_gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
     const [_, setUnlistenIpcCommand] = useState<UnlistenFn>();
     const [__, setDiscordUsernameUnlistenFn] = useState<UnlistenFn>();
@@ -251,7 +256,7 @@ export default function MainScreen() {
                 os: osType,
                 launcherExePath,
                 gameExePath: gamePath
-            } 
+            }
 
             console.log("[RUN GAME] ", config);
 
@@ -272,16 +277,7 @@ export default function MainScreen() {
             return;
         }
 
-        const result = await updater.check();
-
-        console.log('[APP UPDATER] result', result);
-        if (result && result.available) {
-            setUpdaterManifest(result);
-            onUpdaterOpen();
-        } else {
-            setUpdaterManifest(null);
-            onUpdaterClose();
-        }
+        checkUpdater();
     }
 
     const init = async () => {
@@ -299,8 +295,22 @@ export default function MainScreen() {
     }
 
     const updateLauncher = async () => {
-        await updaterManifest.downloadAndInstall();
+        downloadUpdate();
     }
+
+    useEffect(() => {
+        if (updaterStatus === "available" && updaterInfo) {
+            onUpdaterOpen();
+        }
+
+        if (updaterStatus === "not-available") {
+            onUpdaterClose();
+        }
+
+        if (updaterStatus === "downloaded") {
+            installUpdate();
+        }
+    }, [updaterStatus, updaterInfo]);
 
     useEffect(() => {
         if (!core.isTauri()) {
@@ -362,7 +372,7 @@ export default function MainScreen() {
         }
     }, [initialization])
 
-    const createAuthWindow = ()=> {
+    const createAuthWindow = () => {
         appWindow.openAuthWindow();
     }
 
@@ -636,14 +646,19 @@ export default function MainScreen() {
                                 <p>The new update is available for download</p>
 
                                 <div className="flex flex-col gap-1">
-                                    <p><b>Version:</b> {appVersion} {'->'} {updaterManifest.version}</p>
+                                    <p><b>Version:</b> {appVersion} {'->'} {updaterInfo?.version}</p>
                                     <p><b>Notes:</b></p>
-                                    <p dangerouslySetInnerHTML={{ __html: updaterManifest.body }}></p>
+                                    <p dangerouslySetInnerHTML={{ __html: updaterInfo?.notes ?? "" }}></p>
                                 </div>
                             </ModalBody>
                             <ModalFooter className="justify-center">
-                                <Button color="primary" className="active tab-button" onPress={updateLauncher}>
-                                    Update Launcher
+                                <Button
+                                    color="primary"
+                                    className="active tab-button"
+                                    onPress={updateLauncher}
+                                    isLoading={!!updaterProgress}
+                                >
+                                    {updaterProgress ? "Updating" : "Update"}
                                 </Button>
                             </ModalFooter>
                         </>
