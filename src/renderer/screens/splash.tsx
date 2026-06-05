@@ -82,7 +82,6 @@ export default function SplashScreen() {
 
     return (
         <div
-            data-tauri-drag-region
             className={
                 classNames("flex flex-col items-center rounded-md w-full min-h-screen select-none nier-automata transition-all relative",
                     (info) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
@@ -100,6 +99,7 @@ export default function SplashScreen() {
                 radius='none' src={logoNAO}
                 data-tauri-drag-region
             />
+            
 
             {
                 status === "checking" ? (
@@ -107,7 +107,6 @@ export default function SplashScreen() {
                         classNames={{ wrapper: "text-light select-none pointer-events-none" }}
                         size="lg"
                         color="current"
-                        data-tauri-drag-region
                     />
                 ) : null
             }
@@ -139,10 +138,10 @@ export default function SplashScreen() {
 
             {
                 status === "available" && info ? (
-                    <div className="flex flex-row flex-1 justify-evenly items-center gap-20 p-6 w-full" data-tauri-drag-region>
+                    <div className="flex flex-row flex-1 justify-evenly items-center gap-20 p-6 w-full">
                         <div className="flex flex-col justify-center items-center gap-2">
-                            <IconCircleArrowDown data-tauri-drag-region size={80} className="text-light" />
-                            <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
+                            <IconCircleArrowDown size={80} className="text-light" />
+                            <span className="flex flex-col items-center gap-1 font-bold text-light">
 
                                 <span>
                                     Update Available
@@ -154,9 +153,9 @@ export default function SplashScreen() {
                             </span>
                         </div>
 
-                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-[200px] max-w-[300px] max-h-[130px] overflow-x-hidden overflow-y-auto text-dark text-small break-words" data-tauri-drag-region>
-                            <p><b data-tauri-drag-region>Notes:</b></p>
-                            <p data-tauri-drag-region dangerouslySetInnerHTML={{ __html: info.notes }}></p>
+                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-[200px] max-w-[300px] max-h-[130px] overflow-x-hidden overflow-y-auto text-dark text-small break-words">
+                            <p><b>Notes:</b></p>
+                            <p dangerouslySetInnerHTML={{ __html: info.notes }}></p>
                         </div>
 
                         <Button
@@ -174,16 +173,16 @@ export default function SplashScreen() {
 
             {
                 status === "error" ? (
-                    <div className="flex flex-col flex-1 justify-center items-center gap-2" data-tauri-drag-region>
-                        <IconX data-tauri-drag-region size={30} className="text-light" />
-                        <span className="flex flex-col items-center gap-1 font-bold text-light" data-tauri-drag-region>
+                    <div className="flex flex-col flex-1 justify-center items-center gap-2">
+                        <IconX size={30} className="text-light" />
+                        <span className="flex flex-col items-center gap-1 font-bold text-light">
                             <span>
                                 An error occurred
                             </span>
                         </span>
 
-                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] max-h-[130px] overflow-auto text-dark text-small" data-tauri-drag-region>
-                            <p data-tauri-drag-region>
+                        <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] max-h-[130px] overflow-auto text-dark text-small">
+                            <p>
                                 Check your Internet connection, if the problem persists report it on the&nbsp;
                                 <a
                                     href="#"
