@@ -105,8 +105,6 @@ function createMainWindow(): BrowserWindow {
     }
   });
 
-  win.webContents.openDevTools({ mode: "detach" });
-
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (blockYoutube(url)) {
       shell.openExternal(url);

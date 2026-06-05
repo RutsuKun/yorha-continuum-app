@@ -1,10 +1,10 @@
 {
-  "name": "yorha-continuum-app",
+  "name": "yorha-continuum-app-core",
   "private": true,
-  "version": "1.6.9",
+  "version": "2.0.0",
   "type": "commonjs",
   "main": "dist/main/index.js",
-  "description": "YoRHa: Continuum Launcher (Electron)",
+  "description": "YoRHa: Continuum",
   "author": "YoRHa: Continuum",
   "scripts": {
     "dev": "electron-vite dev",

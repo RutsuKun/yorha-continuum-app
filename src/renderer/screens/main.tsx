@@ -40,7 +40,7 @@ import ModView from '../components/mod-view/index.tsx';
 import SideNavigation from '../components/side-navigation/index.tsx';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
-export default function MainV2Screen() {
+export default function MainScreen() {
     const mainRef = useRef<WebviewWindow>();
     // const overlayButtonRef = useRef<tauriWindow.WebviewWindow>();
     // const overlayRef = useRef<tauriWindow.WebviewWindow>();

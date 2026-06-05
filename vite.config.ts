@@ -20,20 +20,20 @@ export default defineConfig(async (config) => {
   console.log("MODE: ", mode);
   console.log("COMMAND: ", command);
 
-  if (command === "build" && mode === "production") {
-    plugins.push(sentryVitePlugin({
-      release: {
-        name: `Release ${packageJson.version}`,
-        deploy: {
-          env: "production",
-          name: "Production",
-        }
-      },
-      authToken: process.env.SENTRY_AUTH_TOKEN,
-      org: "rutsudev",
-      project: "nier-automata-online-app",
-    }));
-  }
+  // if (command === "build" && mode === "production") {
+  //   plugins.push(sentryVitePlugin({
+  //     release: {
+  //       name: `Release ${packageJson.version}`,
+  //       deploy: {
+  //         env: "production",
+  //         name: "Production",
+  //       }
+  //     },
+  //     authToken: process.env.SENTRY_AUTH_TOKEN,
+  //     org: "rutsudev",
+  //     project: "nier-automata-online-app",
+  //   }));
+  // }
 
   if (command === "build" && mode === "beta") {
     plugins.push(sentryVitePlugin({
