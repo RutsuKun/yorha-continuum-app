@@ -8,6 +8,12 @@ import { ROOT_FOCUS_KEY, SpatialNavigation, pause, resume } from "@noriginmedia/
 const DEADZONE = 0.5
 const MOVE_REPEAT_DELAY = 180
 
+const isWindowActiveAndFocused = () => (
+    typeof document !== "undefined" &&
+    document.visibilityState === "visible" &&
+    document.hasFocus()
+);
+
 export const getButtonA = (controller: ControllerType, className?: string) => {
     switch (controller) {
         case "generic":
@@ -63,6 +69,7 @@ export function useSpatialNavigation() {
     const frame = useRef<number>()
     const lastMove = useRef(0)
     const prevButtons = useRef<boolean[]>([])
+    const isWindowActiveRef = useRef(isWindowActiveAndFocused())
 
     const { gamepad, setGamepad } = useContext(AppContext);
 
@@ -132,6 +139,11 @@ export function useSpatialNavigation() {
     };
 
     const setSpatialMode = () => {
+        if (!isWindowActiveRef.current) {
+            pause();
+            return;
+        }
+
         if (modeRef.current === "spatial") return;
 
         console.log("MODE: Spatial");
@@ -140,6 +152,33 @@ export function useSpatialNavigation() {
 
         resume();
     };
+
+    useEffect(() => {
+        const syncSpatialNavigationState = () => {
+            isWindowActiveRef.current = isWindowActiveAndFocused();
+
+            if (!isWindowActiveRef.current) {
+                pause();
+                return;
+            }
+
+            if (modeRef.current === "spatial") {
+                resume();
+            }
+        };
+
+        syncSpatialNavigationState();
+
+        window.addEventListener("focus", syncSpatialNavigationState);
+        window.addEventListener("blur", syncSpatialNavigationState);
+        document.addEventListener("visibilitychange", syncSpatialNavigationState);
+
+        return () => {
+            window.removeEventListener("focus", syncSpatialNavigationState);
+            window.removeEventListener("blur", syncSpatialNavigationState);
+            document.removeEventListener("visibilitychange", syncSpatialNavigationState);
+        };
+    }, []);
 
     useEffect(() => {
         if (!gamepad.active) {
@@ -159,10 +198,14 @@ export function useSpatialNavigation() {
 
     useEffect(() => {
         const onMouseMove = () => {
+            if (!isWindowActiveRef.current) return;
+
             setPointerMode();
         };
 
         const onKeyDown = (e: KeyboardEvent) => {
+            if (!isWindowActiveRef.current) return;
+
             const spatialKeys = [
                 "ArrowUp",
                 "ArrowDown",
@@ -187,6 +230,12 @@ export function useSpatialNavigation() {
 
     useLayoutEffect(() => {
         const loop = () => {
+            if (!isWindowActiveRef.current) {
+                prevButtons.current = [];
+                frame.current = requestAnimationFrame(loop)
+                return
+            }
+
             const gamepads = navigator.getGamepads()
 
             if (!gamepads) {
