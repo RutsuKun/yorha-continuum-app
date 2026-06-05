@@ -68,8 +68,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         const legacyAppPath = await resolve(roamingPath, "nao-app");
         const legacyAppConfigPath = await resolve(legacyAppPath, `nier-automata-config.json`);
         const legacyModsPath = await resolve(legacyAppPath, 'mods');
-        const legacyModLoadersPath = await resolve(legacyAppPath, `nier-automata-mod-loaders`);
-        const legacyLaunchNierPath = await resolve(legacyAppPath, `launch_nier.exe`);
 
         setAppDataPath(appPath);
         setAppConfigPath(_appConfigPath);
@@ -77,64 +75,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
         const existsAppPath = await exists(appPath);
         const existsLegacyAppPath = await exists(legacyAppPath);
-        const existsLegacyModLoadersPath = await exists(legacyModLoadersPath);
-        const existsLegacyLaunchNierPath = await exists(legacyLaunchNierPath);
-        const existsLegacyAppConfigPath = await exists(legacyAppConfigPath);
-        const existsLegacyModsPath = await exists(legacyModsPath);
-
-        const existsPluginsPath = await exists(pluginsPath);
-        const existsAppConfigPath = await exists(_appConfigPath);
-
-        if (!existsAppPath) {
-            // legacy mod loader path migration
-            if (existsLegacyModLoadersPath) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Migration in progress'
-                }));
-                await remove(legacyModLoadersPath);
-            }
-
-            // legacy mod loader path migration
-            if (existsLegacyLaunchNierPath) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Migration in progress'
-                }));
-                await remove(legacyLaunchNierPath);
-            }
-
-            // legacy config path migration
-            if (existsLegacyAppConfigPath) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Migration in progress'
-                }));
-                await rename(legacyAppConfigPath, _appConfigPath);
-            }
-
-            // legacy mods path migration
-            if (existsLegacyModsPath) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Migration in progress'
-                }));
-                await rename(legacyModsPath, pluginsPath);
-            }
-
-            // legacy app path migration
-            if (existsLegacyAppPath) {
-                setInitialization(() => ({
-                    inProgress: true,
-                    message: 'Migration in progress'
-                }));
-                await rename(legacyAppPath, appPath);
-            }
-        }
-
-        if(existsLegacyAppPath) {
-            await remove(legacyAppPath)
-        }
 
         if (!existsAppPath) {
             setInitialization(() => ({
@@ -144,6 +84,37 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             await mkdir(appPath);
         }
 
+        // legacy app path migration
+        if (existsLegacyAppPath) {
+            setInitialization(() => ({
+                inProgress: true,
+                message: 'Migration in progress'
+            }));
+
+            // legacy config path migration
+            const existsLegacyAppConfigPath = await exists(legacyAppConfigPath);
+            if (existsLegacyAppConfigPath) {
+                setInitialization(() => ({
+                    inProgress: true,
+                    message: 'Migration in progress'
+                }));
+                await rename(legacyAppConfigPath, _appConfigPath);
+            }
+
+            // legacy mods path migration
+            const existsLegacyModsPath = await exists(legacyModsPath);
+            if (existsLegacyModsPath) {
+                setInitialization(() => ({
+                    inProgress: true,
+                    message: 'Migration in progress'
+                }));
+                await rename(legacyModsPath, pluginsPath);
+            }
+
+            await remove(legacyAppPath);
+        }
+
+        const existsPluginsPath = await exists(pluginsPath);
         if (!existsPluginsPath) {
             setInitialization(() => ({
                 inProgress: true,
@@ -152,6 +123,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             await mkdir(pluginsPath);
         }
 
+        const existsAppConfigPath = await exists(_appConfigPath);
         if (existsAppConfigPath) {
             const config = await readTextFile(_appConfigPath);
             const parsed: AppConfig = JSON.parse(config);
