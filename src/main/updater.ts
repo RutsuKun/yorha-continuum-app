@@ -5,7 +5,6 @@ import { emitToAll } from "./events";
 
 const UPDATE_FEED_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
 
-
 export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   // Object.defineProperty(app, 'isPackaged', {
   //   get() {
@@ -27,9 +26,14 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   });
 
   autoUpdater.on("update-available", (info) => {
+    const manual = process.platform === 'darwin';
+
+    const file = info.files.find((file) => file.url.includes("universal.dmg"))
+
     emitToAll(windows, "updater:update-status", "available", {
       version: info.version,
-      notes: info.releaseNotes
+      notes: info.releaseNotes,
+      downloadURL: manual ? `${UPDATE_FEED_URL}/${file.url}` : null
     });
   });
 

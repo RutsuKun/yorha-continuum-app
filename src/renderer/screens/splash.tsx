@@ -5,7 +5,7 @@ import logoNAO from './../assets/nier-automata-online-logo.png';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { webviewWindow, app } from "../tauri-compat/api";
 
-import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
+import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconInfoCircle, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
 import { open } from "../tauri-compat/plugin-shell";
 import { relaunch, exit } from '../tauri-compat/plugin-process';
@@ -27,9 +27,20 @@ export default function SplashScreen() {
         check();
     }, 500), [check]);
 
-    const updateLauncher = useMemo(() => debounce(() => {
+    const isManualUpdate = !!info?.downloadURL;
+
+    const updateLauncher = useMemo(() => debounce(async () => {
+        if (info?.downloadURL) {
+            try {
+                await open(info.downloadURL);
+            } finally {
+                await exit();
+            }
+            return;
+        }
+
         download();
-    }, 500), [download]);
+    }, 500), [download, info?.downloadURL]);
 
     const initVersion = useMemo(() => debounce(async () => {
         const version = await app.getVersion();
@@ -56,6 +67,12 @@ export default function SplashScreen() {
             checkUpdate.cancel();
         };
     }, []);
+
+    useEffect(() => {
+        return () => {
+            updateLauncher.cancel();
+        };
+    }, [updateLauncher]);
 
     const onUpToDate = useMemo(() => debounce(async () => {
         const windows = await webviewWindow.getAllWebviewWindows();
@@ -144,7 +161,15 @@ export default function SplashScreen() {
                 radius='none' src={logoNAO}
                 data-tauri-drag-region
             />
-            
+
+            {
+                shouldShowUpdateInfo && isManualUpdate ? (
+                    <span className="flex flex-row items-center gap-1 mt-8 py-1 px-1.5 bg-light text-dark text-center font-medium text-medium rounded-md absolute">
+                        <IconInfoCircle  /> This update must be downloaded manually.
+                    </span>
+                ) : null
+            }
+
 
             {
                 status === "checking" ? (
@@ -208,9 +233,9 @@ export default function SplashScreen() {
                             size="sm"
                             className="right-4 bottom-4 absolute mt-4 rounded-full tab-button"
                             onPress={updateLauncher}
-                            isLoading={!!progress}
+                            isLoading={!isManualUpdate && !!progress}
                         >
-                            {progress ? "Updating" : "Update Launcher"}
+                            {isManualUpdate ? "Download Update" : progress ? "Updating" : "Update Launcher"}
                         </Button>
                     </div>
                 ) : null

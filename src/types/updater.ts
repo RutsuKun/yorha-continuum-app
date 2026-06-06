@@ -8,6 +8,7 @@ export type UpdateStatus =
 export interface UpdateInfo {
     version: string;
     notes?: string;
+    downloadURL?: string;
 }
 
 export interface UpdateProgress {
