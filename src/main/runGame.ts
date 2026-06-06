@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { getSteamRootCandidates, readSteamLibraryFolders } from "./game/steamPaths";
 
 const NIER_AUTOMATA_STEAM_APP_ID = "524220";
 
@@ -456,7 +457,7 @@ function findSteamRootForLibrary(libraryRoot: string): string | null {
       return candidate;
     }
 
-    const libraries = readSteamLibraries(candidate);
+    const libraries = readSteamLibraryFolders(candidate);
     if (libraries.some((library) => path.resolve(library) === path.resolve(libraryRoot))) {
       return candidate;
     }
@@ -500,44 +501,6 @@ function findProtonCandidates(parentDir: string): string[] {
       .map((candidate) => candidate.protonPath);
   } catch {
     return [];
-  }
-}
-
-function getSteamRootCandidates(): string[] {
-  const home = os.homedir();
-
-  if (process.platform === "darwin") {
-    return [
-      path.join(home, "Library", "Application Support", "Steam")
-    ];
-  }
-
-  return [
-    path.join(home, ".steam", "steam"),
-    path.join(home, ".local", "share", "Steam"),
-    path.join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam")
-  ];
-}
-
-function readSteamLibraries(steamRoot: string): string[] {
-  const libraryFoldersPath = path.join(steamRoot, "steamapps", "libraryfolders.vdf");
-  if (!existsSync(libraryFoldersPath)) {
-    return [steamRoot];
-  }
-
-  try {
-    const vdf = readFileSync(libraryFoldersPath, "utf8");
-    const libraries = [steamRoot];
-    const regex = /"path"\s+"([^"]+)"/g;
-    let match: RegExpExecArray | null;
-
-    while ((match = regex.exec(vdf)) !== null) {
-      libraries.push(match[1].replace(/\\\\/g, "\\"));
-    }
-
-    return libraries;
-  } catch {
-    return [steamRoot];
   }
 }
 
