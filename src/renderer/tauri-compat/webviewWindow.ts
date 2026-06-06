@@ -16,13 +16,14 @@ export class WebviewWindow {
     }
   }
 
-  private action(action: string, ...args: unknown[]) {
-    if (!isElectron()) return Promise.resolve();
+  private action<T = void>(action: string, ...args: unknown[]) {
+    if (!isElectron()) return Promise.resolve(undefined as T);
     return window.electronAPI.windowAction(this.label, action, ...args);
   }
 
   async show() { return this.action("show"); }
   async hide() { return this.action("hide"); }
+  async isVisible() { return this.action<boolean>("isVisible"); }
   async close() { return this.action("close"); }
   async minimize() { return this.action("minimize"); }
   async setFocus() { return this.action("focus"); }

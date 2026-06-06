@@ -27,7 +27,7 @@ declare global {
       fsRemove: (target: string) => Promise<void>;
       createWindow: (label: string, options?: { url?: string }) => Promise<string>;
       getAllWindowLabels: () => Promise<string[]>;
-      windowAction: (label: string, action: string, ...args: unknown[]) => Promise<void>;
+      windowAction: <T = void>(label: string, action: string, ...args: unknown[]) => Promise<T>;
     };
     updater: {
       onStatus: (cb: (status: UpdateStatus, data?: UpdateInfo | string) => void) => () => void;

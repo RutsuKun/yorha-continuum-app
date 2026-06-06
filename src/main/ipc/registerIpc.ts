@@ -69,6 +69,7 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
   ipcMain.handle("window:focus", (_event, label: string) => windowManager.focus(label));
   ipcMain.handle("window:show", (_event, label: string) => windowManager.show(label));
   ipcMain.handle("window:hide", (_event, label: string) => windowManager.hide(label));
+  ipcMain.handle("window:isVisible", (_event, label: string) => windowManager.isVisible(label));
   ipcMain.handle("window:setTitle", (_event, label: string, title: string) => windowManager.setTitle(label, title));
   ipcMain.handle("window:setResizable", (_event, label: string, value: boolean) => windowManager.setResizable(label, value));
   ipcMain.handle("window:setSize", (_event, label: string, width: number, height: number) => {

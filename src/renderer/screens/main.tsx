@@ -282,6 +282,13 @@ export default function MainScreen() {
             return;
         }
 
+        const currentWindow = mainRef.current ?? webviewWindow.getCurrentWebviewWindow();
+        isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
+
+        if (!(await currentWindow.isVisible()) || !isWindowActiveRef.current) {
+            return;
+        }
+
         checkUpdater();
     }
 
@@ -294,7 +301,7 @@ export default function MainScreen() {
         setAppVersion(version);
 
 
-        checkAppUpdate();
+        await checkAppUpdate();
         subscribeDiscordUser();
         checkGameStatus();
     }

@@ -209,6 +209,10 @@ export class WindowManager {
     this.windows.get(label)?.hide();
   }
 
+  isVisible(label: string): boolean {
+    return this.windows.get(label)?.isVisible() ?? false;
+  }
+
   setTitle(label: string, title: string): void {
     this.windows.get(label)?.setTitle(title);
   }
