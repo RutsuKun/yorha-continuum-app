@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "dist": "npm run build && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
+    "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
     "generate-icons": "electron-icon-builder --input=icon.png --output=build"
   },
   "dependencies": {
@@ -53,7 +54,7 @@
   },
   "build": {
     "appId": "yorha.continuum",
-    "productName": "YoRHa: Continuum",
+    "productName": "YoRHa Continuum",
     "forceCodeSigning": false,
     "files": [
       "dist/**",
@@ -81,8 +82,8 @@
       "icon": "build/icons/win/icon.ico"
     },
     "mac": {
-      "forceCodeSigning": false,
-      "identity": null
+      "identity": null,
+      "icon": "build/icons/mac/icon.icns"
     },
     "nsis": {
       "include": "build/installer.nsh",
