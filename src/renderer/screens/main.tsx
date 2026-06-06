@@ -25,6 +25,7 @@ import { listen, UnlistenFn } from '../tauri-compat/event.ts';
 import { PlayerInfo } from '../interfaces.ts';
 import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
 import { resolve } from '../tauri-compat/path.ts';
+import { toast } from 'sonner';
 import {
     useContext,
     useEffect,
@@ -274,6 +275,9 @@ export default function MainScreen() {
                 setIsGameInitializing(false);
             }, 6000);
         } catch (error) {
+            console.error("[RUN GAME] error", error);
+            toast.error(error instanceof Error ? error.message : "Failed to launch game");
+            setIsGameInitializing(false);
         }
     }
 

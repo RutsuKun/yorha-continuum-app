@@ -1,21 +1,41 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import os from "node:os";
+
+const NIER_AUTOMATA_STEAM_APP_ID = "524220";
+
+interface LaunchCommand {
+  command: string;
+  args: string[];
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  label: string;
+}
 
 export async function runGame(launcherExePath: string, gameExePath: string): Promise<void> {
   const launcherPath = path.resolve(launcherExePath);
-  const gamePath = path.dirname(gameExePath);
+  const gamePath = path.resolve(gameExePath);
+  const gameDir = path.dirname(gamePath);
+  const launcherDir = path.dirname(launcherPath);
 
   if (!existsSync(launcherPath)) {
-    console.error(`launcher not found at: ${launcherExePath}`);
-    return;
+    throw new Error(`Launcher not found at: ${launcherExePath}`);
   }
 
-  const args = ["--nier-path", gamePath];
+  if (!existsSync(gamePath)) {
+    throw new Error(`Game executable not found at: ${gameExePath}`);
+  }
 
-  console.log(`Running: ${launcherPath} with args:`, args);
+  const launchCommand = process.platform === "win32"
+    ? createWindowsLaunchCommand(launcherPath, gameDir, launcherDir)
+    : createWineLaunchCommand(launcherPath, gamePath, gameDir, launcherDir);
 
-  const child = spawn(launcherPath, args, {
+  console.log(`Running via ${launchCommand.label}: ${launchCommand.command} with args:`, launchCommand.args);
+
+  const child = spawn(launchCommand.command, launchCommand.args, {
+    cwd: launchCommand.cwd,
+    env: launchCommand.env,
     windowsHide: true,
     detached: true,
     stdio: "ignore"
@@ -28,4 +48,378 @@ export async function runGame(launcherExePath: string, gameExePath: string): Pro
   });
 
   console.log(`launcher running (pid ${child.pid})`);
+}
+
+function createWindowsLaunchCommand(launcherPath: string, gameDir: string, launcherDir: string): LaunchCommand {
+  return {
+    command: launcherPath,
+    args: ["--nier-path", gameDir],
+    cwd: launcherDir,
+    label: "Windows"
+  };
+}
+
+function createWineLaunchCommand(
+  launcherPath: string,
+  gamePath: string,
+  gameDir: string,
+  launcherDir: string
+): LaunchCommand {
+  const launcherArgs = ["--nier-path", toWinePath(gameDir)];
+  const env = createWineEnv();
+
+  const envProtonPath = process.env.NAO_PROTON_PATH;
+  if (envProtonPath) {
+    const proton = createProtonLaunchCommand(envProtonPath, launcherPath, launcherArgs, launcherDir, gamePath, env);
+    if (proton) {
+      return proton;
+    }
+  }
+
+  const envWineCommand = process.env.NAO_WINE_COMMAND;
+  if (envWineCommand) {
+    return createPlainWineLaunchCommand(envWineCommand, launcherPath, launcherArgs, launcherDir, gamePath, env, "Wine");
+  }
+
+  const winePrefix = inferWinePrefixFromPath(gamePath);
+  const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
+
+  if (isCrossOverBottle) {
+    const crossoverWine = findCrossOverWine();
+    if (crossoverWine) {
+      return createCrossOverLaunchCommand(crossoverWine, launcherPath, launcherArgs, launcherDir, gamePath, env);
+    }
+  }
+
+  const proton = findProtonLaunchCommand(launcherPath, launcherArgs, launcherDir, gamePath, env);
+  if (proton) {
+    return proton;
+  }
+
+  const crossoverWine = findCrossOverWine();
+  if (crossoverWine) {
+    return createCrossOverLaunchCommand(crossoverWine, launcherPath, launcherArgs, launcherDir, gamePath, env);
+  }
+
+  const wine = findOnPath(["wine64", "wine"]);
+  if (wine) {
+    return createPlainWineLaunchCommand(wine, launcherPath, launcherArgs, launcherDir, gamePath, env, "Wine");
+  }
+
+  throw new Error(
+    "No Windows compatibility runtime was found. Install Proton through Steam, CrossOver, or standard Wine, or set NAO_PROTON_PATH / NAO_WINE_COMMAND."
+  );
+}
+
+function createPlainWineLaunchCommand(
+  wineCommand: string,
+  launcherPath: string,
+  launcherArgs: string[],
+  launcherDir: string,
+  gamePath: string,
+  baseEnv: NodeJS.ProcessEnv,
+  label: string
+): LaunchCommand {
+  const winePrefix = inferWinePrefixFromPath(gamePath) ?? process.env.WINEPREFIX;
+  const env = {
+    ...baseEnv,
+    ...(winePrefix ? { WINEPREFIX: winePrefix } : {})
+  };
+
+  return {
+    command: wineCommand,
+    args: [launcherPath, ...launcherArgs],
+    cwd: launcherDir,
+    env,
+    label
+  };
+}
+
+function createCrossOverLaunchCommand(
+  crossoverWineCommand: string,
+  launcherPath: string,
+  launcherArgs: string[],
+  launcherDir: string,
+  gamePath: string,
+  baseEnv: NodeJS.ProcessEnv
+): LaunchCommand {
+  const winePrefix = inferWinePrefixFromPath(gamePath) ?? process.env.WINEPREFIX;
+  const bottleName = winePrefix ? path.basename(winePrefix) : process.env.CX_BOTTLE;
+  const crossOverLogPath = path.join(launcherDir, "crossover-launch.log");
+  const args = [
+    ...(bottleName ? ["--bottle", bottleName] : []),
+    "--cx-log",
+    crossOverLogPath,
+    launcherPath,
+    ...launcherArgs,
+  ];
+  const env = {
+    ...baseEnv,
+    ...(bottleName ? { CX_BOTTLE: bottleName } : {}),
+    ...(winePrefix ? { WINEPREFIX: winePrefix } : {})
+  };
+
+  return {
+    command: crossoverWineCommand,
+    args,
+    cwd: launcherDir,
+    env,
+    label: bottleName ? `CrossOver Wine (${bottleName})` : "CrossOver Wine"
+  };
+}
+
+function findProtonLaunchCommand(
+  launcherPath: string,
+  launcherArgs: string[],
+  launcherDir: string,
+  gamePath: string,
+  baseEnv: NodeJS.ProcessEnv
+): LaunchCommand | null {
+  const steamContext = inferSteamContext(gamePath);
+  if (!steamContext) {
+    return null;
+  }
+
+  const protonPath = findProtonPath(steamContext.steamRoot, steamContext.libraryRoot);
+  if (!protonPath) {
+    return null;
+  }
+
+  return createProtonLaunchCommand(protonPath, launcherPath, launcherArgs, launcherDir, gamePath, baseEnv);
+}
+
+function createProtonLaunchCommand(
+  protonPath: string,
+  launcherPath: string,
+  launcherArgs: string[],
+  launcherDir: string,
+  gamePath: string,
+  baseEnv: NodeJS.ProcessEnv
+): LaunchCommand | null {
+  if (!existsSync(protonPath)) {
+    return null;
+  }
+
+  const steamContext = inferSteamContext(gamePath);
+  const compatDataPath = process.env.STEAM_COMPAT_DATA_PATH
+    ?? steamContext?.compatDataPath
+    ?? path.join(os.homedir(), ".steam", "steam", "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID);
+  const steamRoot = process.env.STEAM_COMPAT_CLIENT_INSTALL_PATH
+    ?? steamContext?.steamRoot
+    ?? path.join(os.homedir(), ".steam", "steam");
+
+  try {
+    mkdirSync(compatDataPath, { recursive: true });
+  } catch {
+    // Proton can still report the underlying issue; keep launch attempts non-destructive.
+  }
+
+  return {
+    command: protonPath,
+    args: ["run", launcherPath, ...launcherArgs],
+    cwd: launcherDir,
+    env: {
+      ...baseEnv,
+      STEAM_COMPAT_CLIENT_INSTALL_PATH: steamRoot,
+      STEAM_COMPAT_DATA_PATH: compatDataPath,
+      SteamAppId: NIER_AUTOMATA_STEAM_APP_ID,
+      SteamGameId: NIER_AUTOMATA_STEAM_APP_ID
+    },
+    label: "Proton"
+  };
+}
+
+function createWineEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    WINEDEBUG: process.env.WINEDEBUG ?? "-all"
+  };
+}
+
+function inferWinePrefixFromPath(targetPath: string): string | null {
+  const normalized = path.resolve(targetPath);
+  const parts = normalized.split(path.sep);
+  const driveCIndex = parts.findIndex((part) => part.toLowerCase() === "drive_c");
+
+  if (driveCIndex <= 0) {
+    return null;
+  }
+
+  return parts.slice(0, driveCIndex).join(path.sep) || path.sep;
+}
+
+function isCrossOverPrefix(prefix: string): boolean {
+  const normalized = prefix.toLowerCase();
+  return normalized.includes(`${path.sep}crossover${path.sep}bottles${path.sep}`)
+    || normalized.includes(`${path.sep}.cxoffice${path.sep}`);
+}
+
+function toWinePath(targetPath: string): string {
+  const normalized = path.resolve(targetPath);
+  const parts = normalized.split(path.sep);
+  const driveCIndex = parts.findIndex((part) => part.toLowerCase() === "drive_c");
+
+  if (driveCIndex >= 0) {
+    return `C:\\${parts.slice(driveCIndex + 1).join("\\")}`;
+  }
+
+  return `Z:${normalized.replace(/\//g, "\\")}`;
+}
+
+function findCrossOverWine(): string | null {
+  return findExistingFile([
+    "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine64",
+    "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+    "/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/bin/wine64",
+    "/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/bin/wine",
+    "/opt/cxoffice/bin/wine64",
+    "/opt/cxoffice/bin/wine",
+    "/opt/crossover/bin/wine64",
+    "/opt/crossover/bin/wine"
+  ]);
+}
+
+interface SteamContext {
+  steamRoot: string;
+  libraryRoot: string;
+  compatDataPath: string;
+}
+
+function inferSteamContext(gamePath: string): SteamContext | null {
+  const normalized = path.resolve(gamePath);
+  const marker = `${path.sep}steamapps${path.sep}common${path.sep}`;
+  const markerIndex = normalized.toLowerCase().indexOf(marker);
+
+  if (markerIndex === -1) {
+    return null;
+  }
+
+  const libraryRoot = normalized.slice(0, markerIndex);
+  const steamRoot = findSteamRootForLibrary(libraryRoot) ?? libraryRoot;
+
+  return {
+    steamRoot,
+    libraryRoot,
+    compatDataPath: path.join(libraryRoot, "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID)
+  };
+}
+
+function findSteamRootForLibrary(libraryRoot: string): string | null {
+  const candidates = getSteamRootCandidates();
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) {
+      continue;
+    }
+
+    if (path.resolve(candidate) === path.resolve(libraryRoot)) {
+      return candidate;
+    }
+
+    const libraries = readSteamLibraries(candidate);
+    if (libraries.some((library) => path.resolve(library) === path.resolve(libraryRoot))) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function findProtonPath(steamRoot: string, libraryRoot: string): string | null {
+  const candidates = [
+    ...findProtonCandidates(path.join(steamRoot, "compatibilitytools.d")),
+    ...findProtonCandidates(path.join(steamRoot, "steamapps", "common")),
+    ...findProtonCandidates(path.join(libraryRoot, "steamapps", "common"))
+  ];
+
+  return candidates[0] ?? null;
+}
+
+function findProtonCandidates(parentDir: string): string[] {
+  if (!existsSync(parentDir)) {
+    return [];
+  }
+
+  try {
+    return readdirSync(parentDir)
+      .map((entry) => path.join(parentDir, entry))
+      .filter((entryPath) => {
+        try {
+          return statSync(entryPath).isDirectory();
+        } catch {
+          return false;
+        }
+      })
+      .filter((entryPath) => path.basename(entryPath).toLowerCase().includes("proton"))
+      .map((entryPath) => ({
+        protonPath: path.join(entryPath, "proton"),
+        mtimeMs: statSync(entryPath).mtimeMs
+      }))
+      .filter((candidate) => existsSync(candidate.protonPath))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .map((candidate) => candidate.protonPath);
+  } catch {
+    return [];
+  }
+}
+
+function getSteamRootCandidates(): string[] {
+  const home = os.homedir();
+
+  if (process.platform === "darwin") {
+    return [
+      path.join(home, "Library", "Application Support", "Steam")
+    ];
+  }
+
+  return [
+    path.join(home, ".steam", "steam"),
+    path.join(home, ".local", "share", "Steam"),
+    path.join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam")
+  ];
+}
+
+function readSteamLibraries(steamRoot: string): string[] {
+  const libraryFoldersPath = path.join(steamRoot, "steamapps", "libraryfolders.vdf");
+  if (!existsSync(libraryFoldersPath)) {
+    return [steamRoot];
+  }
+
+  try {
+    const vdf = readFileSync(libraryFoldersPath, "utf8");
+    const libraries = [steamRoot];
+    const regex = /"path"\s+"([^"]+)"/g;
+    let match: RegExpExecArray | null;
+
+    while ((match = regex.exec(vdf)) !== null) {
+      libraries.push(match[1].replace(/\\\\/g, "\\"));
+    }
+
+    return libraries;
+  } catch {
+    return [steamRoot];
+  }
+}
+
+function findExistingFile(candidates: string[]): string | null {
+  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+}
+
+function findOnPath(commands: string[]): string | null {
+  const pathValue = process.env.PATH ?? "";
+  const pathParts = pathValue.split(path.delimiter).filter(Boolean);
+
+  for (const command of commands) {
+    if (path.isAbsolute(command) && existsSync(command)) {
+      return command;
+    }
+
+    for (const pathPart of pathParts) {
+      const candidate = path.join(pathPart, command);
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  return null;
 }

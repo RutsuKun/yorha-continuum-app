@@ -9,7 +9,7 @@ export interface GameStatusMonitorOptions {
 }
 
 const DEFAULT_CHECK_INTERVAL_MS = 5000;
-const GAME_PROCESS_NAME = "nams.exe";
+const GAME_PROCESS_NAMES = ["nams.exe", "NieRAutomata.exe"];
 const execFileAsync = promisify(execFile);
 
 export class GameStatusMonitor {
@@ -37,13 +37,16 @@ export class GameStatusMonitor {
   }
 
   async isGameOpened(): Promise<boolean> {
-    if (process.platform !== "win32") {
-      return false;
-    }
-
     try {
-      const { stdout } = await execFileAsync("tasklist", ["/FI", `IMAGENAME eq ${GAME_PROCESS_NAME}`]);
-      return stdout.toLowerCase().includes(GAME_PROCESS_NAME);
+      if (process.platform !== "win32") {
+        const { stdout } = await execFileAsync("ps", ["-axo", "comm=,args="]);
+        const lowerStdout = stdout.toLowerCase();
+        return GAME_PROCESS_NAMES.some((processName) => lowerStdout.includes(processName.toLowerCase()));
+      }
+
+      const { stdout } = await execFileAsync("tasklist");
+      const lowerStdout = stdout.toLowerCase();
+      return GAME_PROCESS_NAMES.some((processName) => lowerStdout.includes(processName.toLowerCase()));
     } catch {
       return false;
     }
