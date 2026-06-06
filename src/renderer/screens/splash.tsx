@@ -2,7 +2,7 @@ import "./splash.css";
 import { Button, Image, Spinner } from '@nextui-org/react';
 
 import logoNAO from './../assets/nier-automata-online-logo.png';
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { webviewWindow, app } from "../tauri-compat/api";
 
 import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
@@ -11,48 +11,58 @@ import { open } from "../tauri-compat/plugin-shell";
 import { relaunch, exit } from '../tauri-compat/plugin-process';
 import { LogicalSize } from "../tauri-compat/dpi";
 import { useUpdater } from "../hooks/use-updater";
+import debounce from "../utils/debounce";
 
 export default function SplashScreen() {
     const [appVersion, setAppVersion] = useState<string>();
 
     const { status, progress, info, check, download, install } = useUpdater();
 
-    const currentWindow = webviewWindow.getCurrentWebviewWindow();
+    const currentWindow = useMemo(() => webviewWindow.getCurrentWebviewWindow(), []);
 
-    const checkUpdate = async () => {
+    const checkUpdate = useMemo(() => debounce(() => {
         check();
-    }
+    }, 500), [check]);
 
-    const updateLauncher = async () => {
+    const updateLauncher = useMemo(() => debounce(() => {
         download();
-    }
+    }, 500), [download]);
 
-    const initVersion = async () => {
+    const initVersion = useMemo(() => debounce(async () => {
         const version = await app.getVersion();
         setAppVersion(version);
-    }
+    }, 500), []);
 
     useEffect(() => {
-        document.addEventListener("DOMContentLoaded", () => {
+        const onDOMContentLoaded = () => {
             webviewWindow.getCurrentWebviewWindow().setFocus();
-        });
+        };
+
+        document.addEventListener("DOMContentLoaded", onDOMContentLoaded);
 
         initVersion();
 
-        setTimeout(() => {
+        const checkUpdateTimeout = setTimeout(() => {
             checkUpdate();
         }, 1000);
+
+        return () => {
+            document.removeEventListener("DOMContentLoaded", onDOMContentLoaded);
+            clearTimeout(checkUpdateTimeout);
+            initVersion.cancel();
+            checkUpdate.cancel();
+        };
     }, []);
 
-    const onUpToDate = async () => {
+    const onUpToDate = useMemo(() => debounce(async () => {
         const windows = await webviewWindow.getAllWebviewWindows();
         const main = windows.find((w) => w.label === "main");
         await main.show()
         await main.setFocus();
         await webviewWindow.getCurrentWebviewWindow().close();
-    }
+    }, 500), []);
 
-    const onUpdateAvailable = async () => {
+    const onUpdateAvailable = useMemo(() => debounce(async () => {
         currentWindow.hide()
         currentWindow.setTitle("Update Available - YoRHa: Continuum")
         currentWindow.setResizable(true);
@@ -64,7 +74,11 @@ export default function SplashScreen() {
             currentWindow.show();
             currentWindow.setFocus();
         }, 250);
-    }
+    }, 500), [currentWindow]);
+
+    const installUpdate = useMemo(() => debounce(() => {
+        install();
+    }, 500), [install]);
 
     useEffect(() => {
         if (status === "not-available") {
@@ -76,8 +90,14 @@ export default function SplashScreen() {
         }
 
         if (status === "downloaded") {
-            install();
+            installUpdate();
         }
+
+        return () => {
+            onUpToDate.cancel();
+            onUpdateAvailable.cancel();
+            installUpdate.cancel();
+        };
     }, [status, info]);
 
     return (

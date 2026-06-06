@@ -5,7 +5,14 @@ import { emitToAll } from "./events";
 
 const UPDATE_FEED_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
 
+
 export function initAutoUpdater(app: App, windows: WindowRegistry): void {
+  // Object.defineProperty(app, 'isPackaged', {
+  //   get() {
+  //     return true;
+  //   },
+  // });
+
   if (app.isPackaged) {
     autoUpdater.setFeedURL({
       provider: "generic",
@@ -28,6 +35,10 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
 
   autoUpdater.on("update-not-available", () => {
     emitToAll(windows, "updater:update-status", "not-available");
+    // emitToAll(windows, "updater:update-status", "available", {
+    //   version: "2.0.10",
+    //   notes: "test 123"
+    // });
   });
 
   autoUpdater.on("download-progress", (progress) => {
