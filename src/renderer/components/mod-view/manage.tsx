@@ -1,4 +1,4 @@
-import { IconArrowDown, IconCpu, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
+import { IconArrowDown, IconCpu, IconDeviceDesktop, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "../../config";
 import { Manifest, LauncherManifest, ModManifest, ModManifestVariation } from "../../interfaces"
 import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
@@ -6,7 +6,9 @@ import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-naviga
 import SpatialButton from "../spatial-button";
 import classNames from "classnames";
 import { DownloadProgress } from ".";
-import { useMemo } from "react";
+import { invoke } from "../../tauri-compat/core";
+import { toast } from "sonner";
+import { useMemo, useState } from "react";
 
 interface Props {
     manifest: ModManifest;
@@ -48,10 +50,36 @@ export default function ModViewManage({
     runGame,
     openSettings
 }: Props) {
+    const [isCreatingShortcut, setIsCreatingShortcut] = useState(false);
     const { ref, focusKey } = useFocusable({
         focusKey: `mod-manage-${manifest.id}`,
         preferredChildFocusKey: "run-game"
     });
+
+    const createDesktopShortcut = async () => {
+        const launcher = variation ? getLauncherById(variation.launcher) : null;
+
+        if (!launcher || !manifest?.file || !gamePath) {
+            toast.error("Install the mod and set the game path first");
+            return;
+        }
+
+        try {
+            setIsCreatingShortcut(true);
+            await invoke("create_desktop_shortcut", {
+                launcherFile: launcher.file,
+                modFile: manifest.file,
+                gameExePath: gamePath,
+                shortcutName: manifest.name
+            });
+            toast.success("Desktop shortcut created");
+        } catch (error) {
+            console.error("[CREATE DESKTOP SHORTCUT] error", error);
+            toast.error("Could not create desktop shortcut");
+        } finally {
+            setIsCreatingShortcut(false);
+        }
+    }
 
     const getManageModButtonIcon = useMemo(() => {
 
@@ -326,7 +354,7 @@ export default function ModViewManage({
                                                         manifest.variations.filter((v) => v.id !== variation.id).map((variation) => (
                                                             <DropdownItem
                                                                 key={variation.id}
-                                                                className='outline-none text-left outlined tab-button-dark'
+                                                                className='outline-none text-left outlined tab-button-dark !rounded-md'
                                                                 as={Button}
                                                                 isDisabled={isDownloading}
                                                                 onPress={() => onAction("install", manifest, variation, appConfig)}
@@ -350,7 +378,7 @@ export default function ModViewManage({
 
                                         {installedMod ? (
                                             <DropdownItem
-                                                className='outline-none text-left tab-button'
+                                                className='outline-none text-left tab-button !rounded-md'
                                                 as={Button}
                                                 startContent={<IconTrashFilled size={16} />}
                                                 onPress={() => onAction("uninstall", manifest, variation, appConfig)}
@@ -361,8 +389,22 @@ export default function ModViewManage({
                                             </DropdownItem>
                                         ) : null}
 
+                                        {installedMod && installedLauncher ? (
+                                            <DropdownItem
+                                                className='outline-none text-left tab-button !rounded-md'
+                                                as={Button}
+                                                startContent={<IconDeviceDesktopPlus size={16} />}
+                                                onPress={createDesktopShortcut}
+                                                isDisabled={isCreatingShortcut || isDownloading || !gamePath}
+                                                textValue='Create desktop shortcut'
+                                                key={'create-desktop-shortcut'}
+                                            >
+                                                <b>{isCreatingShortcut ? "Creating shortcut" : "Shortcut"}</b>
+                                            </DropdownItem>
+                                        ) : null}
+
                                         <DropdownItem
-                                            className='outline-none text-left tab-button'
+                                            className='outline-none text-left tab-button !rounded-md'
                                             as={Button}
                                             startContent={<IconSettingsFilled size={16} />}
                                             onPress={openSettings}

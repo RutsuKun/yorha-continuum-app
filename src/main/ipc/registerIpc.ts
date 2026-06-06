@@ -16,6 +16,14 @@ export interface RegisterIpcOptions {
   gameStatusMonitor: GameStatusMonitor;
 }
 
+function quoteShortcutArg(value: string): string {
+  return `"${value.replace(/"/g, '\\"')}"`;
+}
+
+function sanitizeShortcutName(value: string): string {
+  return value.replace(/[<>:"/\\|?*]/g, "").trim() || "YoRHa Continuum";
+}
+
 export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOptions): void {
   const { windows } = windowManager;
 
@@ -95,6 +103,40 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
       case "run_game":
         await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""));
         return null;
+      case "create_desktop_shortcut": {
+        const launcherFile = String(payload.launcherFile ?? "");
+        const modFile = String(payload.modFile ?? "");
+        const gameExePath = String(payload.gameExePath ?? "");
+        const shortcutName = sanitizeShortcutName(String(payload.shortcutName ?? path.parse(modFile).name));
+
+        if (!launcherFile || !modFile || !gameExePath) {
+          throw new Error("Missing shortcut data");
+        }
+
+        const appDataPath = path.join(app.getPath("appData"), "yorha-continuum-app");
+        const launcherExePath = path.join(appDataPath, path.basename(launcherFile));
+        const shortcutPath = path.join(app.getPath("desktop"), `${shortcutName}.lnk`);
+        const operation = existsSync(shortcutPath) ? "replace" : "create";
+        const args = [
+          "--nier-path",
+          quoteShortcutArg(path.dirname(gameExePath)),
+          "--only",
+          quoteShortcutArg(path.basename(modFile))
+        ].join(" ");
+
+        const created = shell.writeShortcutLink(shortcutPath, operation, {
+          target: launcherExePath,
+          args,
+          cwd: appDataPath,
+          icon: launcherExePath
+        });
+
+        if (!created) {
+          throw new Error("Failed to create desktop shortcut");
+        }
+
+        return shortcutPath;
+      }
       case "open_devtools":
         windowManager.getMainWindow().webContents.openDevTools({ mode: "detach" });
         return null;
