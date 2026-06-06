@@ -138,6 +138,15 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
 
         return shortcutPath;
       }
+      case "delete_desktop_shortcut": {
+        const modFile = String(payload.modFile ?? "");
+        const shortcutName = sanitizeShortcutName(String(payload.shortcutName ?? path.parse(modFile).name));
+        const shortcutPath = path.join(app.getPath("desktop"), `${shortcutName}.lnk`);
+
+        await fs.rm(shortcutPath, { force: true });
+
+        return shortcutPath;
+      }
       case "open_devtools":
         windowManager.getMainWindow().webContents.openDevTools({ mode: "detach" });
         return null;

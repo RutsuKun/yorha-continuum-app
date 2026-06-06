@@ -81,6 +81,19 @@ export default function ModViewManage({
         }
     }
 
+    const uninstallMod = async () => {
+        try {
+            await invoke("delete_desktop_shortcut", {
+                modFile: manifest.file,
+                shortcutName: manifest.name
+            });
+        } catch (error) {
+            console.error("[DELETE DESKTOP SHORTCUT] error", error);
+        }
+
+        await onAction("uninstall", manifest, variation, appConfig);
+    }
+
     const getManageModButtonIcon = useMemo(() => {
 
         if (!manifest) {
@@ -381,7 +394,7 @@ export default function ModViewManage({
                                                 className='outline-none text-left tab-button !rounded-md'
                                                 as={Button}
                                                 startContent={<IconTrashFilled size={16} />}
-                                                onPress={() => onAction("uninstall", manifest, variation, appConfig)}
+                                                onPress={uninstallMod}
                                                 textValue='Uninstall'
                                                 key={'uninstall'}
                                             >
