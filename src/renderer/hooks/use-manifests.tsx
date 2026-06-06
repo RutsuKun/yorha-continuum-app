@@ -2,12 +2,14 @@ import { fetch as tauriFetch } from '../tauri-compat/plugin-http';
 import { Manifest, ManifestRelease, LauncherManifest, ModManifest } from '../interfaces';
 import { useEffect, useState } from 'react';
 import { core } from '../tauri-compat/api';
+import { withFreshReleaseRequest } from '../utils/release-fetch';
 
 const fetch = core.isTauri() ? tauriFetch : window.fetch;
 
 export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     console.log("[FETCH RELEASE] url: ", url);
-    const response = await fetch(url, { method: "GET" });
+    const [requestUrl, requestInit] = withFreshReleaseRequest(url, { method: "GET" });
+    const response = await fetch(requestUrl, requestInit);
 
     try {
         return await response.json();

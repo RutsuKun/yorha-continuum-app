@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { fetchRelease } from './use-manifests';
 import { core } from '../tauri-compat/api';
+import { withFreshReleaseRequest } from '../utils/release-fetch';
 
 interface Props {
     init: boolean;
@@ -181,7 +182,8 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }
 
     async function downloadWithProgress(url: string, onProgress: OnProgressFn) {
-        const response = await fetch(url);
+        const [requestUrl, requestInit] = withFreshReleaseRequest(url);
+        const response = await fetch(requestUrl, requestInit);
 
         if (!response.ok) {
             throw new Error(`Download error: ${response.status} ${response.statusText}`);
