@@ -107,7 +107,7 @@ function createSplashWindow(): BrowserWindow {
   })
   win.on("closed", () => {
     const main = windows.get("main");
-    if (!main.isVisible()) {
+    if (!main || !main.isVisible()) {
       app.quit();
     }
     windows.delete("splash");
