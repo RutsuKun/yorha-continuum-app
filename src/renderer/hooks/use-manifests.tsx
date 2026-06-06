@@ -25,7 +25,8 @@ export default function useManifests() {
     const [launchers, setLaunchers] = useState<LauncherManifest[]>([]);
 
     const fetchManifestsList = async (): Promise<Manifest[]> => {
-        const response = await fetch(`https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json`, { method: "GET" });
+        const [requestUrl, requestInit] = withFreshReleaseRequest(`https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json`, { method: "GET" });
+        const response = await fetch(requestUrl, requestInit);
 
         try {
             const data = await response.json();
