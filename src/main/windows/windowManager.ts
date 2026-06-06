@@ -244,7 +244,7 @@ export class WindowManager {
 
   private createWebPreferences(): Electron.WebPreferences {
     return {
-      preload: path.join(__dirname, "../../preload/index.js"),
+      preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false
     };

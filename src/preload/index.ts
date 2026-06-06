@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { UpdateProgress, UpdateStatus } from "src/types/updater";
+import type { UpdateProgress, UpdateStatus } from "src/types/updater";
 
 contextBridge.exposeInMainWorld("electronAPI", {
   openAuthWindow: () => ipcRenderer.invoke("window:open-auth"),
