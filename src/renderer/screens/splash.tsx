@@ -2,7 +2,7 @@ import "./splash.css";
 import { Button, Image, Spinner } from '@nextui-org/react';
 
 import logoNAO from './../assets/nier-automata-online-logo.png';
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { webviewWindow, app } from "../tauri-compat/api";
 
 import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
@@ -15,6 +15,9 @@ import debounce from "../utils/debounce";
 
 export default function SplashScreen() {
     const [appVersion, setAppVersion] = useState<string>();
+    const [isUpdateWindowReady, setIsUpdateWindowReady] = useState(false);
+    const updateShowTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+    const updateWindowPreparationRef = useRef(0);
 
     const { status, progress, info, check, download, install } = useUpdater();
 
@@ -63,18 +66,33 @@ export default function SplashScreen() {
     }, 500), []);
 
     const onUpdateAvailable = useMemo(() => debounce(async () => {
-        currentWindow.hide()
-        currentWindow.setTitle("Update Available - YoRHa: Continuum")
-        currentWindow.setResizable(true);
-        currentWindow.setSize(new LogicalSize(600, 400));
-        currentWindow.center();
-        currentWindow.setResizable(false);
+        const preparationId = updateWindowPreparationRef.current + 1;
+        updateWindowPreparationRef.current = preparationId;
 
-        setTimeout(async () => {
-            currentWindow.show();
-            currentWindow.setFocus();
-        }, 250);
-    }, 500), [currentWindow]);
+        setIsUpdateWindowReady(false);
+
+        if (updateShowTimeoutRef.current) {
+            clearTimeout(updateShowTimeoutRef.current);
+            updateShowTimeoutRef.current = undefined;
+        }
+
+        await currentWindow.hide();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        await currentWindow.setTitle("Update Available - YoRHa: Continuum");
+        await currentWindow.setResizable(true);
+        await currentWindow.setSize(new LogicalSize(600, 400));
+        await currentWindow.center();
+        await currentWindow.setResizable(false);
+
+        updateShowTimeoutRef.current = setTimeout(async () => {
+            await currentWindow.show();
+            await currentWindow.setFocus();
+
+            if (updateWindowPreparationRef.current === preparationId) {
+                setIsUpdateWindowReady(true);
+            }
+        }, 50);
+    }, 10), [currentWindow]);
 
     const installUpdate = useMemo(() => debounce(() => {
         install();
@@ -85,7 +103,7 @@ export default function SplashScreen() {
             onUpToDate();
         }
 
-        if (status === "available") {
+        if (status === "available" && info) {
             onUpdateAvailable();
         }
 
@@ -97,14 +115,21 @@ export default function SplashScreen() {
             onUpToDate.cancel();
             onUpdateAvailable.cancel();
             installUpdate.cancel();
+
+            if (updateShowTimeoutRef.current) {
+                clearTimeout(updateShowTimeoutRef.current);
+                updateShowTimeoutRef.current = undefined;
+            }
         };
     }, [status, info]);
+
+    const shouldShowUpdateInfo = status === "available" && !!info && isUpdateWindowReady;
 
     return (
         <div
             className={
                 classNames("flex flex-col items-center rounded-md w-full min-h-screen select-none nier-automata transition-all relative",
-                    (info) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
+                    (shouldShowUpdateInfo) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
                 )
             }
             style={{
@@ -114,7 +139,7 @@ export default function SplashScreen() {
             <Image
                 className='w-[300px]'
                 classNames={{
-                    wrapper: classNames("select-none transition-all", (status === "available" || status === "error") ? "w-[200px] absolute" : "w-[300px]")
+                    wrapper: classNames("select-none transition-all", (shouldShowUpdateInfo || status === "error") ? "w-[200px] absolute" : "w-[300px]")
                 }}
                 radius='none' src={logoNAO}
                 data-tauri-drag-region
@@ -157,7 +182,7 @@ export default function SplashScreen() {
             }
 
             {
-                status === "available" && info ? (
+                shouldShowUpdateInfo ? (
                     <div className="flex flex-row flex-1 justify-evenly items-center gap-20 p-6 w-full">
                         <div className="flex flex-col justify-center items-center gap-2">
                             <IconCircleArrowDown size={80} className="text-light" />
@@ -175,7 +200,7 @@ export default function SplashScreen() {
 
                         <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-[200px] max-w-[300px] max-h-[130px] overflow-x-hidden overflow-y-auto text-dark text-small break-words">
                             <p><b>Notes:</b></p>
-                            <p dangerouslySetInnerHTML={{ __html: info.notes }}></p>
+                            <p dangerouslySetInnerHTML={{ __html: info.notes ?? "" }}></p>
                         </div>
 
                         <Button
