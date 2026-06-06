@@ -17,7 +17,8 @@ import {
 import {
     IconCircleArrowDown,
     IconEyeFilled,
-    IconFileSettings,
+    IconFilePencil,
+    IconFileSearch,
     IconX
 } from '@tabler/icons-react';
 import { invoke } from '../tauri-compat/core.ts';
@@ -61,7 +62,8 @@ export default function MainScreen() {
         gamePath,
         initialization,
         getLauncherById,
-        setGamePath
+        setGamePath,
+        detectGamePath
     } = useContext(AppContext);
 
     const api = useApi();
@@ -75,6 +77,7 @@ export default function MainScreen() {
     } = useUpdater();
 
     const [isLoading, setIsLoading] = useState(false);
+    const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
     const [discordUser, setDiscordUser] = useState<CheckDiscordUser>(null);
@@ -121,6 +124,25 @@ export default function MainScreen() {
 
         if (selected) {
             await setGamePath(selected as string);
+        }
+    }
+
+    const autoDetectGamePath = async () => {
+        setIsDetectingGamePath(true);
+
+        try {
+            const detectedGamePath = await detectGamePath();
+
+            if (detectedGamePath) {
+                toast.success("Game executable detected");
+            } else {
+                toast.error("Could not auto-detect game executable");
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error("Could not auto-detect game executable");
+        } finally {
+            setIsDetectingGamePath(false);
         }
     }
 
@@ -586,9 +608,26 @@ export default function MainScreen() {
                                             size="lg"
                                             isIconOnly
                                             radius="sm"
+                                            title="Auto-detect game executable"
+                                            aria-label="Auto-detect game executable"
+                                            isLoading={isDetectingGamePath}
+                                            isDisabled={isDetectingGamePath}
+                                            onPress={autoDetectGamePath}
+                                        >
+                                            <IconFileSearch
+                                                size={24}
+                                            />
+                                        </Button>
+                                        <Button
+                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
+                                            size="lg"
+                                            isIconOnly
+                                            radius="sm"
+                                            title="Select game executable"
+                                            aria-label="Select game executable"
                                             onPress={openFileDialog}
                                         >
-                                            <IconFileSettings
+                                            <IconFilePencil
                                                 size={24}
                                             />
                                         </Button>

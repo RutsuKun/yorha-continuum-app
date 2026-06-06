@@ -54,6 +54,12 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         setAppConfig(() => appConfig);
     }
 
+    const findGamePath = async () => {
+        const gamePath = await invoke('detect_steam_game_path') as string;
+
+        return gamePath !== "null" ? gamePath : null;
+    }
+
     const onInit = async () => {
         if (!manifests.length || !core.isTauri()) {
             return;
@@ -143,10 +149,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 inProgress: true,
                 message: 'Pre-configuration in progress'
             }));
-            const gamePath = await invoke('detect_steam_game_path') as string;
+            const gamePath = await findGamePath();
             const initialConfig: AppConfig = {
                 currentTab: "browse",
-                gamePath: gamePath !== "null" ? gamePath : null,
+                gamePath,
                 installed: {
                     launchers: [],
                     mods: []
@@ -179,6 +185,16 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         }
 
         await saveAppConfig(appConfigPath, newConfig);
+    }
+
+    const detectGamePath = async () => {
+        const gamePath = await findGamePath();
+
+        if (gamePath) {
+            await setGamePath(gamePath);
+        }
+
+        return gamePath;
     }
 
     async function downloadWithProgress(url: string, onProgress: OnProgressFn) {
@@ -523,6 +539,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         initialization,
         setCurrentTab,
         setGamePath,
+        detectGamePath,
         getLauncherById,
         installMod,
         updateMod,

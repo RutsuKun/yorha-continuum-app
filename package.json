@@ -1,7 +1,7 @@
 {
   "name": "yorha-continuum-app-core",
   "private": true,
-  "version": "2.0.8",
+  "version": "2.0.9",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
@@ -11,7 +11,7 @@
     "build": "electron-vite build",
     "dist": "npm run build && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
-    "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
     "generate-icons": "electron-icon-builder --input=icon.png --output=build"
   },
   "dependencies": {
@@ -83,7 +83,21 @@
     },
     "mac": {
       "identity": null,
-      "icon": "build/icons/mac/icon.icns"
+      "icon": "build/icons/mac/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ]
     },
     "nsis": {
       "include": "build/installer.nsh",
