@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runGame } from "./runGame";
 import { getIconPath } from "./utils";
+import { DiscordUser, startDiscordIpcListener } from "./discordIpc";
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }
@@ -17,6 +18,9 @@ let checkGameRunningTimeoutRef: NodeJS.Timeout = null;
 let isGameRunning = false;
 let lastGameStatus: "opened" | "closed" = null;
 let startTime: number | null = null;
+let stopDiscordIpcListener: (() => void) | null = null;
+let discordUserBroadcastIntervalRef: NodeJS.Timeout = null;
+let currentDiscordUser: DiscordUser | null | undefined;
 
 const execFileAsync = promisify(execFile);
 const windows = new Map<string, BrowserWindow>();
@@ -160,6 +164,12 @@ function createMainWindow(): BrowserWindow {
     return { action: "allow" };
   });
 
+  win.webContents.on("did-finish-load", () => {
+    if (currentDiscordUser !== undefined) {
+      win.webContents.send("discord-user", currentDiscordUser);
+    }
+  });
+
   win.on("show", () => {
     startCheckIfGameIsOpened();
   });
@@ -284,6 +294,29 @@ function emitToAll(channel: string, ...args: any[]): void {
       win.webContents.send(`${channel}`, ...args);
     }
   }
+}
+
+function emitDiscordUser(user: DiscordUser | null): void {
+  currentDiscordUser = user;
+  emitToAll("discord-user", user);
+}
+
+function startDiscordIpc(): void {
+  if (stopDiscordIpcListener) {
+    return;
+  }
+
+  stopDiscordIpcListener = startDiscordIpcListener(emitDiscordUser);
+
+  if (discordUserBroadcastIntervalRef) {
+    clearInterval(discordUserBroadcastIntervalRef);
+  }
+
+  discordUserBroadcastIntervalRef = setInterval(() => {
+    if (currentDiscordUser !== undefined) {
+      emitToAll("discord-user", currentDiscordUser);
+    }
+  }, 5000);
 }
 
 async function detectSteamGamePath(): Promise<string> {
@@ -462,6 +495,7 @@ if (!gotTheLock) {
     createSplashWindow();
     createMainWindow();
     initAutoUpdater();
+    startDiscordIpc();
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {

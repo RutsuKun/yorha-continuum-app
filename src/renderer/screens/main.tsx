@@ -178,8 +178,10 @@ export default function MainScreen() {
 
         const unlisten = await listen<{
             id: string,
+            avatar: string | null,
             username: string
         }>("discord-user", async (event) => {
+            console.log("discord-user", event);
             if (event.payload) {
 
                 if (currentDiscordUser && currentDiscordUser.user.username === event.payload.username) {
@@ -201,7 +203,7 @@ export default function MainScreen() {
                             id: event.payload.id,
                             name: null,
                             username: event.payload.username,
-                            avatar: null,
+                            avatar: event.payload.avatar,
                         },
                         hasPatreonRole: false,
                         hasDeveloperRole: false
