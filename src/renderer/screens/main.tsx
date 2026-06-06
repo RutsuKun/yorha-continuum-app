@@ -42,6 +42,9 @@ import { useUpdater } from '../hooks/use-updater.ts';
 
 export default function MainScreen() {
     const mainRef = useRef<WebviewWindow>();
+    const isWindowActiveRef = useRef(
+        typeof document === "undefined" ? true : document.visibilityState === "visible" && document.hasFocus()
+    );
     // const overlayButtonRef = useRef<tauriWindow.WebviewWindow>();
     // const overlayRef = useRef<tauriWindow.WebviewWindow>();
 
@@ -327,6 +330,25 @@ export default function MainScreen() {
         const onContextMenu = (event: MouseEvent) => {
             event.preventDefault()
         }
+        const syncWindowActiveState = () => {
+            isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
+        }
+        const check = async () => {
+            console.log("[APP] CHECK LATEST DATA");
+            await fetchManifests();
+
+            if (isWindowActiveRef.current) {
+                await checkAppUpdate();
+            }
+        }
+        const onWindowFocus = () => {
+            syncWindowActiveState();
+            console.log("[APP] MAIN WINDOW FOCUS");
+            void check();
+        }
+        const onWindowBlur = () => {
+            syncWindowActiveState();
+        }
 
         if (import.meta.env.PROD) {
             document.addEventListener('contextmenu', onContextMenu);
@@ -338,24 +360,20 @@ export default function MainScreen() {
             listen("authenticated", () => {
                 location.reload();
             });
-
-            listen("tauri://focus", () => {
-                console.log("[APP] MAIN WINDOW FOCUS");
-                check();
-            });
         }
 
-        const check = async () => {
-            console.log("[APP] CHECK LATEST DATA");
-            await fetchManifests();
-            await checkAppUpdate();
-        }
+        window.addEventListener("focus", onWindowFocus);
+        window.addEventListener("blur", onWindowBlur);
+        document.addEventListener("visibilitychange", syncWindowActiveState);
 
         const polling = setInterval(check, 10000);
 
         return () => {
 
             clearInterval(polling);
+            window.removeEventListener("focus", onWindowFocus);
+            window.removeEventListener("blur", onWindowBlur);
+            document.removeEventListener("visibilitychange", syncWindowActiveState);
 
             if (!import.meta.env.PROD) {
                 return;
