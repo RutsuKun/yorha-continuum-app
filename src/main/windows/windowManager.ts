@@ -1,0 +1,272 @@
+import { app, BrowserWindow, shell } from "electron";
+import path from "node:path";
+import type { DiscordUser } from "../discordIpc";
+import { getIconPath } from "../utils";
+import type { WindowRegistry } from "../events";
+import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
+
+export interface WindowManagerOptions {
+  onMainWindowShow: () => void;
+  getCurrentDiscordUser: () => DiscordUser | null | undefined;
+}
+
+export class WindowManager {
+  readonly windows: WindowRegistry = new Map();
+
+  constructor(private readonly options: WindowManagerOptions) {}
+
+  createSplashWindow(): BrowserWindow {
+    const win = new BrowserWindow({
+      width: 400,
+      height: 300,
+      resizable: false,
+      closable: true,
+      minimizable: false,
+      show: false,
+      title: "YoRHa: Continuum",
+      titleBarStyle: "hidden",
+      titleBarOverlay: process.platform === "darwin",
+      icon: getIconPath(),
+      webPreferences: this.createWebPreferences()
+    });
+
+    this.windows.set("splash", win);
+
+    win.once("ready-to-show", () => win.show());
+    win.on("closed", () => {
+      const main = this.windows.get("main");
+
+      if (!main || !main.isVisible()) {
+        app.quit();
+      }
+
+      this.windows.delete("splash");
+    });
+    win.loadURL(getRendererDocumentUrl("splash.html", "splash"));
+
+    return win;
+  }
+
+  createMainWindow(): BrowserWindow {
+    const existing = this.windows.get("main");
+
+    if (existing && !existing.isDestroyed()) {
+      return existing;
+    }
+
+    const win = new BrowserWindow({
+      width: 1050,
+      height: 550,
+      resizable: false,
+      show: false,
+      title: "YoRHa: Continuum",
+      titleBarStyle: "hidden",
+      titleBarOverlay: process.platform === "darwin",
+      icon: getIconPath(),
+      webPreferences: {
+        ...this.createWebPreferences(),
+        devTools: true
+      }
+    });
+
+    this.windows.set("main", win);
+    this.registerExternalNavigationHandlers(win);
+
+    win.webContents.on("did-finish-load", () => {
+      const currentDiscordUser = this.options.getCurrentDiscordUser();
+
+      if (currentDiscordUser !== undefined) {
+        win.webContents.send("discord-user", currentDiscordUser);
+      }
+    });
+    win.on("show", () => this.options.onMainWindowShow());
+    win.on("closed", () => this.windows.delete("main"));
+    win.loadURL(getRendererUrl("main"));
+
+    return win;
+  }
+
+  createAuthWindow(): BrowserWindow {
+    const existing = this.windows.get("auth");
+
+    if (existing && !existing.isDestroyed()) {
+      existing.focus();
+      return existing;
+    }
+
+    const win = new BrowserWindow({
+      width: 900,
+      height: 600,
+      resizable: false,
+      closable: true,
+      minimizable: false,
+      show: false,
+      title: "Auth - YoRHa: Continuum",
+      titleBarStyle: "default",
+      modal: false,
+      parent: this.windows.get("main"),
+      icon: getIconPath(),
+      webPreferences: this.createWebPreferences()
+    });
+
+    win.setMenuBarVisibility(false);
+    this.windows.set("auth", win);
+
+    win.once("ready-to-show", () => win.show());
+    win.on("closed", () => this.windows.delete("auth"));
+    win.loadURL(getRendererDocumentUrl("auth.html", "auth"));
+
+    return win;
+  }
+
+  createWindow(label: string, route?: string): BrowserWindow {
+    const win = new BrowserWindow({
+      width: 900,
+      height: 650,
+      resizable: false,
+      show: true,
+      title: "YoRHa: Continuum",
+      autoHideMenuBar: true,
+      icon: getIconPath(),
+      webPreferences: this.createWebPreferences()
+    });
+
+    this.windows.set(label, win);
+    win.on("closed", () => this.windows.delete(label));
+    win.loadURL(getRendererUrl(label, route));
+
+    return win;
+  }
+
+  getMainWindow(): BrowserWindow {
+    const main = this.windows.get("main");
+
+    if (main && !main.isDestroyed()) {
+      return main;
+    }
+
+    return this.createMainWindow();
+  }
+
+  getWindowLabels(): string[] {
+    return Array.from(this.windows.keys());
+  }
+
+  hasWindow(label: string): boolean {
+    const win = this.windows.get(label);
+    return Boolean(win && !win.isDestroyed());
+  }
+
+  restoreExistingInstance(): void {
+    const main = this.windows.get("main");
+
+    if (main && !main.isDestroyed() && (main.isVisible() || main.isMinimized())) {
+      this.restoreAndFocusWindow(main);
+      return;
+    }
+
+    const splash = this.windows.get("splash");
+
+    if (splash && !splash.isDestroyed()) {
+      this.restoreAndFocusWindow(splash);
+      return;
+    }
+
+    if (main && !main.isDestroyed()) {
+      this.restoreAndFocusWindow(main);
+      return;
+    }
+
+    const availableWindow = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
+
+    if (availableWindow) {
+      this.restoreAndFocusWindow(availableWindow);
+      return;
+    }
+
+    if (app.isReady()) {
+      this.restoreAndFocusWindow(this.createMainWindow());
+    }
+  }
+
+  minimize(label: string): void {
+    this.windows.get(label)?.minimize();
+  }
+
+  close(label: string): void {
+    this.windows.get(label)?.close();
+  }
+
+  focus(label: string): void {
+    this.windows.get(label)?.focus();
+  }
+
+  show(label: string): void {
+    this.windows.get(label)?.show();
+  }
+
+  hide(label: string): void {
+    this.windows.get(label)?.hide();
+  }
+
+  setTitle(label: string, title: string): void {
+    this.windows.get(label)?.setTitle(title);
+  }
+
+  setResizable(label: string, value: boolean): void {
+    this.windows.get(label)?.setResizable(value);
+  }
+
+  setSize(label: string, width: number, height: number): void {
+    this.windows.get(label)?.setSize(width, height);
+  }
+
+  center(label: string): void {
+    this.windows.get(label)?.center();
+  }
+
+  private restoreAndFocusWindow(win: BrowserWindow): void {
+    if (win.isDestroyed()) {
+      return;
+    }
+
+    if (win.isMinimized()) {
+      win.restore();
+    }
+
+    if (!win.isVisible()) {
+      win.show();
+    }
+
+    win.moveTop();
+    win.focus();
+  }
+
+  private createWebPreferences(): Electron.WebPreferences {
+    return {
+      preload: path.join(__dirname, "../../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    };
+  }
+
+  private registerExternalNavigationHandlers(win: BrowserWindow): void {
+    const isYoutubeUrl = (url: string) => url.includes("youtube.com") || url.includes("youtu.be");
+
+    win.webContents.on("will-navigate", (event, url) => {
+      if (isYoutubeUrl(url)) {
+        event.preventDefault();
+        void shell.openExternal(url);
+      }
+    });
+
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (isYoutubeUrl(url)) {
+        void shell.openExternal(url);
+        return { action: "deny" };
+      }
+
+      return { action: "allow" };
+    });
+  }
+}
