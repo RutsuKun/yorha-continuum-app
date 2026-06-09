@@ -7,11 +7,15 @@ import {
     IconFilePencil,
     IconFileSearch,
     IconFolderOpen,
+    IconPackage,
+    IconPuzzle,
     IconLink,
+    IconRocket,
     IconTerminal2
 } from '@tabler/icons-react';
 import { ReactNode, useCallback, useState } from 'react';
 import { toast } from 'sonner';
+import { InstalledMod } from '../config.ts';
 import { useAppContext } from '../context.tsx';
 import { invoke } from '../electron/core.ts';
 
@@ -76,7 +80,56 @@ function SettingsInfoRow({ label, value, icon, actions, title }: SettingsInfoRow
 }
 
 function EmptyValue({ children }: { children: ReactNode }) {
-    return <span className="italic opacity-70">{children}</span>;
+    return <span className="!text-dark/90 italic">{children}</span>;
+}
+
+function InstalledItemList({
+    emptyLabel,
+    icon,
+    items
+}: {
+    emptyLabel: string;
+    icon: ReactNode;
+    items: Array<InstalledMod & { name: string; variationName?: string | null }>;
+}) {
+    if (!items.length) {
+        return (
+            <div className="bg-light border-2 border-dark/50 px-3 py-4 rounded-md text-dark">
+                <EmptyValue>{emptyLabel}</EmptyValue>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-2">
+            {items.map((item) => (
+                <div
+                    className="flex items-center gap-3 bg-light border-2 border-dark/50 px-3 py-3 rounded-md min-w-0 text-dark"
+                    key={`${item.id}-${item.variation ?? "default"}`}
+                    title={`${item.name} ${item.version}`}
+                >
+                    <div className="flex justify-center items-center bg-dark/10 rounded-full w-9 h-9 shrink-0">
+                        {icon}
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="overflow-hidden font-bold text-sm text-ellipsis whitespace-nowrap">
+                                {item.name}
+                            </span>
+                            <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] uppercase shrink-0">
+                                v{item.version}
+                            </span>
+                        </div>
+                        {item.variationName ? (
+                            <span className="overflow-hidden text-xs text-dark/80 text-ellipsis whitespace-nowrap">
+                                Variation: {item.variationName}
+                            </span>
+                        ) : null}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
 }
 
 const iconButtonClassName = "!h-full aspect-square !min-w-0 !w-auto !opacity-1 !text-white !pointer-events-auto active tab-button";
@@ -86,6 +139,8 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         appConfig,
         appDataPath,
         gamePath,
+        launchers,
+        manifests,
         wineRuntime,
         setGamePath,
         detectGamePath
@@ -97,6 +152,23 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     const wineRuntimeLabel = wineRuntime.label && wineRuntime.label !== "Windows"
         ? `${wineRuntime.label} Path`
         : "Wine Path";
+    const installedMods = (appConfig?.installed.mods ?? []).map((installedMod) => {
+        const manifest = manifests.find((manifest) => manifest.id === installedMod.id);
+        const variation = manifest?.variations.find((variation) => variation.id === installedMod.variation);
+
+        return {
+            ...installedMod,
+            name: manifest?.name ?? installedMod.id,
+            variationName: variation?.name ?? installedMod.variation
+        };
+    });
+    const installedLaunchers = (appConfig?.installed.launchers ?? []).map((installedLauncher) => {
+        return {
+            ...installedLauncher,
+            name: installedLauncher.id,
+            variationName: installedLauncher.variation
+        };
+    });
 
     const openFileDialog = useCallback(async () => {
         const selected = await dialog.open({
@@ -262,6 +334,22 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                         title={wineRuntime.source ? `${wineRuntimePath} (${wineRuntime.source})` : wineRuntimePath}
                     />
                 ) : null}
+            </SettingsSection>
+
+            <SettingsSection
+                title="Installed"
+                icon={<IconPackage size={18} />}
+            >
+                <InstalledItemList
+                    emptyLabel="No installed mods"
+                    icon={<IconPuzzle size={20} />}
+                    items={installedMods}
+                />
+                <InstalledItemList
+                    emptyLabel="No installed launchers"
+                    icon={<IconRocket size={20} />}
+                    items={installedLaunchers}
+                />
             </SettingsSection>
 
             {isEasterEggActive ? (
