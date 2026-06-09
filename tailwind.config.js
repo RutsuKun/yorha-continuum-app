@@ -9,6 +9,10 @@ export default {
   ],
   theme: {
     extend: {
+      colors: {
+        dark: "rgb(var(--nier-bg-dark-rgb) / <alpha-value>)",
+        light: "rgb(var(--nier-bg-light-rgb) / <alpha-value>)",
+      },
       textShadow: {
         sm: '0 1px 2px var(--tw-shadow-color)',
         DEFAULT: '0 2px 4px var(--tw-shadow-color)',
