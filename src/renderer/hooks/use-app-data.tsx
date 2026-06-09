@@ -41,6 +41,12 @@ interface Props {
 
 export type OnProgressFn = (percent: number | null, downloaded: string | null, total: string | null) => void;
 
+export type WineRuntimeInfo = {
+    path: string | null;
+    label: string | null;
+    source: string | null;
+};
+
 const createInitialConfig = (gamePath: string | null): AppConfig => ({
     currentTab: "browse",
     gamePath,
@@ -83,6 +89,11 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     const [appDataPath, setAppDataPath] = useState<string>();
     const [appConfigPath, setAppConfigPath] = useState<string>();
     const [modsPath, setModsPath] = useState<string>();
+    const [wineRuntime, setWineRuntime] = useState<WineRuntimeInfo>({
+        path: null,
+        label: null,
+        source: null
+    });
     const [appConfig, setAppConfig] = useState<AppConfig>(null);
     const [initialization, setInitialization] = useState<{ inProgress: boolean, message: string }>({
         inProgress: false,
@@ -497,6 +508,17 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         void onInit();
     }, [init, onInit]);
 
+    useEffect(() => {
+        if (!init || !core.isElectron()) {
+            return;
+        }
+
+        void (async () => {
+            const runtime = await invoke("detect_wine_runtime", { gameExePath: gamePath }) as WineRuntimeInfo;
+            setWineRuntime(runtime);
+        })();
+    }, [gamePath, init]);
+
     return useMemo(() => ({
         currentTab,
         appDataPath,
@@ -504,6 +526,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         appConfig,
         modsPath,
         gamePath,
+        wineRuntime,
         initialization,
         setCurrentTab,
         setGamePath,
@@ -528,6 +551,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         setCurrentTab,
         setGamePath,
         uninstallMod,
-        updateMod
+        updateMod,
+        wineRuntime
     ]);
 }

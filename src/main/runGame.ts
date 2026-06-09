@@ -20,6 +20,12 @@ interface CrossOverBottle {
   gamePath?: string;
 }
 
+export interface WineRuntimeInfo {
+  path: string | null;
+  label: string | null;
+  source: string | null;
+}
+
 export async function runGame(launcherExePath: string, gameExePath: string): Promise<void> {
   const launcherPath = path.resolve(launcherExePath);
   const gamePath = path.resolve(gameExePath);
@@ -55,6 +61,87 @@ export async function runGame(launcherExePath: string, gameExePath: string): Pro
   });
 
   console.log(`launcher running (pid ${child.pid})`);
+}
+
+export function detectWineRuntime(gameExePath?: string | null): WineRuntimeInfo {
+  if (process.platform === "win32") {
+    return {
+      path: null,
+      label: "Windows",
+      source: "native"
+    };
+  }
+
+  const gamePath = gameExePath ? path.resolve(gameExePath) : null;
+  const envProtonPath = process.env.NAO_PROTON_PATH;
+  if (envProtonPath && existsSync(envProtonPath)) {
+    return {
+      path: envProtonPath,
+      label: "Proton",
+      source: "NAO_PROTON_PATH"
+    };
+  }
+
+  const envWineCommand = process.env.NAO_WINE_COMMAND;
+  if (envWineCommand) {
+    return {
+      path: envWineCommand,
+      label: "Wine",
+      source: "NAO_WINE_COMMAND"
+    };
+  }
+
+  if (gamePath) {
+    const winePrefix = inferWinePrefixFromPath(gamePath);
+    const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
+
+    if (isCrossOverBottle) {
+      const crossoverWine = findCrossOverWine();
+      const crossoverBottle = resolveCrossOverBottle(gamePath);
+      if (crossoverWine && crossoverBottle) {
+        return {
+          path: crossoverWine,
+          label: `CrossOver Wine (${crossoverBottle.name})`,
+          source: "CrossOver"
+        };
+      }
+    }
+
+    const steamContext = inferSteamContext(gamePath);
+    const protonPath = steamContext ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot) : null;
+    if (protonPath) {
+      return {
+        path: protonPath,
+        label: "Proton",
+        source: "Steam"
+      };
+    }
+  }
+
+  const crossoverWine = findCrossOverWine();
+  const crossoverBottle = gamePath && crossoverWine ? resolveCrossOverBottle(gamePath) : null;
+  if (crossoverWine && crossoverBottle) {
+    return {
+      path: crossoverWine,
+      label: `CrossOver Wine (${crossoverBottle.name})`,
+      source: "CrossOver"
+    };
+  }
+
+  const wine = findOnPath(["wine64", "wine"]);
+  if (wine) {
+    return {
+      path: wine,
+      label: "Wine",
+      source: "PATH"
+    };
+  }
+
+  return {
+    path: null,
+    label: null,
+    source: null
+  };
 }
 
 function createWindowsLaunchCommand(launcherPath: string, gameDir: string, launcherDir: string): LaunchCommand {

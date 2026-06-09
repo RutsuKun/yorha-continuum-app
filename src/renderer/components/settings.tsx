@@ -19,11 +19,17 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         appConfig,
         appDataPath,
         gamePath,
+        wineRuntime,
         setGamePath,
         detectGamePath
     } = useAppContext();
 
     const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
+    const wineRuntimePath = wineRuntime.path
+        ?? (wineRuntime.source === "native" ? "Not required on Windows" : "Not detected");
+    const wineRuntimeLabel = wineRuntime.label && wineRuntime.label !== "Windows"
+        ? `${wineRuntime.label} Path`
+        : "Wine Path";
 
     const openFileDialog = useCallback(async () => {
         const selected = await dialog.open({
@@ -152,6 +158,15 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                     />
                 </Button>
             </div>
+            {wineRuntime.source !== "native" ? (
+                <Input
+                    label={wineRuntimeLabel}
+                    value={wineRuntimePath}
+                    isDisabled
+                    size="sm"
+                    title={wineRuntime.source ? `${wineRuntimePath} (${wineRuntime.source})` : wineRuntimePath}
+                />
+            ) : null}
 
             {isEasterEggActive ? (
                 <code className='text-sm'>
