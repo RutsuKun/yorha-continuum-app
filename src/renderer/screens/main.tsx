@@ -23,7 +23,8 @@ import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
 import { resolve } from '../tauri-compat/path.ts';
 import { toast } from 'sonner';
 import {
-    useContext,
+    CSSProperties,
+    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -31,7 +32,7 @@ import {
 } from 'react';
 import Browse from '../components/browse.tsx';
 import Container from '../components/container.tsx';
-import { AppContext } from '../context.tsx';
+import { useAppContext } from '../context.tsx';
 import ModView from '../components/mod-view/index.tsx';
 import Settings from '../components/settings.tsx';
 import SideNavigation from '../components/side-navigation/index.tsx';
@@ -39,7 +40,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useUpdater } from '../hooks/use-updater.ts';
 
 export default function MainScreen() {
-    const mainRef = useRef<WebviewWindow>();
+    const mainRef = useRef<WebviewWindow | null>(null);
     const isWindowActiveRef = useRef(
         typeof document === "undefined" ? true : document.visibilityState === "visible" && document.hasFocus()
     );
@@ -57,7 +58,7 @@ export default function MainScreen() {
         gamePath,
         initialization,
         getLauncherById
-    } = useContext(AppContext);
+    } = useAppContext();
 
     const api = useApi();
     const {
@@ -89,19 +90,15 @@ export default function MainScreen() {
         onClose: onInitializationClose
     } = useDisclosure();
     const [_gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
-    const [_, setUnlistenIpcCommand] = useState<UnlistenFn>();
-    const [__, setDiscordUsernameUnlistenFn] = useState<UnlistenFn>();
-    const [___, setGameStatusUnlistenFn] = useState<UnlistenFn>();
-
-
 
     const [isEasterEggActive, setIsEasterEggActive] = useState(false);
 
-
     const osType = useOsType();
+    const containerStyle = useMemo(() => ({
+        "--container-bg": `url(${nierAutomataBg})`
+    }) as CSSProperties, []);
 
-
-    const subscribeIpcCommand = async () => {
+    const subscribeIpcCommand = useCallback(async () => {
         console.log(`[IPC] subscribeIpcCommand()`);
 
         const unlisten = await listen("IpcCommand", (event) => {
@@ -145,16 +142,10 @@ export default function MainScreen() {
 
         });
 
-        setUnlistenIpcCommand((oldUnlisten) => {
-            if (oldUnlisten) {
-                oldUnlisten();
-            }
+        return unlisten;
+    }, [api.user, discordUser]);
 
-            return unlisten
-        });
-    }
-
-    const subscribeDiscordUser = async () => {
+    const subscribeDiscordUser = useCallback(async () => {
         let currentDiscordUser = discordUser;
 
         const unlisten = await listen<{
@@ -196,44 +187,38 @@ export default function MainScreen() {
 
             } else {
                 setDiscordUser(() => null);
-                currentDiscordUser = null;
-            }
+                    currentDiscordUser = null;
+                }
         });
 
-        setDiscordUsernameUnlistenFn((oldUnlisten) => {
-            if (oldUnlisten) {
-                oldUnlisten();
-            }
+        return unlisten;
+    }, [api.checkDiscordUserById, discordUser]);
 
-            return unlisten
-        });
-    }
-
-    const checkGameStatus = async () => {
+    const subscribeGameStatus = useCallback(async () => {
         const unlisten = await listen("game-status", (event) => {
             if (event.payload === "opened") {
                 setGameStatus("opened");
-                setIsGameOpened(() => true);
+                setIsGameOpened(true);
             }
 
             if (event.payload === "closed") {
                 setGameStatus("closed");
-                setIsGameOpened(() => false);
+                setIsGameOpened(false);
             }
         });
 
-        setGameStatusUnlistenFn((oldUnlisten) => {
-            if (oldUnlisten) {
-                oldUnlisten();
-            }
+        return unlisten;
+    }, []);
 
-            return unlisten
-        });
-    }
-
-    const runGame = async (launcher: string) => {
+    const runGame = useCallback(async (launcher: string) => {
         try {
-            const launcherExePath = await resolve(appDataPath, getLauncherById(launcher).file);
+            const launcherManifest = getLauncherById(launcher);
+
+            if (!appDataPath || !launcherManifest) {
+                throw new Error("Launcher is not ready");
+            }
+
+            const launcherExePath = await resolve(appDataPath, launcherManifest.file);
 
             const config = {
                 os: osType,
@@ -248,7 +233,7 @@ export default function MainScreen() {
 
             setIsGameOpened(true);
 
-            setTimeout(() => {
+            window.setTimeout(() => {
                 setIsGameInitializing(false);
             }, 6000);
         } catch (error) {
@@ -256,9 +241,9 @@ export default function MainScreen() {
             toast.error(error instanceof Error ? error.message : "Failed to launch game");
             setIsGameInitializing(false);
         }
-    }
+    }, [appDataPath, gamePath, getLauncherById, osType]);
 
-    const checkAppUpdate = async () => {
+    const checkAppUpdate = useCallback(async () => {
         if (!core.isTauri()) {
             return;
         }
@@ -271,9 +256,9 @@ export default function MainScreen() {
         }
 
         checkUpdater();
-    }
+    }, [checkUpdater]);
 
-    const init = async () => {
+    const init = useCallback(async () => {
         if (!core.isTauri()) {
             return;
         }
@@ -283,13 +268,11 @@ export default function MainScreen() {
 
 
         await checkAppUpdate();
-        subscribeDiscordUser();
-        checkGameStatus();
-    }
+    }, [checkAppUpdate]);
 
-    const updateLauncher = async () => {
+    const updateLauncher = useCallback(async () => {
         downloadUpdate();
-    }
+    }, [downloadUpdate]);
 
     useEffect(() => {
         if (updaterStatus === "available" && updaterInfo) {
@@ -303,18 +286,76 @@ export default function MainScreen() {
         if (updaterStatus === "downloaded") {
             installUpdate();
         }
-    }, [updaterStatus, updaterInfo]);
+    }, [installUpdate, onUpdaterClose, onUpdaterOpen, updaterInfo, updaterStatus]);
 
     useEffect(() => {
         if (!core.isTauri()) {
             return;
         }
 
-        subscribeIpcCommand();
-    }, [api.user, discordUser]);
+        let isDisposed = false;
+        let unlisten: UnlistenFn | undefined;
+        void subscribeIpcCommand().then((nextUnlisten) => {
+            if (isDisposed) {
+                nextUnlisten();
+                return;
+            }
+
+            unlisten = nextUnlisten;
+        });
+
+        return () => {
+            isDisposed = true;
+            unlisten?.();
+        };
+    }, [subscribeIpcCommand]);
 
     useEffect(() => {
-        init();
+        if (!core.isTauri()) {
+            return;
+        }
+
+        let isDisposed = false;
+        let unlisten: UnlistenFn | undefined;
+        void subscribeDiscordUser().then((nextUnlisten) => {
+            if (isDisposed) {
+                nextUnlisten();
+                return;
+            }
+
+            unlisten = nextUnlisten;
+        });
+
+        return () => {
+            isDisposed = true;
+            unlisten?.();
+        };
+    }, [subscribeDiscordUser]);
+
+    useEffect(() => {
+        if (!core.isTauri()) {
+            return;
+        }
+
+        let isDisposed = false;
+        let unlisten: UnlistenFn | undefined;
+        void subscribeGameStatus().then((nextUnlisten) => {
+            if (isDisposed) {
+                nextUnlisten();
+                return;
+            }
+
+            unlisten = nextUnlisten;
+        });
+
+        return () => {
+            isDisposed = true;
+            unlisten?.();
+        };
+    }, [subscribeGameStatus]);
+
+    useEffect(() => {
+        void init();
         const onContextMenu = (event: MouseEvent) => {
             event.preventDefault()
         }
@@ -344,9 +385,19 @@ export default function MainScreen() {
 
         mainRef.current = core.isTauri() ? webviewWindow.getCurrentWebviewWindow() : null;
 
+        let unlistenAuthenticated: UnlistenFn | undefined;
+        let isAuthenticatedListenerDisposed = false;
+
         if (core.isTauri()) {
-            listen("authenticated", () => {
+            void listen("authenticated", () => {
                 location.reload();
+            }).then((unlisten) => {
+                if (isAuthenticatedListenerDisposed) {
+                    unlisten();
+                    return;
+                }
+
+                unlistenAuthenticated = unlisten;
             });
         }
 
@@ -362,6 +413,8 @@ export default function MainScreen() {
             window.removeEventListener("focus", onWindowFocus);
             window.removeEventListener("blur", onWindowBlur);
             document.removeEventListener("visibilitychange", syncWindowActiveState);
+            isAuthenticatedListenerDisposed = true;
+            unlistenAuthenticated?.();
 
             if (!import.meta.env.PROD) {
                 return;
@@ -370,7 +423,7 @@ export default function MainScreen() {
 
             document.removeEventListener('contextmenu', onContextMenu);
         }
-    }, [])
+    }, [checkAppUpdate, fetchManifests, init])
 
     useEffect(() => {
         if (initialization.inProgress) {
@@ -378,11 +431,11 @@ export default function MainScreen() {
         } else {
             onInitializationClose();
         }
-    }, [initialization])
+    }, [initialization, onInitializationClose, onInitializationOpen])
 
-    const createAuthWindow = () => {
+    const createAuthWindow = useCallback(() => {
         appWindow.openAuthWindow();
-    }
+    }, []);
 
     // const onGameStatus = useCallback(async (status: "opened" | "closed") => {
     //     switch (status) {
@@ -416,9 +469,17 @@ export default function MainScreen() {
     //     setActiveTab(manifests[0].id);
     // }, [activeGame, manifests]);
 
-    const currentManifest = useMemo(() => manifests.length ? manifests.find((m) => currentTab.includes("mod") ? m.id === currentTab.replace("mod-", "") : null) : null, [currentTab, manifests]);
+    const currentManifest = useMemo(() => {
+        if (!currentTab.startsWith("mod-")) {
+            return null;
+        }
 
-    const windowAction = async (action: "minimize" | "close") => {
+        const manifestId = currentTab.replace("mod-", "");
+
+        return manifests.find((manifest) => manifest.id === manifestId) ?? null;
+    }, [currentTab, manifests]);
+
+    const windowAction = useCallback(async (action: "minimize" | "close") => {
         const main = webviewWindow.getCurrentWebviewWindow();
 
         switch (action) {
@@ -428,7 +489,7 @@ export default function MainScreen() {
             case "close":
                 await main.close();
         }
-    }
+    }, []);
 
     return (
         <>
@@ -485,10 +546,7 @@ export default function MainScreen() {
                     discordUser={discordUser}
                 />
 
-                <div className="container" style={{
-                    // @ts-ignore
-                    "--container-bg": `url(${nierAutomataBg})`
-                }}>
+                <div className="container" style={containerStyle}>
                     {
                         currentTab === "browse" ? (
                             <Container title='Browse mods'>

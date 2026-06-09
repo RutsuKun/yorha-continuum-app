@@ -1,4 +1,3 @@
-import * as Sentry from "@sentry/react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { LogtoProvider, LogtoConfig, UserScope, ReservedScope } from '@logto/react';
@@ -51,8 +50,13 @@ export const logtoConfig: LogtoConfig = {
   ],
 };
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  // <React.StrictMode>
+const root = document.getElementById("root");
+
+if (!root) {
+  throw new Error("Root element was not found");
+}
+
+ReactDOM.createRoot(root).render(
   <LogtoProvider config={logtoConfig}>
     <NextUIProvider>
       <AppContextProvider>
@@ -60,7 +64,5 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
         <App />
       </AppContextProvider>
     </NextUIProvider>
-  </LogtoProvider>
-
-  // </React.StrictMode>,
+  </LogtoProvider>,
 );

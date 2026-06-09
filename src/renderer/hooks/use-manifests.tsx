@@ -1,6 +1,6 @@
 import { fetch as tauriFetch } from '../tauri-compat/plugin-http';
 import { Manifest, ManifestRelease, LauncherManifest, ModManifest } from '../interfaces';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { core } from '../tauri-compat/api';
 import { withFreshReleaseRequest } from '../utils/release-fetch';
 
@@ -11,12 +11,11 @@ export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     const [requestUrl, requestInit] = withFreshReleaseRequest(url, { method: "GET" });
     const response = await fetch(requestUrl, requestInit);
 
-    try {
-        return await response.json();
-    } catch (error) {
-        console.error("ERROR", error);
-        return null;
+    if (!response.ok) {
+        throw new Error(`Release request failed: ${response.status} ${response.statusText}`);
     }
+
+    return response.json();
 }
 
 export default function useManifests() {
@@ -24,39 +23,49 @@ export default function useManifests() {
     const [manifests, setManifests] = useState<ModManifest[]>([]);
     const [launchers, setLaunchers] = useState<LauncherManifest[]>([]);
 
-    const fetchManifestsList = async (): Promise<Manifest[]> => {
+    const fetchManifestsList = useCallback(async (): Promise<Manifest[]> => {
         const [requestUrl, requestInit] = withFreshReleaseRequest(`https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json`, { method: "GET" });
         const response = await fetch(requestUrl, requestInit);
 
-        try {
-            const data = await response.json();
-            return data;
-        } catch (error) { }
-    }
+        if (!response.ok) {
+            throw new Error(`Manifest request failed: ${response.status} ${response.statusText}`);
+        }
 
-    const fetchManifests = async () => {
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+            throw new Error("Manifest response is not a list");
+        }
+
+        return data;
+    }, []);
+
+    const fetchManifests = useCallback(async () => {
         try {
             const list = await fetchManifestsList();
 
-            setManifests(() => list.filter((item) => item.type === "mod"));
-            setManifestsState(() => "fetched");
-            setLaunchers(() => list.filter((item) => item.type === "launcher"));
+            setManifests(list.filter((item): item is ModManifest => item.type === "mod"));
+            setLaunchers(list.filter((item): item is LauncherManifest => item.type === "launcher"));
+            setManifestsState("fetched");
 
             console.log('[useManifests] fetchManifests allManifests: ', list);
         } catch (err) {
             console.log("ERROR", err);
             setManifestsState("error");
         }
-    }
-
-
+    }, [fetchManifestsList]);
 
     useEffect(() => {
         setManifests([]);
         setLaunchers([]);
         setManifestsState("loading");
-        fetchManifests();
-    }, []);
+        void fetchManifests();
+    }, [fetchManifests]);
 
-    return { manifests, manifestsState, launchers, fetchManifests }
+    return useMemo(() => ({
+        manifests,
+        manifestsState,
+        launchers,
+        fetchManifests
+    }), [manifests, manifestsState, launchers, fetchManifests]);
 }

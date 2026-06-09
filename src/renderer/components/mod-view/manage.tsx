@@ -1,4 +1,4 @@
-import { IconArrowDown, IconCpu, IconDeviceDesktop, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
+import { IconArrowDown, IconCpu, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "../../config";
 import { Manifest, LauncherManifest, ModManifest, ModManifestVariation } from "../../interfaces"
 import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
@@ -8,7 +8,30 @@ import classNames from "classnames";
 import { DownloadProgress } from ".";
 import { invoke } from "../../tauri-compat/core";
 import { toast } from "sonner";
-import { useMemo, useState } from "react";
+import { ReactNode, useCallback, useMemo, useState } from "react";
+
+const DownloadProgressIndicator = ({ progress }: { progress: DownloadProgress | null }) => {
+    if (!progress) {
+        return <Spinner size='sm' color='current' />;
+    }
+
+    return (
+        <CircularProgress
+            classNames={{
+                svg: "w-8 h-8 drop-shadow-md",
+                indicator: "stroke-current",
+                track: "stroke-white/20",
+                value: "text-xs font-bold text-current",
+            }}
+            strokeWidth={2}
+            showValueLabel={true}
+            formatOptions={{
+                style: "decimal"
+            }}
+            value={Math.round(progress.percent)}
+        />
+    );
+};
 
 interface Props {
     manifest: ModManifest;
@@ -19,7 +42,6 @@ interface Props {
     hasLauncherUpdate: boolean;
     installedMod: InstalledMod;
     installedLauncher: InstalledMod;
-    isReleased: boolean;
     isUninstalling: boolean;
     isDownloading: boolean;
     downloadProgress: DownloadProgress;
@@ -39,7 +61,6 @@ export default function ModViewManage({
     hasLauncherUpdate,
     installedMod,
     installedLauncher,
-    isReleased,
     isUninstalling,
     isDownloading,
     downloadProgress,
@@ -56,7 +77,7 @@ export default function ModViewManage({
         preferredChildFocusKey: "run-game"
     });
 
-    const createDesktopShortcut = async () => {
+    const createDesktopShortcut = useCallback(async () => {
         const launcher = variation ? getLauncherById(variation.launcher) : null;
 
         if (!launcher || !manifest?.file || !gamePath) {
@@ -79,9 +100,9 @@ export default function ModViewManage({
         } finally {
             setIsCreatingShortcut(false);
         }
-    }
+    }, [gamePath, getLauncherById, manifest, variation]);
 
-    const uninstallMod = async () => {
+    const uninstallMod = useCallback(async () => {
         try {
             await invoke("delete_desktop_shortcut", {
                 modFile: manifest.file,
@@ -92,97 +113,30 @@ export default function ModViewManage({
         }
 
         await onAction("uninstall", manifest, variation, appConfig);
-    }
+    }, [appConfig, manifest, onAction, variation]);
 
-    const getManageModButtonIcon = useMemo(() => {
-
+    const manageModButtonIcon = useMemo<ReactNode>(() => {
         if (!manifest) {
             return null
         }
 
-        if (manifest.variations.length) {
-            if (installedMod && installedLauncher) {
-                if ((hasUpdate || hasLauncherUpdate)) {
-                    return !isDownloading ? (
-                        <IconArrowDown
-                            size={24}
-                            className='transition-all'
-                        />
-                    ) : downloadProgress ? (
-                        <CircularProgress
-                            classNames={{
-                                svg: "w-8 h-8 drop-shadow-md",
-                                indicator: "stroke-current",
-                                track: "stroke-white/20",
-                                value: "text-xs font-bold text-current",
-                            }}
-                            strokeWidth={2}
-                            showValueLabel={true}
-                            formatOptions={{
-                                style: "decimal"
-                            }}
-                            value={Math.round(downloadProgress.percent)}
-                        />
-                    ) :
-                        <Spinner size='sm' color='current' />
-                }
-
-                return !isUninstalling && !isDownloading ?
-                    (
-                        <IconPlayerPlayFilled
-                            className='transition-all'
-                            size={24}
-                        />
-                    ) : downloadProgress ? (
-                        <CircularProgress
-                            classNames={{
-                                svg: "w-8 h-8 drop-shadow-md",
-                                indicator: "stroke-current",
-                                track: "stroke-white/20",
-                                value: "text-xs font-bold text-current",
-                            }}
-                            strokeWidth={2}
-                            showValueLabel={true}
-                            formatOptions={{
-                                style: "decimal"
-                            }}
-                            value={Math.round(downloadProgress.percent)}
-                        />
-                    ) :
-                        <Spinner size='sm' color='current' />
-            } else {
-                return !isDownloading ? (
-                    <IconArrowDown
-                        className='transition-all'
-                        size={24}
-                    />
-                ) : downloadProgress ? (
-                    <CircularProgress
-                        classNames={{
-                            svg: "w-8 h-8 drop-shadow-md",
-                            indicator: "stroke-current",
-                            track: "stroke-white/20",
-                            value: "text-xs font-bold text-current",
-                        }}
-                        strokeWidth={2}
-                        showValueLabel={true}
-                        formatOptions={{
-                            style: "decimal"
-                        }}
-                        value={Math.round(downloadProgress.percent)}
-                    />
-                ) :
-                    <Spinner size='sm' color='current' />
-            }
+        if (!manifest.variations.length) {
+            return <IconInfoSmall className='transition-all' size={36} />;
         }
 
-        return (
-            <IconInfoSmall className='transition-all' size={36} />
-        )
+        if (isDownloading || isUninstalling) {
+            return <DownloadProgressIndicator progress={downloadProgress} />;
+        }
 
-    }, [appConfig, manifest, isReleased, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate, downloadProgress])
+        if ((installedMod && installedLauncher && (hasUpdate || hasLauncherUpdate)) || !installedMod || !installedLauncher) {
+            return <IconArrowDown className='transition-all' size={24} />;
+        }
 
-    const getManageModButtonText = useMemo(() => {
+        return <IconPlayerPlayFilled className='transition-all' size={24} />;
+
+    }, [downloadProgress, hasLauncherUpdate, hasUpdate, installedLauncher, installedMod, isDownloading, isUninstalling, manifest])
+
+    const manageModButtonText = useMemo(() => {
         if (!manifest) {
             return null
         }
@@ -201,10 +155,50 @@ export default function ModViewManage({
 
         return "Coming soon";
 
-    }, [manifest, isReleased, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate])
+    }, [manifest, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate])
 
-    const getManageModButton = useMemo(() => {
+    const onPrimaryAction = useCallback(() => {
+        if (isDownloading || !appConfig || !manifest) {
+            return;
+        }
 
+        if (installedMod && installedLauncher && variation) {
+            if (hasUpdate) {
+                void onAction('update', manifest, variation, appConfig);
+                return;
+            }
+
+            if (hasLauncherUpdate) {
+                void onAction('update', getLauncherById(installedLauncher.id), variation, appConfig);
+                return;
+            }
+
+            if (canRunGame) {
+                runGame(variation.launcher);
+            }
+
+            return;
+        }
+
+        if (manifest.variations[0]) {
+            void onAction("install", manifest, manifest.variations[0], appConfig);
+        }
+    }, [
+        appConfig,
+        canRunGame,
+        getLauncherById,
+        hasLauncherUpdate,
+        hasUpdate,
+        installedLauncher,
+        installedMod,
+        isDownloading,
+        manifest,
+        onAction,
+        runGame,
+        variation
+    ]);
+
+    const manageModButton = useMemo(() => {
         if (!manifest) {
             return null
         }
@@ -217,37 +211,15 @@ export default function ModViewManage({
                 focusKey="run-game"
                 controllerButton={!isDownloading && !isGameOpened && gamePath ? "a" : null}
                 controllerButtonClassName="absolute right-4"
-                onPress={() => {
-                    if (!isDownloading) {
-
-                        if (installedMod && installedLauncher) {
-
-                            if (hasUpdate) {
-                                return onAction('update', manifest, variation, appConfig)
-                            }
-
-                            if (hasLauncherUpdate) {
-                                return onAction('update', getLauncherById(installedLauncher.id), variation, appConfig)
-                            }
-
-                            if (canRunGame) {
-                                return runGame(variation.launcher);
-                            }
-
-                        } else {
-                            onAction("install", manifest, manifest.variations[0], appConfig)
-                        }
-
-                    }
-                }}
+                onPress={onPrimaryAction}
             >
                 <div
                     className='flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box'>
-                    {getManageModButtonIcon}
+                    {manageModButtonIcon}
                 </div>
 
                 <div className='flex flex-col flex-1'>
-                    {getManageModButtonText}
+                    {manageModButtonText}
 
                     {
                         downloadProgress && downloadProgress.downloaded ? (
@@ -261,7 +233,7 @@ export default function ModViewManage({
                 </div>
             </SpatialButton>
         )
-    }, [appConfig, manifest, isReleased, installedMod, installedLauncher, isDownloading, isGameOpened, installedMod, hasUpdate, hasLauncherUpdate, downloadProgress])
+    }, [downloadProgress, gamePath, isDownloading, isGameOpened, manageModButtonIcon, manageModButtonText, manifest, onPrimaryAction])
 
     return (
         <FocusContext.Provider value={focusKey}>
@@ -336,7 +308,7 @@ export default function ModViewManage({
                                 radius="sm"
                                 size="lg"
                             >
-                                {getManageModButton}
+                                {manageModButton}
                                 <Dropdown
                                     classNames={{ content: "max-w-[400px] min-w-[120px]" }}
                                     className={classNames("bg-light p-0 nier-automata")}

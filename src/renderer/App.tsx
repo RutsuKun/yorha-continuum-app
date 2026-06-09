@@ -1,6 +1,7 @@
-import MainScreen from './screens/main';
 import { useEffect } from 'react';
+import MainScreen from './screens/main';
 import useOsType from './hooks/use-os-type';
+import { useSpatialNavigation } from './services/spatial-navigation';
 
 import "./styles/app.css";
 import "./styles/gamepad.css";
@@ -9,7 +10,6 @@ import "./styles/side-navigation.css";
 import "./styles/browse-page.css";
 import "./styles/mod-view.css";
 import './styles/legacy.css';
-import { useSpatialNavigation } from './services/spatial-navigation';
 
 function App() {
   useSpatialNavigation();
@@ -20,10 +20,15 @@ function App() {
       return;
     }
 
-    document.body.classList.add(`platform-${os}`);
+    const platformClassName = `platform-${os}`;
+    document.body.classList.add(platformClassName);
+
+    return () => {
+      document.body.classList.remove(platformClassName);
+    };
   }, [os]);
 
-  return <MainScreen />
+  return <MainScreen />;
 }
 
 export default App;

@@ -1,7 +1,6 @@
-import { useContext, useEffect, useLayoutEffect, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { ControllerType } from "../interfaces"
-import { AppContext } from "../context"
-import { isEqual } from "lodash";
+import { useAppContext } from "../context"
 import classNames from "classnames";
 import { ROOT_FOCUS_KEY, SpatialNavigation, pause, resume } from "@noriginmedia/norigin-spatial-navigation";
 
@@ -18,13 +17,13 @@ export const getButtonA = (controller: ControllerType, className?: string) => {
     switch (controller) {
         case "generic":
         case "xbox":
-            return <img src="/gamepads/xbox/a.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/xbox/a.png" className={classNames("gamepad-controller-button", className)} alt="A" />
         case "dualsense":
-            return <img src="/gamepads/dualsense/cross.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/dualsense/cross.png" className={classNames("gamepad-controller-button", className)} alt="Cross" />
         case "dualshock":
-            return <img src="/gamepads/dualshock/cross.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/dualshock/cross.png" className={classNames("gamepad-controller-button", className)} alt="Cross" />
         case "nintendo":
-            return <img src="/gamepads/nintendo/b.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/nintendo/b.png" className={classNames("gamepad-controller-button", className)} alt="B" />
         default:
             break;
     }
@@ -34,13 +33,13 @@ export const getButtonDPadX = (controller: ControllerType, className?: string) =
     switch (controller) {
         case "generic":
         case "xbox":
-            return <img src="/gamepads/xbox/dpad-x.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/xbox/dpad-x.png" className={classNames("gamepad-controller-button", className)} alt="D-pad horizontal" />
         case "dualsense":
-            return <img src="/gamepads/dualsense/dpad-x.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/dualsense/dpad-x.png" className={classNames("gamepad-controller-button", className)} alt="D-pad horizontal" />
         case "dualshock":
-            return <img src="/gamepads/dualshock/dpad-x.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/dualshock/dpad-x.png" className={classNames("gamepad-controller-button", className)} alt="D-pad horizontal" />
         case "nintendo":
-            return <img src="/gamepads/nintendo/dpad-x.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/nintendo/dpad-x.png" className={classNames("gamepad-controller-button", className)} alt="D-pad horizontal" />
         default:
             break;
     }
@@ -50,13 +49,13 @@ export const getButtonDPadY = (controller: ControllerType, className?: string) =
     switch (controller) {
         case "generic":
         case "xbox":
-            return <img src="/gamepads/xbox/dpad-y.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/xbox/dpad-y.png" className={classNames("gamepad-controller-button", className)} alt="D-pad vertical" />
         case "dualsense":
-            return <img src="/gamepads/dualsense/dpad-y.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/dualsense/dpad-y.png" className={classNames("gamepad-controller-button", className)} alt="D-pad vertical" />
         case "dualshock":
-            return <img src="/gamepads/dualshock/dpad-y.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/dualshock/dpad-y.png" className={classNames("gamepad-controller-button", className)} alt="D-pad vertical" />
         case "nintendo":
-            return <img src="/gamepads/nintendo/dpad-y.png" className={classNames("gamepad-controller-button", className)} />
+            return <img src="/gamepads/nintendo/dpad-y.png" className={classNames("gamepad-controller-button", className)} alt="D-pad vertical" />
         default:
             break;
     }
@@ -71,9 +70,14 @@ export function useSpatialNavigation() {
     const prevButtons = useRef<boolean[]>([])
     const isWindowActiveRef = useRef(isWindowActiveAndFocused())
 
-    const { gamepad, setGamepad } = useContext(AppContext);
+    const { gamepad, setGamepad } = useAppContext();
+    const gamepadRef = useRef(gamepad);
 
-    const detectControllerType = (gamepad: Gamepad): ControllerType => {
+    useEffect(() => {
+        gamepadRef.current = gamepad;
+    }, [gamepad]);
+
+    const detectControllerType = useCallback((gamepad: Gamepad): ControllerType => {
         const id = gamepad.id.toLowerCase();
 
         if (id.includes("xbox") || id.includes("045e")) return "xbox"
@@ -90,13 +94,13 @@ export function useSpatialNavigation() {
             return "nintendo"
 
         return "generic"
-    }
+    }, []);
 
-    const setGamepadActive = (gamepad: Gamepad) => {
-        if (gamepad) {
+    const setGamepadActive = useCallback((nextGamepad: Gamepad | null) => {
+        if (nextGamepad) {
             setGamepad({
                 active: true,
-                type: detectControllerType(gamepad),
+                type: detectControllerType(nextGamepad),
             })
         } else {
             setGamepad({
@@ -104,9 +108,9 @@ export function useSpatialNavigation() {
                 type: null,
             })
         }
-    }
+    }, [detectControllerType, setGamepad]);
 
-    const dispatchKey = (gp: Gamepad, key: string) => {
+    const dispatchKey = useCallback((gp: Gamepad, key: string) => {
         const down = new KeyboardEvent("keydown", {
             key,
             code: key,
@@ -122,10 +126,12 @@ export function useSpatialNavigation() {
         document.dispatchEvent(down);
         document.dispatchEvent(up);
 
-        if (!gamepad.active || gamepad.active && !isEqual(detectControllerType(gp), gamepad.type)) {
+        const currentGamepad = gamepadRef.current;
+
+        if (!currentGamepad.active || (currentGamepad.active && detectControllerType(gp) !== currentGamepad.type)) {
             setGamepadActive(gp);
         }
-    }
+    }, [detectControllerType, setGamepadActive]);
 
     const setPointerMode = () => {
         if (modeRef.current === "pointer") return;

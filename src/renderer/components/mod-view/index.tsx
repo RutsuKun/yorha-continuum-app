@@ -1,8 +1,8 @@
 import { IconHome } from "@tabler/icons-react";
-import { Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "../../interfaces";
-import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { LauncherManifest, Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "../../interfaces";
+import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Chip } from "@nextui-org/react";
-import { AppContext } from "../../context";
+import { useAppContext } from "../../context";
 import { OnProgressFn } from "../../hooks/use-app-data";
 import { AppConfig } from "../../config";
 import { fetchRelease } from "../../hooks/use-manifests";
@@ -42,7 +42,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
     const [activeTab, setActiveTab] = useState("mod");
 
-    const { appConfig, gamePath, getLauncherById, installMod, updateMod, uninstallMod } = useContext(AppContext);
+    const { appConfig, gamePath, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -59,7 +59,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
         const mod = appConfig.installed.mods.find((m) => m.id === manifest.id);
 
-        return mod ? mod : null
+        return mod ?? null
     }, [manifest, appConfig, appConfig?.installed]);
 
     const variation = useMemo(() => {
@@ -67,7 +67,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
             return null;
         }
 
-        return manifest.variations.find((v) => v.id === installedMod.variation)
+        return manifest.variations.find((v) => v.id === installedMod.variation) ?? null
     }, [installedMod, manifest]);
 
     const installedLauncher = useMemo(() => {
@@ -75,7 +75,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
             return null;
         }
 
-        return appConfig.installed.launchers.find((m) => m.id === variation.launcher)
+        return appConfig.installed.launchers.find((m) => m.id === variation.launcher) ?? null
     }, [manifest, variation, appConfig, appConfig?.installed]);
 
     const hasLauncherUpdate = useMemo(() => {
@@ -86,16 +86,15 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         }
 
         return installedLauncher ? installedLauncher.version !== launcherRelease.version : false
-    }, [installedMod, manifest, launcherRelease]);
+    }, [getLauncherById, installedLauncher, launcherRelease]);
 
-    const isReleased = useMemo(() => manifest ? manifest.variations && manifest.variations.length !== null : false, [manifest]);
     const hasUpdate = useMemo(() => {
         if (!installedMod || !variation || !release) {
             return false;
         }
 
         return installedMod.version !== release.version
-    }, [installedMod, manifest, variation, release]);
+    }, [installedMod, release, variation]);
 
     const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isGameOpened, gamePath]);
 
@@ -107,53 +106,50 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         }
 
         return getLauncherById(variation.launcher);
-    }, [manifest, variation, appConfig, appConfig?.installed]);
+    }, [appConfig, getLauncherById, manifest, variation]);
 
-    const onDownloadProgress: OnProgressFn = (percent, downloaded, total) => {
+    const onDownloadProgress = useCallback<OnProgressFn>((percent, downloaded, total) => {
         if (percent === null) {
-            setDownloadProgress(() => null);
+            setDownloadProgress(null);
             return;
         }
 
-        setDownloadProgress(() => ({
+        setDownloadProgress({
             percent,
             downloaded,
             total
-        }));
-    }
+        });
+    }, []);
 
     const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         try {
             setLoading(true);
             switch (action) {
                 case "install":
-                    setIsDownloading(() => true);
+                    setIsDownloading(true);
                     await installMod(manifest, variation, appConfig, onDownloadProgress);
-                    setIsDownloading(() => false);
 
                     // setIsVerifying(true);
                     // await checkChecksumMod(manifest);
                     // setIsVerifying(false);
                     break;
                 case "uninstall":
-                    setIsUninstalling(() => true);
+                    setIsUninstalling(true);
                     await uninstallMod(manifest, variation, appConfig);
-                    setIsUninstalling(() => false);
                     break;
                 case "update":
-                    setIsDownloading(() => true);
+                    setIsDownloading(true);
                     await updateMod(manifest, variation, hasLauncherUpdate, onDownloadProgress);
-                    setIsDownloading(() => false);
                     break;
             }
-            setLoading(false);
         } catch (error) {
             console.log('error', error, manifest);
+        } finally {
             setLoading(false);
-            setIsDownloading(() => false);
-            setIsUninstalling(() => false);
+            setIsDownloading(false);
+            setIsUninstalling(false);
         }
-    }, [manifest, hasLauncherUpdate, appConfig]);
+    }, [hasLauncherUpdate, installMod, onDownloadProgress, setLoading, uninstallMod, updateMod]);
 
     const menu = useMemo((): ModViewNavigationItem[] => {
         const list = [
@@ -189,39 +185,46 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         // }
 
         return list;
-    }, [manifest]);
+    }, []);
 
-    const fetchModRelease = async () => {
+    const fetchModRelease = useCallback(async (selectedVariation: ModManifestVariation) => {
         try {
-            const release = await fetchRelease(variation.release);
-            setRelease(() => release);
-        } catch (error) { }
-    }
+            const nextRelease = await fetchRelease(selectedVariation.release);
+            setRelease(nextRelease);
+        } catch (error) {
+            console.error("[MOD VIEW] fetchModRelease error", error);
+            setRelease(null);
+        }
+    }, []);
 
-    const fetchLauncherRelease = async () => {
+    const fetchLauncherRelease = useCallback(async (selectedLauncher: LauncherManifest) => {
         try {
-            const release = await fetchRelease(launcher.release);
-            setLauncherRelease(() => release);
-        } catch (error) { }
-    }
+            const nextRelease = await fetchRelease(selectedLauncher.release);
+            setLauncherRelease(nextRelease);
+        } catch (error) {
+            console.error("[MOD VIEW] fetchLauncherRelease error", error);
+            setLauncherRelease(null);
+        }
+    }, []);
 
     useEffect(() => {
         if (!variation) {
-            setRelease(() => null);
-            setLauncherRelease(() => null);
+            setRelease(null);
+            setLauncherRelease(null);
             return;
         }
 
-        fetchModRelease();
-    }, [manifest, variation]);
+        void fetchModRelease(variation);
+    }, [fetchModRelease, variation]);
 
     useEffect(() => {
-        if (!variation) {
+        if (!launcher) {
+            setLauncherRelease(null);
             return;
         }
 
-        fetchLauncherRelease();
-    }, [manifest, launcher]);
+        void fetchLauncherRelease(launcher);
+    }, [fetchLauncherRelease, launcher]);
 
     useEffect(() => {
         setActiveTab("mod");
@@ -233,8 +236,8 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         // fetchNews();
         // fetchUpdates();
 
-        setIsDownloading(() => false);
-        setIsUninstalling(() => false);
+        setIsDownloading(false);
+        setIsUninstalling(false);
     }, [manifest?.id])
 
     // useEffect(() => {
@@ -250,15 +253,15 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
 
     const imageBackground = manifest?.assets.backgroundImage;
+    const style = {
+        "--mod-bg": imageBackground ? `url(${imageBackground})` : undefined
+    } as CSSProperties;
     // const imageVideo = manifest.images.find((i) => i.type === "background-video");
 
     return (
         <FocusContext.Provider value={focusKey}>
             <section className='mod-view'
-                style={{
-                    // @ts-ignore
-                    "--mod-bg": imageBackground ? `url(${imageBackground})` : null
-                }}
+                style={style}
                 ref={ref}
             >
                 <ModViewNavigation
@@ -396,7 +399,6 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                 hasLauncherUpdate={hasLauncherUpdate}
                                 installedMod={installedMod}
                                 installedLauncher={installedLauncher}
-                                isReleased={isReleased}
                                 isUninstalling={isUninstalling}
                                 isDownloading={isDownloading}
                                 downloadProgress={downloadProgress}

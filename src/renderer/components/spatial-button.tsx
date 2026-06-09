@@ -1,8 +1,7 @@
 import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { Button, ButtonProps } from "@nextui-org/react";
-import { useContext } from "react";
 import { getButtonA } from "../services/spatial-navigation";
-import { AppContext } from "../context";
+import { useAppContext } from "../context";
 
 interface Props extends ButtonProps {
     focusKey?: string;
@@ -15,10 +14,10 @@ export default function SpatialButton(props: Props) {
     const { ref, focused } = useFocusable({
         focusKey: props.focusKey ? props.focusKey : "spatial-button",
         onEnterPress: () => {
-            props.onPress(null);
+            props.onPress?.(null);
         },
         onFocus: () => {
-            if(props.onSpatialFocus) {
+            if (props.onSpatialFocus) {
                 props.onSpatialFocus();
             }
         },
@@ -28,7 +27,7 @@ export default function SpatialButton(props: Props) {
         focusable: props.isDisabled ? false : true
     });
 
-    const { gamepad } = useContext(AppContext);
+    const { gamepad } = useAppContext();
 
     return (
         <Button
@@ -40,5 +39,5 @@ export default function SpatialButton(props: Props) {
 
             {focused && gamepad.active && props.controllerButton && props.controllerButton === "a" ? getButtonA(gamepad.type, props.controllerButtonClassName) : null}
         </Button>
-    )
+    );
 }

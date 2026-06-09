@@ -24,4 +24,4 @@ export const withFreshReleaseRequest = (url: string, init: RequestInit = {}): [s
             cache: "no-store"
         }
     ];
-}
+};

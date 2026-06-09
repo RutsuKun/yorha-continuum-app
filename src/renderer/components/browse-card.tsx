@@ -1,7 +1,7 @@
 import { Button, Card, CardFooter, Image } from "@nextui-org/react";
 import { ModManifest } from "../interfaces";
-import { useContext } from "react";
-import { AppContext } from "../context";
+import { useCallback } from "react";
+import { useAppContext } from "../context";
 import { SpatialNavigation, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 
 interface IBrowseCard {
@@ -9,15 +9,16 @@ interface IBrowseCard {
 }
 
 export default function BrowseCard({ manifest }: IBrowseCard) {
-    const { ref, focused } = useFocusable({
-        focusKey: `"mod-browse-card-${manifest.id}`,
-        onEnterPress: () => {
-            SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
-            setCurrentTab(`mod-${manifest.id}`);
-        }
-    });
+    const { setCurrentTab } = useAppContext();
+    const openManifest = useCallback(() => {
+        SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
+        void setCurrentTab(`mod-${manifest.id}`);
+    }, [manifest.id, setCurrentTab]);
 
-    const { setCurrentTab } = useContext(AppContext);
+    const { ref, focused } = useFocusable({
+        focusKey: `mod-browse-card-${manifest.id}`,
+        onEnterPress: openManifest
+    });
 
     const image = manifest?.assets.backgroundImage;
 
@@ -27,14 +28,12 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
             isFooterBlurred
             className="w-full aspect-[16/9] browse-card"
             isPressable
-            onPress={() => {
-                setCurrentTab(`mod-${manifest.id}`);
-            }}
+            onPress={openManifest}
             data-focus-visible={focused}
         >
             <Image
                 removeWrapper
-                alt="Card example background"
+                alt={`${manifest.name} background`}
                 className="z-0 w-full h-full object-cover scale-125 -translate-y-6"
                 src={image}
             />
@@ -45,12 +44,11 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
                     color="primary"
                     radius="full"
                     size="sm"
-                    onPress={() => {
-                        setCurrentTab(`mod-${manifest.id}`);
-                    }}>
+                    onPress={openManifest}
+                >
                     View
                 </Button>
             </CardFooter>
         </Card>
-    )
+    );
 }

@@ -5,9 +5,9 @@ import {
     IconFilePencil,
     IconFileSearch
 } from '@tabler/icons-react';
-import { useContext, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { AppContext } from '../context.tsx';
+import { useAppContext } from '../context.tsx';
 import { invoke } from '../tauri-compat/core.ts';
 
 interface ISettings {
@@ -21,11 +21,11 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         gamePath,
         setGamePath,
         detectGamePath
-    } = useContext(AppContext);
+    } = useAppContext();
 
     const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
 
-    const openFileDialog = async () => {
+    const openFileDialog = useCallback(async () => {
         const selected = await dialog.open({
             directory: false,
             multiple: false,
@@ -41,9 +41,9 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         if (selected) {
             await setGamePath(selected as string);
         }
-    }
+    }, [setGamePath]);
 
-    const autoDetectGamePath = async () => {
+    const autoDetectGamePath = useCallback(async () => {
         setIsDetectingGamePath(true);
 
         try {
@@ -60,7 +60,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         } finally {
             setIsDetectingGamePath(false);
         }
-    }
+    }, [detectGamePath]);
 
     return (
         <div className='flex flex-col gap-4 max-w-[500px]'>

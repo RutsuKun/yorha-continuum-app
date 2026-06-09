@@ -1,7 +1,7 @@
 import { useLogto, UserInfoResponse } from "@logto/react";
 import { core } from "../tauri-compat/api";
 import { fetch as tauriFetch } from "../tauri-compat/plugin-http";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const fetch = core.isTauri() ? tauriFetch : window.fetch;
 
@@ -20,26 +20,25 @@ export default function useApi() {
     const { isAuthenticated, getAccessToken, fetchUserInfo } = useLogto();
     const [user, setUser] = useState<UserInfoResponse>();
 
+    const fetchUser = useCallback(async () => {
+        const data = await fetchUserInfo();
+
+        setUser(data);
+
+        console.log("[API] fetchUser: ", data);
+    }, [fetchUserInfo]);
+
     useEffect(() => {
         if (isAuthenticated && !user) {
-            fetchUser();
+            void fetchUser();
         }
 
         if (!isAuthenticated) {
-            setUser(() => null);
+            setUser(null);
         }
-    }, [isAuthenticated, user]);
+    }, [fetchUser, isAuthenticated, user]);
 
-    const fetchUser = async () => {
-
-        const data = await fetchUserInfo();
-
-        setUser(() => data);
-
-        console.log("[API] fetchUser: ", data);
-    }
-
-    const updateUser = async ({
+    const updateUser = useCallback(async ({
         name,
         username
     }: {
@@ -63,10 +62,10 @@ export default function useApi() {
         const data = await response.json();
 
         console.log("[API] updateUser: ", data);
-        fetchUser();
-    }
+        await fetchUser();
+    }, [fetchUser, getAccessToken]);
 
-    const checkDiscordUserById = async (id: string): Promise<CheckDiscordUser> => {
+    const checkDiscordUserById = useCallback(async (id: string): Promise<CheckDiscordUser> => {
         const response = await fetch("https://gitlab.yasupa.de/api-graphql", {
             method: "POST",
             headers: {
@@ -90,7 +89,12 @@ export default function useApi() {
         }
 
         return data.data.checkDiscordUser;
-    }
+    }, []);
 
-    return { fetchUser, updateUser, checkDiscordUserById, user }
+    return useMemo(() => ({
+        fetchUser,
+        updateUser,
+        checkDiscordUserById,
+        user
+    }), [checkDiscordUserById, fetchUser, updateUser, user]);
 }
