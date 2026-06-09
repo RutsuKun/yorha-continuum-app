@@ -397,12 +397,6 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                         )}
                     />
                     <SettingsInfoRow
-                        label="Meta URL"
-                        value={import.meta.url}
-                        icon={<IconLink size={20} />}
-                        title={import.meta.url}
-                    />
-                    <SettingsInfoRow
                         label="Location"
                         value={window.location.href}
                         icon={<IconLink size={20} />}
