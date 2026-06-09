@@ -19,6 +19,7 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
     });
     autoUpdater.autoDownload = false;
     autoUpdater.fullChangelog = false;
+    autoUpdater.autoInstallOnAppQuit = false;
   }
 
   autoUpdater.on("checking-for-update", () => {

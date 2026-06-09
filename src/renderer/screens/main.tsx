@@ -185,8 +185,8 @@ export default function MainScreen() {
 
             } else {
                 setDiscordUser(() => null);
-                    currentDiscordUser = null;
-                }
+                currentDiscordUser = null;
+            }
         });
 
         return unlisten;
@@ -257,6 +257,27 @@ export default function MainScreen() {
         checkUpdater();
     }, [checkUpdater]);
 
+    const onUpdaterStatus = useCallback(async () => {
+        const currentWindow = mainRef.current ?? windows.getCurrentWindow();
+        isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
+
+        if (!(await currentWindow.isVisible()) || !isWindowActiveRef.current) {
+            return;
+        }
+
+        if (updaterStatus === "available" && updaterInfo) {
+            onUpdaterOpen();
+        }
+
+        if (updaterStatus === "not-available") {
+            onUpdaterClose();
+        }
+
+        if (updaterStatus === "downloaded") {
+            installUpdate();
+        }
+    }, [onUpdaterClose, onUpdaterOpen, updaterInfo, updaterStatus])
+
     const init = useCallback(async () => {
         if (!core.isElectron()) {
             return;
@@ -274,18 +295,8 @@ export default function MainScreen() {
     }, [downloadUpdate]);
 
     useEffect(() => {
-        if (updaterStatus === "available" && updaterInfo) {
-            onUpdaterOpen();
-        }
-
-        if (updaterStatus === "not-available") {
-            onUpdaterClose();
-        }
-
-        if (updaterStatus === "downloaded") {
-            installUpdate();
-        }
-    }, [installUpdate, onUpdaterClose, onUpdaterOpen, updaterInfo, updaterStatus]);
+        onUpdaterStatus();
+    }, [updaterInfo, updaterStatus]);
 
     useEffect(() => {
         if (!core.isElectron()) {
