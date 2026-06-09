@@ -1,16 +1,20 @@
 import { useHandleSignInCallback, useLogto } from "@logto/react";
 import { Spinner } from "@nextui-org/react";
 
-import { webviewWindow } from "../tauri-compat/api"
-import { emit } from "../tauri-compat/event";
+import { windows } from "../electron/api"
+import { emit } from "../electron/event";
 import { useEffect } from "react";
+
+const SIGN_IN_REDIRECT_URI = import.meta.env.PROD
+    ? "app://renderer/auth.html"
+    : "http://localhost:5173/auth.html";
 
 export default function AuthScreen() {
     const { signIn } = useLogto();
 
     const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
         console.log("aaaaa");
-        const current = webviewWindow.getByLabel("auth");
+        const current = windows.getByLabel("auth");
         await emit("authenticated");
         current.close();
     });
@@ -24,10 +28,10 @@ export default function AuthScreen() {
     }, [isAuthenticated, isLoading]);
 
     useEffect(() => {
-        const isAuthWindow = webviewWindow.getCurrentWebviewWindow().label === "auth";
+        const isAuthWindow = windows.getCurrentWindow().label === "auth";
         if (location.pathname.includes("/auth") || isAuthWindow) {
             setTimeout(() => {
-                signIn(import.meta.env.PROD ? "http://tauri.localhost/callback" : "http://localhost:5173/auth.html");
+                signIn(SIGN_IN_REDIRECT_URI);
             }, 1000);
         }
     }, []);

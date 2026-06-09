@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import * as os from "./../tauri-compat/plugin-os"
-import { core } from "./../tauri-compat/api";
+import * as os from "./../electron/os"
+import { core } from "./../electron/api";
 
 export default function useOsType() {
     const [osType, setOsType] = useState<os.OsType>(null);
@@ -9,7 +9,7 @@ export default function useOsType() {
         let isMounted = true;
 
         const detectOsType = async () => {
-            if (!core.isTauri()) {
+            if (!core.isElectron()) {
                 return;
             }
 

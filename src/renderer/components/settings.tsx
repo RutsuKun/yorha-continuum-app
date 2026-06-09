@@ -1,4 +1,4 @@
-import * as dialog from '../tauri-compat/plugin-dialog.ts';
+import * as dialog from '../electron/dialog.ts';
 import { Button, Input } from '@nextui-org/react';
 import {
     IconEyeFilled,
@@ -8,7 +8,7 @@ import {
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { useAppContext } from '../context.tsx';
-import { invoke } from '../tauri-compat/core.ts';
+import { invoke } from '../electron/core.ts';
 
 interface ISettings {
     isEasterEggActive: boolean;

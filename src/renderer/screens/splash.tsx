@@ -3,13 +3,13 @@ import { Button, Image, Spinner } from '@nextui-org/react';
 
 import logoNAO from './../assets/nier-automata-online-logo.png';
 import { useEffect, useMemo, useRef, useState } from "react";
-import { webviewWindow, app } from "../tauri-compat/api";
+import { windows, app } from "../electron/api";
 
 import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconInfoCircle, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
-import { open } from "../tauri-compat/plugin-shell";
-import { relaunch, exit } from '../tauri-compat/plugin-process';
-import { LogicalSize } from "../tauri-compat/dpi";
+import { open } from "../electron/shell";
+import { relaunch, exit } from '../electron/process';
+import { LogicalSize } from "../electron/geometry";
 import { useUpdater } from "../hooks/use-updater";
 import debounce from "../utils/debounce";
 
@@ -21,7 +21,7 @@ export default function SplashScreen() {
 
     const { status, progress, info, check, download, install } = useUpdater();
 
-    const currentWindow = useMemo(() => webviewWindow.getCurrentWebviewWindow(), []);
+    const currentWindow = useMemo(() => windows.getCurrentWindow(), []);
 
     const checkUpdate = useMemo(() => debounce(() => {
         check();
@@ -49,7 +49,7 @@ export default function SplashScreen() {
 
     useEffect(() => {
         const onDOMContentLoaded = () => {
-            webviewWindow.getCurrentWebviewWindow().setFocus();
+            windows.getCurrentWindow().setFocus();
         };
 
         document.addEventListener("DOMContentLoaded", onDOMContentLoaded);
@@ -75,11 +75,11 @@ export default function SplashScreen() {
     }, [updateLauncher]);
 
     const onUpToDate = useMemo(() => debounce(async () => {
-        const windows = await webviewWindow.getAllWebviewWindows();
-        const main = windows.find((w) => w.label === "main");
+        const appWindows = await windows.getAllWindows();
+        const main = appWindows.find((w) => w.label === "main");
         await main.show()
         await main.setFocus();
-        await webviewWindow.getCurrentWebviewWindow().close();
+        await windows.getCurrentWindow().close();
     }, 500), []);
 
     const onUpdateAvailable = useMemo(() => debounce(async () => {
@@ -159,7 +159,7 @@ export default function SplashScreen() {
                     wrapper: classNames("select-none transition-all", (shouldShowUpdateInfo || status === "error") ? "w-[200px] absolute" : "w-[300px]")
                 }}
                 radius='none' src={logoNAO}
-                data-tauri-drag-region
+                data-electron-drag-region
             />
 
             {

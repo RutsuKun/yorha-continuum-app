@@ -1,9 +1,9 @@
-import { LogicalSize } from "./dpi";
+import { LogicalSize } from "./geometry";
 import { isElectron } from "./runtime";
 
 type WindowEventCallback = (event: unknown) => void;
 
-export class WebviewWindow {
+export class ElectronWindow {
   label: string;
 
   constructor(label: string, options?: { url?: string }) {
@@ -11,7 +11,7 @@ export class WebviewWindow {
     if (isElectron() && options) {
       void window.electronAPI.createWindow(label, options);
       setTimeout(() => {
-        void window.electronAPI.emit("tauri://created", { label: this.label });
+        void window.electronAPI.emit("electron:window-created", { label: this.label });
       }, 50);
     }
   }

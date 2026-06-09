@@ -1,9 +1,8 @@
 import { getCurrentWindowLabel, isElectron } from "./runtime";
-import { WebviewWindow } from "./webviewWindow";
+import { ElectronWindow } from "./windows";
 
 export const core = {
-  isTauri: () => isElectron(),
-  convertFileSrc: (src: string) => src,
+  isElectron,
   invoke: (command: string, payload?: Record<string, unknown>) => {
     if (!isElectron()) return Promise.resolve(null);
     return window.electronAPI.invoke(command, payload);
@@ -24,13 +23,13 @@ export const appWindow = {
   }
 };
 
-export const webviewWindow = {
-  getCurrentWebviewWindow: () => new WebviewWindow(getCurrentWindowLabel()),
-  getByLabel: (label: string) =>  new WebviewWindow(label),
-  getAllWebviewWindows: async () => {
+export const windows = {
+  getCurrentWindow: () => new ElectronWindow(getCurrentWindowLabel()),
+  getByLabel: (label: string) =>  new ElectronWindow(label),
+  getAllWindows: async () => {
     if (!isElectron()) return [];
     const labels = await window.electronAPI.getAllWindowLabels();
-    return labels.map((label) => new WebviewWindow(label));
+    return labels.map((label) => new ElectronWindow(label));
   },
-  WebviewWindow
+  ElectronWindow
 };

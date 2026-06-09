@@ -1,10 +1,10 @@
-import { fetch as tauriFetch } from '../tauri-compat/plugin-http';
+import { fetch as electronFetch } from '../electron/http';
 import { Manifest, ManifestRelease, LauncherManifest, ModManifest } from '../interfaces';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { core } from '../tauri-compat/api';
+import { core } from '../electron/api';
 import { withFreshReleaseRequest } from '../utils/release-fetch';
 
-const fetch = core.isTauri() ? tauriFetch : window.fetch;
+const fetch = core.isElectron() ? electronFetch : window.fetch;
 
 export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     console.log("[FETCH RELEASE] url: ", url);

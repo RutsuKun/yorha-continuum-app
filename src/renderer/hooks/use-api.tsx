@@ -1,9 +1,9 @@
 import { useLogto, UserInfoResponse } from "@logto/react";
-import { core } from "../tauri-compat/api";
-import { fetch as tauriFetch } from "../tauri-compat/plugin-http";
+import { core } from "../electron/api";
+import { fetch as electronFetch } from "../electron/http";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-const fetch = core.isTauri() ? tauriFetch : window.fetch;
+const fetch = core.isElectron() ? electronFetch : window.fetch;
 
 export interface CheckDiscordUser {
     user: {

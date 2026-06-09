@@ -3,7 +3,7 @@ import classNames from "classnames";
 import { Button, Modal, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
 import { ModManifest, ModManifestModal } from "../../../interfaces";
 import { IconBook, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconInfoCircle, IconX, ReactNode } from "@tabler/icons-react";
-import * as shell from "../../../tauri-compat/plugin-shell"
+import * as shell from "../../../electron/shell"
 import SpatialButton from "../../spatial-button";
 import { useContext } from "react";
 import { AppContext } from "../../../context";

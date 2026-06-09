@@ -9,22 +9,6 @@
     /* Bundler mode */
     "moduleResolution": "bundler",
     "baseUrl": ".",
-    "paths": {
-      "@tauri-apps/api": ["src/renderer/tauri-compat/api.ts"],
-      "@tauri-apps/api/core": ["src/renderer/tauri-compat/core.ts"],
-      "@tauri-apps/api/event": ["src/renderer/tauri-compat/event.ts"],
-      "@tauri-apps/api/path": ["src/renderer/tauri-compat/path.ts"],
-      "@tauri-apps/api/dpi": ["src/renderer/tauri-compat/dpi.ts"],
-      "@tauri-apps/api/window": ["src/renderer/tauri-compat/window.ts"],
-      "@tauri-apps/api/webviewWindow": ["src/renderer/tauri-compat/webviewWindow.ts"],
-      "@tauri-apps/plugin-dialog": ["src/renderer/tauri-compat/plugin-dialog.ts"],
-      "@tauri-apps/plugin-updater": ["src/renderer/tauri-compat/plugin-updater.ts"],
-      "@tauri-apps/plugin-shell": ["src/renderer/tauri-compat/plugin-shell.ts"],
-      "@tauri-apps/plugin-process": ["src/renderer/tauri-compat/plugin-process.ts"],
-      "@tauri-apps/plugin-http": ["src/renderer/tauri-compat/plugin-http.ts"],
-      "@tauri-apps/plugin-os": ["src/renderer/tauri-compat/plugin-os.ts"],
-      "@tauri-apps/plugin-fs": ["src/renderer/tauri-compat/plugin-fs.ts"]
-    },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,

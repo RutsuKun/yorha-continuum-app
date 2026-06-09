@@ -1,4 +1,4 @@
-import { invoke } from "../tauri-compat/core.ts";
+import { invoke } from "../electron/core.ts";
 import { IpcServerCommand } from "../interfaces.ts";
 
 

@@ -6,7 +6,7 @@ import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-naviga
 import SpatialButton from "../spatial-button";
 import classNames from "classnames";
 import { DownloadProgress } from ".";
-import { invoke } from "../../tauri-compat/core";
+import { invoke } from "../../electron/core";
 import { toast } from "sonner";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 

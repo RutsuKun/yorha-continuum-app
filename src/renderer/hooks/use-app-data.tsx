@@ -7,15 +7,15 @@ import {
     mkdir,
     rename,
     downloadFile
-} from './../tauri-compat/plugin-fs';
+} from './../electron/fs';
 import {
     Manifest,
     LauncherManifest,
     ModManifest,
     ModManifestVariation
 } from '../interfaces';
-import { homeDir, resolve } from '../tauri-compat/path';
-import { invoke } from '../tauri-compat/core';
+import { homeDir, resolve } from '../electron/path';
+import { invoke } from '../electron/core';
 import { toast } from 'sonner';
 import {
     useCallback,
@@ -24,7 +24,7 @@ import {
     useState
 } from 'react';
 import { fetchRelease } from './use-manifests';
-import { core } from '../tauri-compat/api';
+import { core } from '../electron/api';
 
 const CONFIG_FILE_NAME = "config.json";
 const CURRENT_APP_FOLDER = "yorha-continuum-app";
@@ -105,7 +105,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }, []);
 
     const onInit = useCallback(async () => {
-        if (!manifests.length || !core.isTauri()) {
+        if (!manifests.length || !core.isElectron()) {
             return;
         }
 

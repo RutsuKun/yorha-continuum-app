@@ -16,6 +16,10 @@ interface ProfileForm {
     username: string;
 }
 
+const SIGN_OUT_REDIRECT_URI = import.meta.env.PROD
+    ? "app://renderer/index.html"
+    : "http://localhost:5173";
+
 interface Props {
     isLoading: boolean;
     createAuthWindow: () => void;
@@ -58,7 +62,7 @@ export default function SideNavigation({ isLoading, discordUser, createAuthWindo
             })}>
 
                 <div className='logo'>
-                    <Image radius='none' src={appIcon} data-tauri-drag-region />
+                    <Image radius='none' src={appIcon} data-electron-drag-region />
                 </div>
 
                 <SideNavigationMenu isLoading={isLoading} />
@@ -113,7 +117,7 @@ export default function SideNavigation({ isLoading, discordUser, createAuthWindo
                                                         {api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}
                                                     </DropdownItem>
                                                     <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
-                                                    <DropdownItem key="logout" onPress={() => signOut(import.meta.env.PROD ? "http://tauri.localhost" : "http://localhost:5173")}>Logout</DropdownItem>
+                                                    <DropdownItem key="logout" onPress={() => signOut(SIGN_OUT_REDIRECT_URI)}>Logout</DropdownItem>
                                                 </>
                                             ) : (
                                                 <DropdownItem key="signin" onPress={() => createAuthWindow()}>Sign in</DropdownItem>

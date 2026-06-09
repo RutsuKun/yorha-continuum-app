@@ -22,13 +22,13 @@ Var pid
   ${EndIf}
 !macroend
 
-!macro UninstallTauriApp
+!macro UninstallLegacyLauncher
   ; --- HKLM ---
   ClearErrors
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NieR Automata Online" "UninstallString"
   ${IfNot} ${Errors}
     ${If} $0 != ""
-      DetailPrint "Running Tauri uninstall (HKLM)..."
+      DetailPrint "Removing legacy launcher installation (HKLM)..."
       ExecWait '$0 /S'
     ${EndIf}
   ${EndIf}
@@ -38,13 +38,13 @@ Var pid
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NieR Automata Online" "UninstallString"
   ${IfNot} ${Errors}
     ${If} $0 != ""
-      DetailPrint "Running Tauri uninstall (HKCU)..."
+      DetailPrint "Removing legacy launcher installation (HKCU)..."
       ExecWait '$0 /S'
     ${EndIf}
   ${EndIf}
 !macroend
 
 !macro customInstall
-  DetailPrint "Checking for existing Tauri installation..."
-  !insertmacro UninstallTauriApp
+  DetailPrint "Checking for an existing legacy launcher installation..."
+  !insertmacro UninstallLegacyLauncher
 !macroend

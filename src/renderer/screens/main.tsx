@@ -1,7 +1,7 @@
 import nierAutomataBg from './../assets/bg.png';
 import useApi, { CheckDiscordUser } from '../hooks/use-api.tsx';
 import useOsType from '../hooks/use-os-type.tsx';
-import { app, appWindow, core, webviewWindow } from '../tauri-compat/api.ts';
+import { app, appWindow, core, windows } from '../electron/api.ts';
 import {
     Button,
     Modal,
@@ -16,11 +16,11 @@ import {
     IconCircleArrowDown,
     IconX
 } from '@tabler/icons-react';
-import { invoke } from '../tauri-compat/core.ts';
-import { listen, UnlistenFn } from '../tauri-compat/event.ts';
+import { invoke } from '../electron/core.ts';
+import { listen, UnlistenFn } from '../electron/event.ts';
 import { PlayerInfo } from '../interfaces.ts';
 import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
-import { resolve } from '../tauri-compat/path.ts';
+import { resolve } from '../electron/path.ts';
 import { toast } from 'sonner';
 import {
     CSSProperties,
@@ -36,17 +36,14 @@ import { useAppContext } from '../context.tsx';
 import ModView from '../components/mod-view/index.tsx';
 import Settings from '../components/settings.tsx';
 import SideNavigation from '../components/side-navigation/index.tsx';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { ElectronWindow } from '../electron/windows.ts';
 import { useUpdater } from '../hooks/use-updater.ts';
 
 export default function MainScreen() {
-    const mainRef = useRef<WebviewWindow | null>(null);
+    const mainRef = useRef<ElectronWindow | null>(null);
     const isWindowActiveRef = useRef(
         typeof document === "undefined" ? true : document.visibilityState === "visible" && document.hasFocus()
     );
-    // const overlayButtonRef = useRef<tauriWindow.WebviewWindow>();
-    // const overlayRef = useRef<tauriWindow.WebviewWindow>();
-
     const [appVersion, setAppVersion] = useState<string>();
 
     const {
@@ -244,11 +241,11 @@ export default function MainScreen() {
     }, [appDataPath, gamePath, getLauncherById, osType]);
 
     const checkAppUpdate = useCallback(async () => {
-        if (!core.isTauri()) {
+        if (!core.isElectron()) {
             return;
         }
 
-        const currentWindow = mainRef.current ?? webviewWindow.getCurrentWebviewWindow();
+        const currentWindow = mainRef.current ?? windows.getCurrentWindow();
         isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
 
         if (!(await currentWindow.isVisible()) || !isWindowActiveRef.current) {
@@ -259,7 +256,7 @@ export default function MainScreen() {
     }, [checkUpdater]);
 
     const init = useCallback(async () => {
-        if (!core.isTauri()) {
+        if (!core.isElectron()) {
             return;
         }
 
@@ -289,7 +286,7 @@ export default function MainScreen() {
     }, [installUpdate, onUpdaterClose, onUpdaterOpen, updaterInfo, updaterStatus]);
 
     useEffect(() => {
-        if (!core.isTauri()) {
+        if (!core.isElectron()) {
             return;
         }
 
@@ -311,7 +308,7 @@ export default function MainScreen() {
     }, [subscribeIpcCommand]);
 
     useEffect(() => {
-        if (!core.isTauri()) {
+        if (!core.isElectron()) {
             return;
         }
 
@@ -333,7 +330,7 @@ export default function MainScreen() {
     }, [subscribeDiscordUser]);
 
     useEffect(() => {
-        if (!core.isTauri()) {
+        if (!core.isElectron()) {
             return;
         }
 
@@ -383,12 +380,12 @@ export default function MainScreen() {
             document.addEventListener('contextmenu', onContextMenu);
         }
 
-        mainRef.current = core.isTauri() ? webviewWindow.getCurrentWebviewWindow() : null;
+        mainRef.current = core.isElectron() ? windows.getCurrentWindow() : null;
 
         let unlistenAuthenticated: UnlistenFn | undefined;
         let isAuthenticatedListenerDisposed = false;
 
-        if (core.isTauri()) {
+        if (core.isElectron()) {
             void listen("authenticated", () => {
                 location.reload();
             }).then((unlisten) => {
@@ -480,7 +477,7 @@ export default function MainScreen() {
     }, [currentTab, manifests]);
 
     const windowAction = useCallback(async (action: "minimize" | "close") => {
-        const main = webviewWindow.getCurrentWebviewWindow();
+        const main = windows.getCurrentWindow();
 
         switch (action) {
             case "minimize":
@@ -493,7 +490,7 @@ export default function MainScreen() {
 
     return (
         <>
-            <div data-tauri-drag-region className='top-0 z-20 fixed w-full h-6'></div>
+            <div data-electron-drag-region className='top-0 z-20 fixed w-full h-6'></div>
             <div
                 className="app"
             // style={{

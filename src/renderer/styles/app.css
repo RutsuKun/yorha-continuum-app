@@ -13,7 +13,7 @@
     font-weight: bold;
 }
 
-.electron-draggable, *[data-tauri-drag-region="true"] {
+.electron-draggable, *[data-electron-drag-region="true"] {
     app-region: drag;
 }
 
