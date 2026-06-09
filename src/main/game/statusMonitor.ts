@@ -91,8 +91,6 @@ export class GameStatusMonitor {
         windowsHide: true
       });
 
-      console.log("yesss?");
-
       return this.hasGameProcess(stdout);
     } catch {
       return false;

@@ -21,10 +21,54 @@ export function createWineLaunchCommand(
   launcherPath: string,
   gamePath: string,
   gameDir: string,
-  launcherDir: string
+  launcherDir: string,
+  wineRuntimePath?: string | null
 ): LaunchCommand {
   const launcherArgs = ["--nier-path", toWinePath(gameDir)];
   const env = createWineEnv();
+  const configuredWineRuntimePath = normalizeConfiguredWineRuntimePath(wineRuntimePath);
+
+  if (configuredWineRuntimePath) {
+    if (isProtonRuntimePath(configuredWineRuntimePath)) {
+      const proton = createProtonLaunchCommand(
+        configuredWineRuntimePath,
+        launcherPath,
+        launcherArgs,
+        launcherDir,
+        gamePath,
+        env
+      );
+      if (!proton) {
+        throw new Error(`Configured Proton runtime not found at: ${configuredWineRuntimePath}`);
+      }
+
+      return proton;
+    }
+
+    if (isCrossOverRuntimePath(configuredWineRuntimePath)) {
+      const crossoverBottle = resolveCrossOverBottle(gamePath);
+      if (crossoverBottle) {
+        return createCrossOverLaunchCommand(
+          configuredWineRuntimePath,
+          launcherPath,
+          launcherDir,
+          gamePath,
+          env,
+          crossoverBottle
+        );
+      }
+    }
+
+    return createPlainWineLaunchCommand(
+      configuredWineRuntimePath,
+      launcherPath,
+      launcherArgs,
+      launcherDir,
+      gamePath,
+      env,
+      "Wine"
+    );
+  }
 
   const envProtonPath = process.env.NAO_PROTON_PATH;
   if (envProtonPath) {
@@ -79,9 +123,7 @@ export function createWineTaskListCommand(gameExePath?: string | null, wineRunti
   const gamePath = gameExePath ? path.resolve(gameExePath) : null;
   const cwd = gamePath ? path.dirname(gamePath) : os.homedir();
   const env = createWineEnv();
-  const configuredWineRuntimePath = wineRuntimePath
-    ? path.isAbsolute(wineRuntimePath) ? path.resolve(wineRuntimePath) : wineRuntimePath
-    : null;
+  const configuredWineRuntimePath = normalizeConfiguredWineRuntimePath(wineRuntimePath);
 
   if (!configuredWineRuntimePath) {
     return null;
@@ -99,6 +141,12 @@ export function createWineTaskListCommand(gameExePath?: string | null, wineRunti
   }
 
   return createPlainWineTaskListCommand(configuredWineRuntimePath, gamePath, cwd, env, "Wine");
+}
+
+function normalizeConfiguredWineRuntimePath(wineRuntimePath?: string | null): string | null {
+  return wineRuntimePath
+    ? path.isAbsolute(wineRuntimePath) ? path.resolve(wineRuntimePath) : wineRuntimePath
+    : null;
 }
 
 function isProtonRuntimePath(runtimePath: string): boolean {

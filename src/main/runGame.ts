@@ -9,11 +9,17 @@ import type { RuntimeCommand, WineRuntimeInfo } from "./game/runtime/types";
 export type { RuntimeCommand, WineRuntimeInfo };
 export { createWineTaskListCommand, detectWineAppDataPath, detectWineRuntime };
 
-export async function runGame(launcherExePath: string, gameExePath: string): Promise<void> {
+export async function runGame(launcherExePath: string, gameExePath: string, winePath?: string | null): Promise<void> {
   const launcherPath = path.resolve(launcherExePath);
   const gamePath = path.resolve(gameExePath);
   const gameDir = path.dirname(gamePath);
   const launcherDir = path.dirname(launcherPath);
+
+  console.log("[RUN GAME] launcherPath: ", [launcherPath]);
+  console.log("[RUN GAME] launcherDir: ", [launcherDir]);
+  console.log("[RUN GAME] gamePath: ", [gamePath]);
+  console.log("[RUN GAME] gameDir: ", [gameDir]);
+  console.log("[RUN GAME] winePath: ", [winePath]);
 
   if (!existsSync(launcherPath)) {
     throw new Error(`Launcher not found at: ${launcherExePath}`);
@@ -25,13 +31,13 @@ export async function runGame(launcherExePath: string, gameExePath: string): Pro
 
   const launchCommand = process.platform === "win32"
     ? createWindowsLaunchCommand(launcherPath, gameDir, launcherDir)
-    : createWineLaunchCommand(launcherPath, gamePath, gameDir, launcherDir);
+    : createWineLaunchCommand(launcherPath, gamePath, gameDir, launcherDir, winePath);
 
   if (process.platform !== "win32") {
     syncAppDataToWinePrefix(launcherDir, launchCommand);
   }
 
-  console.log(`Running via ${launchCommand.label}: ${launchCommand.command} with args:`, launchCommand.args);
+  console.log(`[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with args:`, launchCommand.args);
 
   const child = spawn(launchCommand.command, launchCommand.args, {
     cwd: launchCommand.cwd,

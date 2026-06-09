@@ -241,13 +241,15 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
     switch (command) {
       case "detect_steam_game_path":
         return detectSteamGamePath();
-      case "run_game":
+      case "run_game": {
+        const winePath = typeof payload.winePath === "string" ? payload.winePath : null;
         gameStatusMonitor.setGameExePath(
           String(payload.gameExePath ?? "") || null,
-          typeof payload.winePath === "string" ? payload.winePath : null
+          winePath
         );
-        await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""));
+        await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""), winePath);
         return null;
+      }
       case "detect_wine_runtime":
         return detectWineRuntime(typeof payload.gameExePath === "string" ? payload.gameExePath : null);
       case "detect_wine_app_data_path":
