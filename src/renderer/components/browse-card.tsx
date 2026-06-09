@@ -11,13 +11,18 @@ interface IBrowseCard {
 export default function BrowseCard({ manifest }: IBrowseCard) {
     const { setCurrentTab } = useAppContext();
     const openManifest = useCallback(() => {
-        SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
         void setCurrentTab(`mod-${manifest.id}`);
     }, [manifest.id, setCurrentTab]);
 
     const { ref, focused } = useFocusable({
         focusKey: `mod-browse-card-${manifest.id}`,
-        onEnterPress: openManifest
+        onEnterPress: () => {
+            SpatialNavigation.setCurrentFocusedKey(`nav-mod-${manifest.id}`, {});
+            SpatialNavigation.updateParentsLastFocusedChild(`nav-mod-${manifest.id}`);
+            SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
+            openManifest();
+            
+        }
     });
 
     const image = manifest?.assets.backgroundImage;
