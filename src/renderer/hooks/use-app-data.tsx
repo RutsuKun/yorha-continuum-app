@@ -563,7 +563,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         }
 
         void (async () => {
-            const runtime = await invoke("detect_wine_runtime", { gameExePath: gamePath }) as WineRuntimeInfo;
+            const runtime = await findWineRuntime(gamePath);
             const nextWineAppDataPath = await invoke("detect_wine_app_data_path", { gameExePath: gamePath }) as string | null;
 
             setWineRuntime(runtime);

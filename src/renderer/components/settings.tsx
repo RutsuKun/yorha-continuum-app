@@ -213,6 +213,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         appDataPath,
         gamePath,
         manifests,
+        winePath,
         wineAppDataPath,
         wineRuntime,
         setGamePath,
@@ -221,8 +222,9 @@ export default function Settings({ isEasterEggActive }: ISettings) {
 
     const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
     const [environmentInfo, setEnvironmentInfo] = useState<EnvironmentInfo | null | undefined>(undefined);
-    const wineRuntimePath = wineRuntime.path ?? null
-    const wineRuntimeLabel = wineRuntime.label && wineRuntime.label !== "Windows"
+    const wineRuntimePath = winePath ?? null;
+    const hasWineConfiguration = wineRuntime.source !== "native" && (Boolean(wineRuntimePath) || Boolean(wineRuntime.source));
+    const wineRuntimeLabel = wineRuntimePath && wineRuntime.label && wineRuntime.label !== "Windows"
         ? `${wineRuntime.label} Path`
         : "Wine Path";
     const wineRuntimeAppDataLabel = wineRuntime.label && wineRuntime.source !== "native"
@@ -434,7 +436,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                         </Button>
                     )}
                 />
-                {wineRuntime.source !== "native" ? (
+                {hasWineConfiguration ? (
                     <SettingsInfoRow
                         label={wineRuntimeAppDataLabel}
                         value={wineAppDataPath || <EmptyValue>Not available</EmptyValue>}
@@ -503,7 +505,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                     )}
                 />
 
-                {wineRuntime.source !== "native" ? (
+                {hasWineConfiguration ? (
                     <SettingsInfoRow
                         label={wineRuntimeLabel}
                         value={(
@@ -511,7 +513,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                                 <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                                     {wineRuntimePath ?? <EmptyValue>Not detected</EmptyValue>}
                                 </span>
-                                {wineRuntime.source ? (
+                                {wineRuntimePath && wineRuntime.source ? (
                                     <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] uppercase shrink-0">
                                         {wineRuntime.source}
                                     </span>
@@ -519,7 +521,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                             </div>
                         )}
                         icon={<IconTerminal2 size={20} />}
-                        title={wineRuntime.source ? `${wineRuntimePath} (${wineRuntime.source})` : wineRuntimePath}
+                        title={wineRuntimePath ? (wineRuntime.source ? `${wineRuntimePath} (${wineRuntime.source})` : wineRuntimePath) : undefined}
                     />
                 ) : null}
             </SettingsSection>
