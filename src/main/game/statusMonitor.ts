@@ -20,6 +20,7 @@ export class GameStatusMonitor {
   constructor(private readonly options: GameStatusMonitorOptions) {}
 
   start(): void {
+    console.log("[GameStatusMonitor] start");
     if (this.checkIntervalRef) {
       clearInterval(this.checkIntervalRef);
     }
@@ -30,6 +31,7 @@ export class GameStatusMonitor {
   }
 
   stop(): void {
+    console.log("[GameStatusMonitor] stop");
     if (this.checkIntervalRef) {
       clearInterval(this.checkIntervalRef);
       this.checkIntervalRef = null;
@@ -56,6 +58,8 @@ export class GameStatusMonitor {
     const running = await this.isGameOpened();
     const status: GameStatus = running ? "opened" : "closed";
 
+    console.log("[GameStatusMonitor] check ", running, status);
+
     if (running && this.startTime === null) {
       this.startTime = Math.floor(Date.now() / 1000);
     }
@@ -66,6 +70,7 @@ export class GameStatusMonitor {
 
     if (this.lastStatus !== status) {
       this.lastStatus = status;
+      console.log("[GameStatusMonitor] onStatusChange ", status);
       this.options.onStatusChange(status);
     }
   }
