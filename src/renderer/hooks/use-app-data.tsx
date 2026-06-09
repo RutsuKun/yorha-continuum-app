@@ -3,10 +3,10 @@ import {
     exists,
     readTextFile,
     remove,
-    writeFile,
     writeTextFile,
     mkdir,
-    rename
+    rename,
+    downloadFile
 } from './../tauri-compat/plugin-fs';
 import {
     Manifest,
@@ -25,7 +25,6 @@ import {
 } from 'react';
 import { fetchRelease } from './use-manifests';
 import { core } from '../tauri-compat/api';
-import { withFreshReleaseRequest } from '../utils/release-fetch';
 
 const CONFIG_FILE_NAME = "config.json";
 const CURRENT_APP_FOLDER = "yorha-continuum-app";
@@ -33,7 +32,6 @@ const LEGACY_APP_FOLDER = "nao-app";
 const LEGACY_CONFIG_FILE_NAME = "nier-automata-config.json";
 const LEGACY_MODS_FOLDER = "mods";
 const PLUGINS_FOLDER = "plugins";
-const DOWNLOAD_PROGRESS_INTERVAL = 150;
 
 interface Props {
     init: boolean;
@@ -72,18 +70,6 @@ const cloneConfig = (config: AppConfig): AppConfig => ({
 const delay = (milliseconds: number) => new Promise((resolveDelay) => {
     window.setTimeout(resolveDelay, milliseconds);
 });
-
-const formatBytes = (bytes: number) => {
-    if (bytes === 0) {
-        return "0 B";
-    }
-
-    const unit = 1024;
-    const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const index = Math.floor(Math.log(bytes) / Math.log(unit));
-
-    return `${parseFloat((bytes / Math.pow(unit, index)).toFixed(2))} ${sizes[index]}`;
-};
 
 const requirePath = (path: string | undefined, label: string) => {
     if (!path) {
@@ -221,59 +207,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         return gamePath;
     }, [findGamePath, setGamePath]);
 
-    const downloadWithProgress = useCallback(async (url: string, onProgress: OnProgressFn) => {
-        const [requestUrl, requestInit] = withFreshReleaseRequest(url);
-        const response = await fetch(requestUrl, requestInit);
-
-        if (!response.ok) {
-            throw new Error(`Download error: ${response.status} ${response.statusText}`);
-        }
-
-        const contentLength = response.headers.get("Content-Length");
-        if (!contentLength) {
-            console.warn("Content-Length is missing, download progress will be approximate.");
-        }
-
-        const total = contentLength ? parseInt(contentLength, 10) : 0;
-        const reader = response.body.getReader();
-        const chunks: BlobPart[] = [];
-
-        let loaded = 0;
-        let lastUpdate = 0;
-
-        while (true) {
-            const { done, value } = await reader.read();
-
-            if (done) {
-                break;
-            }
-
-            chunks.push(new Uint8Array(value));
-            loaded += value.length;
-
-            const now = performance.now();
-            if (now - lastUpdate >= DOWNLOAD_PROGRESS_INTERVAL) {
-                lastUpdate = now;
-                onProgress(
-                    total ? (loaded / total) * 100 : 0,
-                    formatBytes(loaded),
-                    total ? formatBytes(total) : "Unknown size"
-                );
-            }
-        }
-
-        if (total) {
-            onProgress(100, formatBytes(loaded), formatBytes(total));
-        }
-
-        return new Blob(chunks);
-    }, []);
-
-    const saveFile = useCallback(async (filePath: string, blob: Blob) => {
-        const data = await blob.arrayBuffer();
-        await writeFile(filePath, new Uint8Array(data));
-    }, []);
-
     const installMod = useCallback(async (
         mod: Manifest,
         variation: ModManifestVariation | null,
@@ -300,7 +233,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         onProgress(0, null, null);
         await delay(500);
 
-        const response = await downloadWithProgress(downloadUrl, onProgress);
+        await downloadFile(filePath, downloadUrl, onProgress);
 
         await delay(500);
         onProgress(null, null, null);
@@ -308,8 +241,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         try {
             console.log('[INSTALL MOD] complete download');
             console.log('[INSTALL MOD] start install');
-
-            await saveFile(filePath, response);
 
             if (mod.type === "mod") {
                 nextConfig = {
@@ -368,11 +299,9 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }, [
         appConfigPath,
         appDataPath,
-        downloadWithProgress,
         getLauncherById,
         modsPath,
-        saveAppConfig,
-        saveFile
+        saveAppConfig
     ]);
 
     const updateMod = useCallback(async (
@@ -401,7 +330,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         onProgress(0, null, null);
         await delay(500);
 
-        const response = await downloadWithProgress(downloadUrl, onProgress);
+        await downloadFile(filePath, downloadUrl, onProgress);
 
         await delay(500);
         onProgress(null, null, null);
@@ -409,8 +338,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         try {
             console.log('[UPDATE MOD] complete download');
             console.log('[UPDATE MOD] start install');
-
-            await saveFile(filePath, response);
 
             if (mod.type === "mod") {
                 nextConfig = {
@@ -462,12 +389,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         appConfig,
         appConfigPath,
         appDataPath,
-        downloadWithProgress,
         getLauncherById,
         installMod,
         modsPath,
-        saveAppConfig,
-        saveFile
+        saveAppConfig
     ]);
 
     const uninstallMod = useCallback(async (

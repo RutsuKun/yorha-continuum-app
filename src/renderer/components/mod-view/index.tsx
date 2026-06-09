@@ -23,6 +23,10 @@ export interface DownloadProgress {
     total: string
 }
 
+const waitForNextFrame = () => new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => resolve());
+});
+
 interface IModView {
     manifest: ModManifest;
     isGameInitializing: boolean;
@@ -124,9 +128,17 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
         try {
             setLoading(true);
+
+            if (action === "uninstall") {
+                setIsUninstalling(true);
+            } else {
+                setIsDownloading(true);
+            }
+
+            await waitForNextFrame();
+
             switch (action) {
                 case "install":
-                    setIsDownloading(true);
                     await installMod(manifest, variation, appConfig, onDownloadProgress);
 
                     // setIsVerifying(true);
@@ -134,11 +146,9 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                     // setIsVerifying(false);
                     break;
                 case "uninstall":
-                    setIsUninstalling(true);
                     await uninstallMod(manifest, variation, appConfig);
                     break;
                 case "update":
-                    setIsDownloading(true);
                     await updateMod(manifest, variation, hasLauncherUpdate, onDownloadProgress);
                     break;
             }

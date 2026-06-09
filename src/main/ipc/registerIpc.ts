@@ -1,8 +1,10 @@
 import { app, dialog, ipcMain, shell } from "electron";
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { createWriteStream, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { emitToAll } from "../events";
 import { detectSteamGamePath } from "../game/steam";
 import { getOsType } from "../platform";
@@ -22,6 +24,41 @@ function quoteShortcutArg(value: string): string {
 
 function sanitizeShortcutName(value: string): string {
   return value.replace(/[<>:"/\\|?*]/g, "").trim() || "YoRHa Continuum";
+}
+
+const NO_CACHE_RELEASES_HOST = "releases.yasupa.de";
+const NO_CACHE_MANIFESTS_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json";
+const CACHE_BUSTER_PARAM = "_t";
+const DOWNLOAD_PROGRESS_INTERVAL = 150;
+
+interface DownloadFileRequestInit {
+  cache?: string;
+  headers?: Record<string, string>;
+  method?: string;
+}
+
+function withFreshReleaseRequest(url: string, init: DownloadFileRequestInit = {}): [string, DownloadFileRequestInit] {
+  let requestUrl: URL;
+
+  try {
+    requestUrl = new URL(url);
+  } catch {
+    return [url, init];
+  }
+
+  if (requestUrl.hostname !== NO_CACHE_RELEASES_HOST && requestUrl.toString() !== NO_CACHE_MANIFESTS_URL) {
+    return [url, init];
+  }
+
+  requestUrl.searchParams.set(CACHE_BUSTER_PARAM, Date.now().toString());
+
+  return [
+    requestUrl.toString(),
+    {
+      ...init,
+      cache: "no-store"
+    }
+  ];
 }
 
 export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOptions): void {
@@ -96,6 +133,75 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
   ipcMain.handle("fs:writeTextFile", async (_event, target: string, data: string) => fs.writeFile(target, data, "utf8"));
   ipcMain.handle("fs:writeFile", async (_event, target: string, data: number[]) => fs.writeFile(target, Buffer.from(data)));
   ipcMain.handle("fs:remove", async (_event, target: string) => fs.rm(target, { recursive: true, force: true }));
+  ipcMain.handle("fs:downloadFile", async (
+    event,
+    downloadId: string,
+    url: string,
+    target: string,
+    init?: DownloadFileRequestInit
+  ) => {
+    const [requestUrl, requestInit] = withFreshReleaseRequest(url, init);
+    const response = await fetch(requestUrl, requestInit as RequestInit);
+
+    if (!response.ok) {
+      throw new Error(`Download error: ${response.status} ${response.statusText}`);
+    }
+
+    if (!response.body) {
+      throw new Error("Download error: response body is empty");
+    }
+
+    const contentLength = response.headers.get("Content-Length");
+    const total = contentLength ? parseInt(contentLength, 10) : null;
+    const tempTarget = path.join(path.dirname(target), `.${path.basename(target)}.${downloadId}.download`);
+
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.rm(tempTarget, { force: true });
+
+    let loaded = 0;
+    let lastUpdate = 0;
+
+    const sendProgress = (force = false) => {
+      const now = Date.now();
+
+      if (!force && now - lastUpdate < DOWNLOAD_PROGRESS_INTERVAL) {
+        return;
+      }
+
+      lastUpdate = now;
+
+      if (!event.sender.isDestroyed()) {
+        event.sender.send("fs:downloadFile:progress", {
+          id: downloadId,
+          loaded,
+          total
+        });
+      }
+    };
+
+    const progress = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        loaded += chunk.length;
+        sendProgress();
+        callback(null, chunk);
+      }
+    });
+
+    sendProgress(true);
+
+    try {
+      await pipeline(
+        Readable.fromWeb(response.body as unknown as Parameters<typeof Readable.fromWeb>[0]),
+        progress,
+        createWriteStream(tempTarget)
+      );
+      await fs.rename(tempTarget, target);
+      sendProgress(true);
+    } catch (error) {
+      await fs.rm(tempTarget, { force: true });
+      throw error;
+    }
+  });
 
   ipcMain.handle("invoke", async (_event, command: string, payload: Record<string, unknown>) => {
     switch (command) {

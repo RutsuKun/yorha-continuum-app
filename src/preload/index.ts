@@ -28,6 +28,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
   fsWriteBinary: (target: string, data: number[]) => ipcRenderer.invoke("fs:writeFile", target, data),
   fsMkdir: (target: string) => ipcRenderer.invoke("fs:mkdir", target),
   fsRemove: (target: string) => ipcRenderer.invoke("fs:remove", target),
+  fsDownloadFile: (
+    downloadId: string,
+    url: string,
+    target: string,
+    init?: { cache?: string; headers?: Record<string, string>; method?: string }
+  ) => ipcRenderer.invoke("fs:downloadFile", downloadId, url, target, init),
   createWindow: (label: string, options?: { url?: string }) => ipcRenderer.invoke("window:create", label, options ?? {}),
   getAllWindowLabels: () => ipcRenderer.invoke("window:getAll"),
   windowAction: (label: string, action: string, ...args: unknown[]) => ipcRenderer.invoke(`window:${action}`, label, ...args)

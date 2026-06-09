@@ -158,7 +158,7 @@ export default function ModViewManage({
     }, [manifest, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate])
 
     const onPrimaryAction = useCallback(() => {
-        if (isDownloading || !appConfig || !manifest) {
+        if (isDownloading || isUninstalling || !appConfig || !manifest) {
             return;
         }
 
@@ -192,6 +192,7 @@ export default function ModViewManage({
         installedLauncher,
         installedMod,
         isDownloading,
+        isUninstalling,
         manifest,
         onAction,
         runGame,
@@ -207,9 +208,9 @@ export default function ModViewManage({
             <SpatialButton
                 size="lg"
                 className="px-[10px] w-[250px] lg tab-button"
-                isDisabled={isGameOpened || !gamePath}
+                isDisabled={isGameOpened || isUninstalling || !gamePath}
                 focusKey="run-game"
-                controllerButton={!isDownloading && !isGameOpened && gamePath ? "a" : null}
+                controllerButton={!isDownloading && !isUninstalling && !isGameOpened && gamePath ? "a" : null}
                 controllerButtonClassName="absolute right-4"
                 onPress={onPrimaryAction}
             >
@@ -233,7 +234,7 @@ export default function ModViewManage({
                 </div>
             </SpatialButton>
         )
-    }, [downloadProgress, gamePath, isDownloading, isGameOpened, manageModButtonIcon, manageModButtonText, manifest, onPrimaryAction])
+    }, [downloadProgress, gamePath, isDownloading, isGameOpened, isUninstalling, manageModButtonIcon, manageModButtonText, manifest, onPrimaryAction])
 
     return (
         <FocusContext.Provider value={focusKey}>
@@ -318,7 +319,7 @@ export default function ModViewManage({
                                         <Button
                                             size="lg"
                                             className="z-[5] rounded-r-lg active lg tab-button"
-                                            isDisabled={isGameOpened}
+                                            isDisabled={isGameOpened || isDownloading || isUninstalling}
                                             isIconOnly
                                         >
                                             <IconMenu2 size={26} />
@@ -367,6 +368,7 @@ export default function ModViewManage({
                                                 as={Button}
                                                 startContent={<IconTrashFilled size={16} />}
                                                 onPress={uninstallMod}
+                                                isDisabled={isDownloading || isUninstalling}
                                                 textValue='Uninstall'
                                                 key={'uninstall'}
                                             >

@@ -25,6 +25,12 @@ declare global {
       fsWriteBinary: (target: string, data: number[]) => Promise<void>;
       fsMkdir: (target: string) => Promise<void>;
       fsRemove: (target: string) => Promise<void>;
+      fsDownloadFile: (
+        downloadId: string,
+        url: string,
+        target: string,
+        init?: { cache?: string; headers?: Record<string, string>; method?: string }
+      ) => Promise<void>;
       createWindow: (label: string, options?: { url?: string }) => Promise<string>;
       getAllWindowLabels: () => Promise<string[]>;
       windowAction: <T = void>(label: string, action: string, ...args: unknown[]) => Promise<T>;
