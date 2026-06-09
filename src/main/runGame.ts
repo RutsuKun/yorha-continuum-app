@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { getSteamRootCandidates, readSteamLibraryFolders } from "./game/steamPaths";
 
 const NIER_AUTOMATA_STEAM_APP_ID = "524220";
+const CURRENT_APP_FOLDER = "yorha-continuum-app";
 
 interface LaunchCommand {
   command: string;
@@ -43,6 +44,10 @@ export async function runGame(launcherExePath: string, gameExePath: string): Pro
   const launchCommand = process.platform === "win32"
     ? createWindowsLaunchCommand(launcherPath, gameDir, launcherDir)
     : createWineLaunchCommand(launcherPath, gamePath, gameDir, launcherDir);
+
+  if (process.platform !== "win32") {
+    syncAppDataToWinePrefix(launcherDir, launchCommand);
+  }
 
   console.log(`Running via ${launchCommand.label}: ${launchCommand.command} with args:`, launchCommand.args);
 
@@ -336,6 +341,100 @@ function createWineEnv(): NodeJS.ProcessEnv {
     ...process.env,
     WINEDEBUG: process.env.WINEDEBUG ?? "-all"
   };
+}
+
+function syncAppDataToWinePrefix(sourceAppFolder: string, launchCommand: LaunchCommand): void {
+  const winePrefix = getWinePrefixForLaunch(launchCommand);
+  if (!winePrefix) {
+    return;
+  }
+
+  const roamingPath = getWineRoamingPath(winePrefix);
+  const targetAppFolder = path.join(roamingPath, CURRENT_APP_FOLDER);
+
+  if (path.resolve(sourceAppFolder) === path.resolve(targetAppFolder)) {
+    return;
+  }
+
+  try {
+    mkdirSync(roamingPath, { recursive: true });
+    rmSync(targetAppFolder, { recursive: true, force: true });
+    cpSync(sourceAppFolder, targetAppFolder, {
+      recursive: true,
+      force: true,
+      errorOnExist: false
+    });
+    console.log(`Copied app data to Wine prefix: ${targetAppFolder}`);
+  } catch (error) {
+    throw new Error(`Failed to copy app data to Wine prefix (${targetAppFolder}): ${formatError(error)}`);
+  }
+}
+
+function getWinePrefixForLaunch(launchCommand: LaunchCommand): string | null {
+  const compatDataPath = launchCommand.env?.STEAM_COMPAT_DATA_PATH;
+  if (compatDataPath) {
+    return path.join(compatDataPath, "pfx");
+  }
+
+  return launchCommand.env?.WINEPREFIX ?? path.join(os.homedir(), ".wine");
+}
+
+function getWineRoamingPath(winePrefix: string): string {
+  const usersPath = path.join(winePrefix, "drive_c", "users");
+  const userName = getWineUserName(usersPath);
+
+  return path.join(usersPath, userName, "AppData", "Roaming");
+}
+
+function getWineUserName(usersPath: string): string {
+  const preferredNames = [
+    process.env.USER,
+    process.env.USERNAME,
+    safeOsUserName(),
+    "steamuser",
+    "crossover"
+  ]
+    .filter((name): name is string => Boolean(name))
+    .map((name) => name.toLowerCase());
+
+  const existingUsers = listDirectories(usersPath)
+    .map((entryPath) => path.basename(entryPath))
+    .filter((name) => name.toLowerCase() !== "public");
+
+  const preferredExistingUser = existingUsers.find((name) => preferredNames.includes(name.toLowerCase()));
+  if (preferredExistingUser) {
+    return preferredExistingUser;
+  }
+
+  return existingUsers[0] ?? process.env.USER ?? process.env.USERNAME ?? safeOsUserName() ?? "steamuser";
+}
+
+function safeOsUserName(): string | null {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return null;
+  }
+}
+
+function listDirectories(parentDir: string): string[] {
+  try {
+    return readdirSync(parentDir)
+      .map((entry) => path.join(parentDir, entry))
+      .filter((entryPath) => {
+        try {
+          return statSync(entryPath).isDirectory();
+        } catch {
+          return false;
+        }
+      });
+  } catch {
+    return [];
+  }
+}
+
+function formatError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function inferWinePrefixFromPath(targetPath: string): string | null {
