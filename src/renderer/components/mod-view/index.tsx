@@ -46,7 +46,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
     const [activeTab, setActiveTab] = useState("mod");
 
-    const { appConfig, gamePath, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
+    const { appConfig, gamePath, winePath, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -405,6 +405,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                 variation={variation}
                                 appConfig={appConfig}
                                 gamePath={gamePath}
+                                winePath={winePath}
                                 hasUpdate={hasUpdate}
                                 hasLauncherUpdate={hasLauncherUpdate}
                                 installedMod={installedMod}

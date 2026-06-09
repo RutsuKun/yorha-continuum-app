@@ -6,10 +6,15 @@ import { getProtonCompatDataPath, getProtonSteamRoot } from "./steamRuntime";
 import type { CrossOverBottle, LaunchCommand } from "./types";
 import { createWineEnv, getWineRoamingPath, inferWinePrefixFromPath, toWinePath } from "./winePaths";
 
-export function createWindowsLaunchCommand(launcherPath: string, gameDir: string, launcherDir: string): LaunchCommand {
+export function createWindowsLaunchCommand(
+  launcherPath: string,
+  gameDir: string,
+  launcherDir: string,
+  extraLauncherArgs: string[] = []
+): LaunchCommand {
   return {
     command: launcherPath,
-    args: ["--nier-path", gameDir],
+    args: ["--nier-path", gameDir, ...extraLauncherArgs],
     cwd: launcherDir,
     label: "Windows"
   };
@@ -20,9 +25,10 @@ export function createWineLaunchCommand(
   gamePath: string,
   gameDir: string,
   launcherDir: string,
-  wineRuntimePath?: string | null
+  wineRuntimePath?: string | null,
+  extraLauncherArgs: string[] = []
 ): LaunchCommand {
-  const launcherArgs = ["--nier-path", toWinePath(gameDir)];
+  const launcherArgs = ["--nier-path", toWinePath(gameDir), ...extraLauncherArgs];
   const env = createWineEnv();
   const configuredWineRuntimePath = normalizeConfiguredWineRuntimePath(wineRuntimePath);
 
@@ -60,7 +66,8 @@ export function createWineLaunchCommand(
       launcherDir,
       gamePath,
       env,
-      crossoverBottle
+      crossoverBottle,
+      extraLauncherArgs
     );
   }
 
@@ -120,13 +127,14 @@ function createCrossOverLaunchCommand(
   launcherDir: string,
   gamePath: string,
   baseEnv: NodeJS.ProcessEnv,
-  bottle: CrossOverBottle
+  bottle: CrossOverBottle,
+  extraLauncherArgs: string[]
 ): LaunchCommand {
   const winePrefix = inferWinePrefixFromPath(gamePath) ?? bottle.path;
   const gamePathForBottle = bottle.gamePath ?? gamePath;
   const bottleLauncherDir = path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
   const bottleLauncherPath = path.join(bottleLauncherDir, path.basename(launcherPath));
-  const launcherArgs = ["--nier-path", toWinePath(path.dirname(gamePathForBottle))];
+  const launcherArgs = ["--nier-path", toWinePath(path.dirname(gamePathForBottle)), ...extraLauncherArgs];
   // const safeBottleLogName = bottle.name.replace(/[^a-z0-9._-]/gi, "_");
   // const crossOverLogPath = path.join(launcherDir, `crossover-${safeBottleLogName}-launch.log`);
 
