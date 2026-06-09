@@ -242,10 +242,44 @@ export default function ModViewManage({
 
                 {
                     manifest ? (
-                        <div className='flex flex-wrap gap-2'>
+                        <div className='flex flex-wrap items-end gap-2'>
+                            {appConfig && variation ? (
+                                <div
+                                    className='flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
+                                    {appConfig && installedLauncher ? (
+                                        <div
+                                            className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                            <IconCpu size={20} />
+                                            <div
+                                                className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
+                                                Launcher: {installedLauncher.version}
+                                            </div>
+                                        </div>
+                                    ) : isDownloading ? (
+                                        <Spinner size='sm' color='current' className='text-dark' />
+                                    ) : null
+                                    }
+
+                                    {appConfig && manifest && variation ? (
+                                        <>
+                                            {installedLauncher ? (<Divider className="bg-dark opacity-30" />) : null}
+                                            <div
+                                                className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'
+                                                title={variation.name}>
+                                                <IconGitBranch size={20} style={{ flexShrink: "0" }} />
+                                                <div
+                                                    className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
+                                                    Variation: {variation.name} {installedMod.version}
+                                                </div>
+                                            </div>
+                                        </>
+                                    ) : null}
+                                </div>
+                            ) : null}
+
                             {appConfig && !gamePath ? (
                                 <div
-                                    className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                    className='flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-lg min-w-0 font-semibold text-dark text-md'>
                                     <IconInfoCircleFilled size={20} />
                                     <div className='flex items-center text-sm'>
                                         Set game path in
@@ -261,42 +295,6 @@ export default function ModViewManage({
                                     </div>
                                 </div>
                             ) : null}
-
-
-                            {
-                                appConfig && variation ? (
-                                    <div
-                                        className='flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
-                                        {appConfig && installedLauncher ? (
-                                            <div
-                                                className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
-                                                <IconCpu size={20} />
-                                                <div
-                                                    className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
-                                                    Launcher: {installedLauncher.version}
-                                                </div>
-                                            </div>
-                                        ) : isDownloading ? (
-                                            <Spinner size='sm' color='current' className='text-dark' />
-                                        ) : null
-                                        }
-
-                                        {appConfig && manifest && variation ? (
-                                            <>
-                                                {installedLauncher ? (<Divider className="bg-dark opacity-30" />) : null}
-                                                <div
-                                                    className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'
-                                                    title={variation.name}>
-                                                    <IconGitBranch size={20} style={{ flexShrink: "0" }} />
-                                                    <div
-                                                        className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
-                                                        Variation: {variation.name} {installedMod.version}
-                                                    </div>
-                                                </div>
-                                            </>
-                                        ) : null}
-                                    </div>
-                                ) : null}
                         </div>
                     ) : null}
 
