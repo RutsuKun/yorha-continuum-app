@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import classNames from "classnames";
-import SpatialButton from "../spatial-button";
+import SpatialButton from "@components/spatial-button";
 
 interface Props {
     focusKey: string;

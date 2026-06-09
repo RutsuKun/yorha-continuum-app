@@ -1,12 +1,12 @@
 import { IconArrowDown, IconCpu, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
-import { AppConfig, InstalledMod } from "../../config";
-import { Manifest, LauncherManifest, ModManifest, ModManifestVariation } from "../../interfaces"
+import { AppConfig, InstalledMod } from "@renderer/config";
+import { Manifest, LauncherManifest, ModManifest, ModManifestVariation } from "@renderer/interfaces"
 import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import SpatialButton from "../spatial-button";
+import SpatialButton from "@components/spatial-button";
 import classNames from "classnames";
 import { DownloadProgress } from ".";
-import { invoke } from "../../electron/core";
+import { invoke } from "@electron/core";
 import { toast } from "sonner";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 

@@ -1,4 +1,4 @@
-import { UpdateInfo, UpdateProgress, UpdateStatus } from "src/types/updater";
+import { UpdateInfo, UpdateProgress, UpdateStatus } from "@shared/updater";
 
 export {};
 

@@ -1,7 +1,7 @@
-import nierAutomataBg from './../assets/bg.png';
-import useApi, { CheckDiscordUser } from '../hooks/use-api.tsx';
-import useOsType from '../hooks/use-os-type.tsx';
-import { app, appWindow, core, windows } from '../electron/api.ts';
+import nierAutomataBg from '@assets/bg.png';
+import useApi, { CheckDiscordUser } from '@hooks/use-api';
+import useOsType from '@hooks/use-os-type';
+import { app, appWindow, core, windows } from '@electron/api';
 import {
     Button,
     Modal,
@@ -16,11 +16,11 @@ import {
     IconCircleArrowDown,
     IconX
 } from '@tabler/icons-react';
-import { invoke } from '../electron/core.ts';
-import { listen, UnlistenFn } from '../electron/event.ts';
-import { PlayerInfo } from '../interfaces.ts';
-import { parseIpcCommand, sendIpcCommand } from '../services/ipc.ts';
-import { resolve } from '../electron/path.ts';
+import { invoke } from '@electron/core';
+import { listen, UnlistenFn } from '@electron/event';
+import { PlayerInfo } from '@renderer/interfaces';
+import { parseIpcCommand, sendIpcCommand } from '@services/ipc';
+import { resolve } from '@electron/path';
 import { toast } from 'sonner';
 import {
     CSSProperties,
@@ -30,14 +30,14 @@ import {
     useRef,
     useState
 } from 'react';
-import Browse from '../components/browse.tsx';
-import Container from '../components/container.tsx';
-import { useAppContext } from '../context.tsx';
-import ModView from '../components/mod-view/index.tsx';
-import Settings from '../components/settings.tsx';
-import SideNavigation from '../components/side-navigation/index.tsx';
-import { ElectronWindow } from '../electron/windows.ts';
-import { useUpdater } from '../hooks/use-updater.ts';
+import Browse from '@components/browse';
+import Container from '@components/container';
+import { useAppContext } from '@renderer/context';
+import ModView from '@components/mod-view';
+import Settings from '@components/settings';
+import SideNavigation from '@components/side-navigation';
+import { ElectronWindow } from '@electron/windows';
+import { useUpdater } from '@hooks/use-updater';
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);

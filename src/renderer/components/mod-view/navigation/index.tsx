@@ -2,8 +2,8 @@ import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-naviga
 import { ModViewNavigationItem } from "..";
 import ModViewNavigationButton from "./button";
 import { useContext } from "react";
-import { AppContext } from "../../../context";
-import { getButtonDPadX } from "../../../services/spatial-navigation";
+import { AppContext } from "@renderer/context";
+import { getButtonDPadX } from "@services/spatial-navigation";
 
 interface Props {
     activeTab: string;

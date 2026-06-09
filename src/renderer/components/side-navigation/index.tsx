@@ -1,10 +1,10 @@
 import { Avatar, Button, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Image, Input, Modal, ModalBody, ModalContent, ModalHeader, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
-import useOsType from "../../hooks/use-os-type";
+import useOsType from "@hooks/use-os-type";
 
-import appIcon from './../../assets/app-icon.svg';
+import appIcon from '@assets/app-icon.svg';
 import SideNavigationMenu from "./menu";
-import useApi, { CheckDiscordUser } from "../../hooks/use-api";
+import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import { IconBrandDiscordFilled, IconCode, IconCrownFilled, IconKey, IconUserFilled, IconX } from "@tabler/icons-react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";

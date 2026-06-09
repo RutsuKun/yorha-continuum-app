@@ -1,10 +1,28 @@
 import { defineConfig, PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
+import { resolve } from "path";
 
 import packageJson from "./package.json";
 
 // https://vitejs.dev/config/
+
+const alias = {
+  "@": resolve(__dirname, "src"),
+  "@main": resolve(__dirname, "src/main"),
+  "@preload": resolve(__dirname, "src/preload"),
+  "@renderer": resolve(__dirname, "src/renderer"),
+  "@assets": resolve(__dirname, "src/renderer/assets"),
+  "@components": resolve(__dirname, "src/renderer/components"),
+  "@config": resolve(__dirname, "src/renderer/config.ts"),
+  "@electron": resolve(__dirname, "src/renderer/electron"),
+  "@hooks": resolve(__dirname, "src/renderer/hooks"),
+  "@screens": resolve(__dirname, "src/renderer/screens"),
+  "@services": resolve(__dirname, "src/renderer/services"),
+  "@shared": resolve(__dirname, "src/types"),
+  "@styles": resolve(__dirname, "src/renderer/styles"),
+  "@utils": resolve(__dirname, "src/renderer/utils"),
+};
 
 export default defineConfig(async (config) => {
   const mode = config.mode;
@@ -52,6 +70,9 @@ export default defineConfig(async (config) => {
       sourcemap: true
     },
     plugins,
+    resolve: {
+      alias,
+    },
     clearScreen: false,
     server: {
       port: 5173,

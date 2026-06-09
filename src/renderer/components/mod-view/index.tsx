@@ -1,11 +1,11 @@
 import { IconHome } from "@tabler/icons-react";
-import { LauncherManifest, Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "../../interfaces";
+import { LauncherManifest, Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "@renderer/interfaces";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Chip } from "@nextui-org/react";
-import { useAppContext } from "../../context";
-import { OnProgressFn } from "../../hooks/use-app-data";
-import { AppConfig } from "../../config";
-import { fetchRelease } from "../../hooks/use-manifests";
+import { useAppContext } from "@renderer/context";
+import { OnProgressFn } from "@hooks/use-app-data";
+import { AppConfig } from "@renderer/config";
+import { fetchRelease } from "@hooks/use-manifests";
 import ModViewNavigation from "./navigation";
 import ModViewManifestLinks from "./navigation/manifest-links";
 import ModViewManage from "./manage";

@@ -1,10 +1,10 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { Skeleton } from "@nextui-org/react";
 import { useContext } from "react";
-import { AppContext } from "../../context";
+import { AppContext } from "@renderer/context";
 import { IconCodeDots, IconLayoutGridFilled, IconSettingsFilled, IconSwords } from "@tabler/icons-react";
 import SideNavigationMenuButton from "./button";
-import { getButtonDPadY } from "../../services/spatial-navigation";
+import { getButtonDPadY } from "@services/spatial-navigation";
 
 interface IBrowsePage {
     isLoading: boolean;
