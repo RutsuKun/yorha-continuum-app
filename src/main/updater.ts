@@ -40,8 +40,9 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   autoUpdater.on("update-not-available", () => {
     emitToAll(windows, "updater:update-status", "not-available");
     // emitToAll(windows, "updater:update-status", "available", {
-    //   version: "2.0.10",
-    //   notes: "test 123"
+    //   version: "2.1.4",
+    //   notes: "test 123",
+    //   downloadURL: null
     // });
   });
 

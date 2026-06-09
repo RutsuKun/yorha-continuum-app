@@ -11,7 +11,7 @@ const PATHS: Record<Platform, string> = {
 
 export function getIconPath(): string {
   const platform = process.platform as Platform;
-  const iconPath = PATHS[platform] || PATHS.linux;
+  const iconPath = PATHS[platform] ?? PATHS.linux;
   const basePath = app.isPackaged
     ? process.resourcesPath
     : path.join(app.getAppPath(), "build");

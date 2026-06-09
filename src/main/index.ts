@@ -6,6 +6,7 @@ import { registerIpc } from "./ipc/registerIpc";
 import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { initAutoUpdater } from "./updater";
 import { WindowManager } from "./windows/windowManager";
+import path from "path";
 
 registerAppProtocolScheme();
 
@@ -14,6 +15,10 @@ let gameStatusMonitor: GameStatusMonitor;
 let discordPresenceService: DiscordPresenceService;
 
 function bootstrap(): void {
+  if (!app.isPackaged && process.platform === 'darwin') {
+    app.dock?.setIcon(path.join(__dirname, '../../build/icons/png/128x128.png'));
+  }
+
   gameStatusMonitor = new GameStatusMonitor({
     onStatusChange: (status) => {
       emitToAll(windowManager.windows, "game-status", status);

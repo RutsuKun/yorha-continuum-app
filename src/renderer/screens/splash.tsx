@@ -1,7 +1,5 @@
 import "./splash.css";
-import { Button, Image, Spinner } from '@nextui-org/react';
-
-import logoNAO from './../assets/nier-automata-online-logo.png';
+import { Button, Spinner } from '@nextui-org/react';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { windows, app } from "../electron/api";
 
@@ -153,14 +151,7 @@ export default function SplashScreen() {
                 backgroundColor: "#4E4B42"
             }}>
 
-            <Image
-                className='w-[300px]'
-                classNames={{
-                    wrapper: classNames("select-none transition-all", (shouldShowUpdateInfo || status === "error") ? "w-[200px] absolute" : "w-[300px]")
-                }}
-                radius='none' src={logoNAO}
-                data-electron-drag-region
-            />
+            <h3 className={classNames("text-nier select-none transition-all text-light text-4xl tracking-wider", (shouldShowUpdateInfo || status === "error") ? "text-large absolute" : null)} data-electron-drag-region>YoRHa: Continuum</h3>
 
             {
                 shouldShowUpdateInfo && isManualUpdate ? (

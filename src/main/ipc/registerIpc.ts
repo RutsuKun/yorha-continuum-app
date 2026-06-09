@@ -129,7 +129,10 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
     return result.filePaths[0] ?? null;
   });
   ipcMain.handle("shell:open", (_event, target: string) => shell.openExternal(target));
-  ipcMain.handle("process:relaunch", () => app.relaunch());
+  ipcMain.handle("process:relaunch", () => {
+    app.relaunch();
+    app.quit();
+  });
   ipcMain.handle("process:exit", () => app.quit());
 
   ipcMain.handle("window:minimize", (_event, label: string) => windowManager.minimize(label));
