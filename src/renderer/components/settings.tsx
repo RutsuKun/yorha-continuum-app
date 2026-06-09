@@ -147,8 +147,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     } = useAppContext();
 
     const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
-    const wineRuntimePath = wineRuntime.path
-        ?? (wineRuntime.source === "native" ? "Not required on Windows" : "Not detected");
+    const wineRuntimePath = wineRuntime.path ?? null
     const wineRuntimeLabel = wineRuntime.label && wineRuntime.label !== "Windows"
         ? `${wineRuntime.label} Path`
         : "Wine Path";
@@ -321,10 +320,10 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                         value={(
                             <div className="flex items-center gap-2 min-w-0">
                                 <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-                                    {wineRuntimePath}
+                                    {wineRuntimePath ?? <EmptyValue>Not detected</EmptyValue>}
                                 </span>
                                 {wineRuntime.source ? (
-                                    <span className="bg-dark/10 px-2 py-0.5 rounded-sm font-bold text-[11px] uppercase shrink-0">
+                                    <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] uppercase shrink-0">
                                         {wineRuntime.source}
                                     </span>
                                 ) : null}
