@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { fetchRelease } from './use-manifests';
 import { core } from '../electron/api';
+import * as os from '../electron/os';
 
 const CONFIG_FILE_NAME = "config.json";
 const CURRENT_APP_FOLDER = "yorha-continuum-app";
@@ -121,14 +122,14 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         }
 
         const homePath = await homeDir();
+        const osType = await os.type();
         const roamingPath = await resolve(homePath, 'AppData', 'Roaming');
-        const nextAppDataPath = await resolve(roamingPath, CURRENT_APP_FOLDER);
+        const appDataRootPath = osType === "windows" ? roamingPath : homePath;
+        const nextAppDataPath = await resolve(appDataRootPath, CURRENT_APP_FOLDER);
         const nextAppConfigPath = await resolve(nextAppDataPath, CONFIG_FILE_NAME);
         const nextModsPath = await resolve(nextAppDataPath, PLUGINS_FOLDER);
 
-        const legacyAppPath = await resolve(roamingPath, LEGACY_APP_FOLDER);
-        const legacyAppConfigPath = await resolve(legacyAppPath, LEGACY_CONFIG_FILE_NAME);
-        const legacyModsPath = await resolve(legacyAppPath, LEGACY_MODS_FOLDER);
+        const legacyAppPaths = [await resolve(appDataRootPath, LEGACY_APP_FOLDER)];
 
         setAppDataPath(nextAppDataPath);
         setAppConfigPath(nextAppConfigPath);
@@ -142,21 +143,37 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             await mkdir(nextAppDataPath);
         }
 
-        if (await exists(legacyAppPath)) {
-            setInitialization({
-                inProgress: true,
-                message: 'Migration in progress'
-            });
+        for (const legacyAppPath of legacyAppPaths) {
+            if (await exists(legacyAppPath)) {
+                const legacyAppConfigPath = await resolve(legacyAppPath, LEGACY_CONFIG_FILE_NAME);
+                const legacyModsPath = await resolve(legacyAppPath, LEGACY_MODS_FOLDER);
+                let shouldRemoveLegacyAppPath = true;
 
-            if (await exists(legacyAppConfigPath)) {
-                await rename(legacyAppConfigPath, nextAppConfigPath);
+                setInitialization({
+                    inProgress: true,
+                    message: 'Migration in progress'
+                });
+
+                if (await exists(legacyAppConfigPath)) {
+                    if (await exists(nextAppConfigPath)) {
+                        shouldRemoveLegacyAppPath = false;
+                    } else {
+                        await rename(legacyAppConfigPath, nextAppConfigPath);
+                    }
+                }
+
+                if (await exists(legacyModsPath)) {
+                    if (await exists(nextModsPath)) {
+                        shouldRemoveLegacyAppPath = false;
+                    } else {
+                        await rename(legacyModsPath, nextModsPath);
+                    }
+                }
+
+                if (shouldRemoveLegacyAppPath) {
+                    await remove(legacyAppPath);
+                }
             }
-
-            if (await exists(legacyModsPath)) {
-                await rename(legacyModsPath, nextModsPath);
-            }
-
-            await remove(legacyAppPath);
         }
 
         if (!(await exists(nextModsPath))) {
