@@ -1,11 +1,9 @@
-import * as dialog from '../tauri-compat/plugin-dialog.ts';
 import nierAutomataBg from './../assets/bg.png';
 import useApi, { CheckDiscordUser } from '../hooks/use-api.tsx';
 import useOsType from '../hooks/use-os-type.tsx';
 import { app, appWindow, core, webviewWindow } from '../tauri-compat/api.ts';
 import {
     Button,
-    Input,
     Modal,
     ModalBody,
     ModalContent,
@@ -16,9 +14,6 @@ import {
 } from '@nextui-org/react';
 import {
     IconCircleArrowDown,
-    IconEyeFilled,
-    IconFilePencil,
-    IconFileSearch,
     IconX
 } from '@tabler/icons-react';
 import { invoke } from '../tauri-compat/core.ts';
@@ -38,6 +33,7 @@ import Browse from '../components/browse.tsx';
 import Container from '../components/container.tsx';
 import { AppContext } from '../context.tsx';
 import ModView from '../components/mod-view/index.tsx';
+import Settings from '../components/settings.tsx';
 import SideNavigation from '../components/side-navigation/index.tsx';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useUpdater } from '../hooks/use-updater.ts';
@@ -57,13 +53,10 @@ export default function MainScreen() {
         setCurrentTab,
         manifests,
         fetchManifests,
-        appConfig,
         appDataPath,
         gamePath,
         initialization,
-        getLauncherById,
-        setGamePath,
-        detectGamePath
+        getLauncherById
     } = useContext(AppContext);
 
     const api = useApi();
@@ -77,7 +70,6 @@ export default function MainScreen() {
     } = useUpdater();
 
     const [isLoading, setIsLoading] = useState(false);
-    const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
     const [discordUser, setDiscordUser] = useState<CheckDiscordUser>(null);
@@ -108,43 +100,6 @@ export default function MainScreen() {
 
     const osType = useOsType();
 
-
-    const openFileDialog = async () => {
-        const selected = await dialog.open({
-            directory: false,
-            multiple: false,
-            title: "Select game executable",
-            filters: [
-                {
-                    name: "File",
-                    extensions: ["exe"]
-                }
-            ]
-        })
-
-        if (selected) {
-            await setGamePath(selected as string);
-        }
-    }
-
-    const autoDetectGamePath = async () => {
-        setIsDetectingGamePath(true);
-
-        try {
-            const detectedGamePath = await detectGamePath();
-
-            if (detectedGamePath) {
-                toast.success("Game executable detected");
-            } else {
-                toast.error("Could not auto-detect game executable");
-            }
-        } catch (error) {
-            console.error(error);
-            toast.error("Could not auto-detect game executable");
-        } finally {
-            setIsDetectingGamePath(false);
-        }
-    }
 
     const subscribeIpcCommand = async () => {
         console.log(`[IPC] subscribeIpcCommand()`);
@@ -543,104 +498,7 @@ export default function MainScreen() {
                             </Container>
                         ) : currentTab === "settings" ? (
                             <Container title='Settings'>
-                                <div className='flex flex-col gap-4 max-w-[500px]'>
-                                    {isEasterEggActive ? (
-                                        <Button
-                                            className='tab-button'
-                                            onPress={() => invoke('open_devtools')}
-                                        >
-                                            Open DevTools
-                                        </Button>
-                                    ) : null}
-                                    {isEasterEggActive ? (
-                                        <Input
-                                            label="Build MODE"
-                                            defaultValue={import.meta.env.MODE}
-                                            isDisabled
-                                            size="sm"
-                                        />
-                                    ) : null}
-                                    {isEasterEggActive ? (
-                                        <Input
-                                            label="Meta URL"
-                                            defaultValue={import.meta.url}
-                                            isDisabled
-                                            size="sm"
-                                        />
-                                    ) : null}
-                                    {isEasterEggActive ? (
-                                        <Input
-                                            label="Location HREF"
-                                            defaultValue={window.location.href}
-                                            isDisabled
-                                            size="sm"
-                                        />
-                                    ) : null}
-                                    <div className="flex gap-2">
-                                        <Input
-                                            label="App Data Path"
-                                            defaultValue={appDataPath}
-                                            isDisabled
-                                            size="sm"
-                                        />
-                                        <Button
-                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                            size="lg"
-                                            isIconOnly
-                                            radius="sm"
-                                            onPress={() => invoke("open_folder", { path: appDataPath })}
-                                        >
-                                            <IconEyeFilled
-                                                size={24}
-                                            />
-                                        </Button>
-                                    </div>
-                                    <div className="flex gap-2">
-                                        <Input
-                                            label="Nier Automata Path"
-                                            value={gamePath}
-                                            isDisabled
-                                            size="sm"
-                                            title={gamePath}
-                                        />
-                                        <Button
-                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                            size="lg"
-                                            isIconOnly
-                                            radius="sm"
-                                            title="Auto-detect game executable"
-                                            aria-label="Auto-detect game executable"
-                                            isLoading={isDetectingGamePath}
-                                            isDisabled={isDetectingGamePath}
-                                            onPress={autoDetectGamePath}
-                                        >
-                                            <IconFileSearch
-                                                size={24}
-                                            />
-                                        </Button>
-                                        <Button
-                                            className="!opacity-1 !text-white !pointer-events-auto active tab-button"
-                                            size="lg"
-                                            isIconOnly
-                                            radius="sm"
-                                            title="Select game executable"
-                                            aria-label="Select game executable"
-                                            onPress={openFileDialog}
-                                        >
-                                            <IconFilePencil
-                                                size={24}
-                                            />
-                                        </Button>
-                                    </div>
-
-                                    {isEasterEggActive ? (
-                                        <code className='text-sm'>
-                                            <pre className='text-wrap'>
-                                                {JSON.stringify(appConfig, null, 4)}
-                                            </pre>
-                                        </code>
-                                    ) : null}
-                                </div>
+                                <Settings isEasterEggActive={isEasterEggActive} />
                             </Container>
                         ) : currentTab && currentManifest ? (
                             <ModView
