@@ -335,6 +335,27 @@ export default function MainScreen() {
         }
 
         let isDisposed = false;
+
+        void (async () => {
+            const opened = await invoke("is_game_opened", { gameExePath: gamePath });
+            if (!isDisposed) {
+                const isOpened = Boolean(opened);
+                setIsGameOpened(isOpened);
+                setGameStatus(isOpened ? "opened" : "closed");
+            }
+        })();
+
+        return () => {
+            isDisposed = true;
+        };
+    }, [gamePath]);
+
+    useEffect(() => {
+        if (!core.isElectron()) {
+            return;
+        }
+
+        let isDisposed = false;
         let unlisten: UnlistenFn | undefined;
         void subscribeGameStatus().then((nextUnlisten) => {
             if (isDisposed) {

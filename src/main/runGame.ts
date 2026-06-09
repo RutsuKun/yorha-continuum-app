@@ -7,13 +7,15 @@ import { getSteamRootCandidates, readSteamLibraryFolders } from "./game/steamPat
 const NIER_AUTOMATA_STEAM_APP_ID = "524220";
 const CURRENT_APP_FOLDER = "yorha-continuum-app";
 
-interface LaunchCommand {
+export interface RuntimeCommand {
   command: string;
   args: string[];
   cwd: string;
   env?: NodeJS.ProcessEnv;
   label: string;
 }
+
+interface LaunchCommand extends RuntimeCommand {}
 
 interface CrossOverBottle {
   name: string;
@@ -157,6 +159,61 @@ export function detectWineAppDataPath(gameExePath?: string | null): string | nul
   }
 
   return path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
+}
+
+export function createWineTaskListCommand(gameExePath?: string | null): RuntimeCommand | null {
+  if (process.platform === "win32") {
+    return null;
+  }
+
+  const gamePath = gameExePath ? path.resolve(gameExePath) : null;
+  const cwd = gamePath ? path.dirname(gamePath) : os.homedir();
+  const env = createWineEnv();
+
+  const envProtonPath = process.env.NAO_PROTON_PATH;
+  if (envProtonPath) {
+    const command = createProtonTaskListCommand(envProtonPath, gamePath, cwd, env);
+    if (command) {
+      return command;
+    }
+  }
+
+  const envWineCommand = process.env.NAO_WINE_COMMAND;
+  if (envWineCommand) {
+    return createPlainWineTaskListCommand(envWineCommand, gamePath, cwd, env, "Wine");
+  }
+
+  if (gamePath) {
+    const winePrefix = inferWinePrefixFromPath(gamePath);
+    const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
+
+    if (isCrossOverBottle) {
+      const crossoverWine = findCrossOverWine();
+      const crossoverBottle = resolveCrossOverBottle(gamePath);
+      if (crossoverWine && crossoverBottle) {
+        return createCrossOverTaskListCommand(crossoverWine, cwd, env, crossoverBottle);
+      }
+    }
+
+    const steamContext = inferSteamContext(gamePath);
+    const protonPath = steamContext ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot) : null;
+    if (protonPath) {
+      return createProtonTaskListCommand(protonPath, gamePath, cwd, env);
+    }
+  }
+
+  const crossoverWine = findCrossOverWine();
+  const crossoverBottle = gamePath && crossoverWine ? resolveCrossOverBottle(gamePath) : null;
+  if (crossoverWine && crossoverBottle) {
+    return createCrossOverTaskListCommand(crossoverWine, cwd, env, crossoverBottle);
+  }
+
+  const wine = findOnPath(["wine64", "wine"]);
+  if (wine) {
+    return createPlainWineTaskListCommand(wine, gamePath, cwd, env, "Wine");
+  }
+
+  return null;
 }
 
 function detectWinePrefix(gameExePath?: string | null): string | null {
@@ -315,6 +372,28 @@ function createPlainWineLaunchCommand(
   };
 }
 
+function createPlainWineTaskListCommand(
+  wineCommand: string,
+  gamePath: string | null,
+  cwd: string,
+  baseEnv: NodeJS.ProcessEnv,
+  label: string
+): RuntimeCommand {
+  const winePrefix = gamePath ? inferWinePrefixFromPath(gamePath) ?? process.env.WINEPREFIX : process.env.WINEPREFIX;
+  const env = {
+    ...baseEnv,
+    ...(winePrefix ? { WINEPREFIX: winePrefix } : {})
+  };
+
+  return {
+    command: wineCommand,
+    args: ["tasklist.exe"],
+    cwd,
+    env,
+    label
+  };
+}
+
 function createCrossOverLaunchCommand(
   crossoverWineCommand: string,
   launcherPath: string,
@@ -350,6 +429,25 @@ function createCrossOverLaunchCommand(
     args,
     cwd: launcherDir,
     env,
+    label: `CrossOver Wine (${bottle.name})`
+  };
+}
+
+function createCrossOverTaskListCommand(
+  crossoverWineCommand: string,
+  cwd: string,
+  baseEnv: NodeJS.ProcessEnv,
+  bottle: CrossOverBottle
+): RuntimeCommand {
+  return {
+    command: crossoverWineCommand,
+    args: ["--bottle", bottle.name, "tasklist.exe"],
+    cwd,
+    env: {
+      ...baseEnv,
+      CX_BOTTLE: bottle.name,
+      WINEPREFIX: bottle.path
+    },
     label: `CrossOver Wine (${bottle.name})`
   };
 }
@@ -399,6 +497,34 @@ function createProtonLaunchCommand(
     command: protonPath,
     args: ["run", launcherPath, ...launcherArgs],
     cwd: launcherDir,
+    env: {
+      ...baseEnv,
+      STEAM_COMPAT_CLIENT_INSTALL_PATH: steamRoot,
+      STEAM_COMPAT_DATA_PATH: compatDataPath,
+      SteamAppId: NIER_AUTOMATA_STEAM_APP_ID,
+      SteamGameId: NIER_AUTOMATA_STEAM_APP_ID
+    },
+    label: "Proton"
+  };
+}
+
+function createProtonTaskListCommand(
+  protonPath: string,
+  gamePath: string | null,
+  cwd: string,
+  baseEnv: NodeJS.ProcessEnv
+): RuntimeCommand | null {
+  if (!existsSync(protonPath)) {
+    return null;
+  }
+
+  const compatDataPath = getProtonCompatDataPath(gamePath);
+  const steamRoot = getProtonSteamRoot(gamePath);
+
+  return {
+    command: protonPath,
+    args: ["run", "tasklist.exe"],
+    cwd,
     env: {
       ...baseEnv,
       STEAM_COMPAT_CLIENT_INSTALL_PATH: steamRoot,
