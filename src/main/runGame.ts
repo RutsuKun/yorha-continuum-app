@@ -37,7 +37,7 @@ export async function runGame(launcherExePath: string, gameExePath: string, wine
     syncAppDataToWinePrefix(launcherDir, launchCommand);
   }
 
-  console.log(`[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with args:`, launchCommand.args);
+  console.log(`[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with cwd: ${launchCommand.cwd} with args:`, launchCommand.args);
 
   const child = spawn(launchCommand.command, launchCommand.args, {
     cwd: launchCommand.cwd,
@@ -47,11 +47,12 @@ export async function runGame(launcherExePath: string, gameExePath: string, wine
     stdio: "ignore"
   });
 
-  child.unref();
+  child.on("spawn", () => {
+    console.log(`launcher running (pid ${child.pid})`);
+    child.unref();
+  });
 
   child.on("error", (err) => {
     console.error("launcher run error:", err);
   });
-
-  console.log(`launcher running (pid ${child.pid})`);
 }

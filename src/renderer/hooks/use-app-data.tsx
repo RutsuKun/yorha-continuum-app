@@ -119,7 +119,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         return gamePath !== "null" ? gamePath : null;
     }, []);
 
-    const findWineRuntime = useCallback(async (gamePath: string | null): Promise<WineRuntimeInfo> => {
+    const findWineRuntime = useCallback(async (gamePath?: string | null, winePath?: string | null): Promise<WineRuntimeInfo> => {
         if (!core.isElectron()) {
             return {
                 path: null,
@@ -128,7 +128,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             };
         }
 
-        return await invoke("detect_wine_runtime", { gameExePath: gamePath }) as WineRuntimeInfo;
+        return await invoke("detect_wine_runtime", { gameExePath: gamePath, winePath }) as WineRuntimeInfo;
     }, []);
 
     const onInit = useCallback(async () => {
@@ -558,18 +558,18 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }, [init, onInit]);
 
     useEffect(() => {
-        if (!init || !core.isElectron()) {
+        if (!init || !core.isElectron() || !gamePath || !winePath) {
             return;
         }
 
         void (async () => {
-            const runtime = await findWineRuntime(gamePath);
-            const nextWineAppDataPath = await invoke("detect_wine_app_data_path", { gameExePath: gamePath }) as string | null;
+            const runtime = await findWineRuntime(gamePath, winePath);
+            const nextWineAppDataPath = await invoke("detect_wine_app_data_path", { gameExePath: gamePath, winePath }) as string | null;
 
             setWineRuntime(runtime);
             setWineAppDataPath(nextWineAppDataPath);
         })();
-    }, [gamePath, init]);
+    }, [gamePath, winePath, init]);
 
     return useMemo(() => ({
         currentTab,

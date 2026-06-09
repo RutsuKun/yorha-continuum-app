@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { CURRENT_APP_FOLDER, NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
-import { resolveCrossOverBottle } from "./crossover";
+import { createCrossOverBottleFromGamePath } from "./crossover";
 import { getProtonCompatDataPath, getProtonSteamRoot } from "./steamRuntime";
 import type { CrossOverBottle, LaunchCommand } from "./types";
 import { createWineEnv, getWineRoamingPath, inferWinePrefixFromPath, toWinePath } from "./winePaths";
@@ -47,10 +47,10 @@ export function createWineLaunchCommand(
   }
 
   if (isCrossOverRuntimePath(configuredWineRuntimePath)) {
-    const crossoverBottle = resolveCrossOverBottle(gamePath, { searchContainingGame: false });
+    const crossoverBottle = createCrossOverBottleFromGamePath(gamePath);
     if (!crossoverBottle) {
       throw new Error(
-        "Configured CrossOver runtime could not be matched to a bottle. Select the game executable inside the CrossOver bottle or set CX_BOTTLE."
+        "Configured CrossOver runtime could not be matched to a bottle. Select the game executable inside the CrossOver bottle."
       );
     }
 
@@ -127,16 +127,16 @@ function createCrossOverLaunchCommand(
   const bottleLauncherDir = path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
   const bottleLauncherPath = path.join(bottleLauncherDir, path.basename(launcherPath));
   const launcherArgs = ["--nier-path", toWinePath(path.dirname(gamePathForBottle))];
-  const safeBottleLogName = bottle.name.replace(/[^a-z0-9._-]/gi, "_");
-  const crossOverLogPath = path.join(launcherDir, `crossover-${safeBottleLogName}-launch.log`);
+  // const safeBottleLogName = bottle.name.replace(/[^a-z0-9._-]/gi, "_");
+  // const crossOverLogPath = path.join(launcherDir, `crossover-${safeBottleLogName}-launch.log`);
 
   const args = [
     "--bottle",
     bottle.name,
-    "--cx-log",
-    crossOverLogPath,
-    // "--workdir",
-    // launcherDir,
+    // "--cx-log",
+    // crossOverLogPath,
+    "--workdir",
+    launcherDir,
     bottleLauncherPath,
     // "--",
     ...launcherArgs,

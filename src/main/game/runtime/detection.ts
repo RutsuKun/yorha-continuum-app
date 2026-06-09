@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { findCrossOverWine, resolveCrossOverBottle } from "./crossover";
+import { createCrossOverBottleFromGamePath, findCrossOverWine, resolveCrossOverBottle } from "./crossover";
 import { findOnPath } from "./fileSystem";
 import { findProtonPath, getProtonCompatDataPath, inferSteamContext } from "./steamRuntime";
 import type { WineRuntimeInfo } from "./types";
 import { inferWinePrefixFromPath, isCrossOverPrefix } from "./winePaths";
 
-export function detectWineRuntime(gameExePath?: string | null): WineRuntimeInfo {
+export function detectWineRuntime(gameExePath?: string | null, winePath?: string | null): WineRuntimeInfo {
   if (process.platform === "win32") {
     return {
       path: null,
@@ -40,8 +40,8 @@ export function detectWineRuntime(gameExePath?: string | null): WineRuntimeInfo 
     const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
 
     if (isCrossOverBottle) {
-      const crossoverWine = findCrossOverWine();
-      const crossoverBottle = resolveCrossOverBottle(gamePath);
+      const crossoverWine = winePath ?? findCrossOverWine();
+      const crossoverBottle = createCrossOverBottleFromGamePath(gamePath);
       if (crossoverWine && crossoverBottle) {
         return {
           path: crossoverWine,
@@ -88,7 +88,7 @@ export function detectWineRuntime(gameExePath?: string | null): WineRuntimeInfo 
   };
 }
 
-export function detectWinePrefix(gameExePath?: string | null): string | null {
+export function detectWinePrefix(gameExePath?: string | null, winePath?: string | null): string | null {
   if (process.platform === "win32") {
     return null;
   }
@@ -109,9 +109,8 @@ export function detectWinePrefix(gameExePath?: string | null): string | null {
     const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
 
     if (isCrossOverBottle) {
-      const crossoverWine = findCrossOverWine();
-      const crossoverBottle = resolveCrossOverBottle(gamePath);
-      if (crossoverWine && crossoverBottle) {
+      const crossoverBottle = createCrossOverBottleFromGamePath(gamePath);
+      if (winePath && crossoverBottle) {
         return winePrefix ?? crossoverBottle.path;
       }
     }

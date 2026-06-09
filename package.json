@@ -82,7 +82,8 @@
       "icon": "build/icons/win/icon.ico"
     },
     "mac": {
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
       "icon": "build/icons/mac/icon.icns",
       "target": [
         {

@@ -19,9 +19,9 @@ export function findCrossOverWine(): string | null {
 }
 
 export function resolveCrossOverBottle(gamePath: string, options: { searchContainingGame?: boolean } = {}): CrossOverBottle | null {
-  const winePrefix = inferWinePrefixFromPath(gamePath);
-  if (winePrefix && isCrossOverPrefix(winePrefix)) {
-    return getCrossOverBottleFromPrefix(winePrefix, gamePath);
+  const bottleFromGamePath = createCrossOverBottleFromGamePath(gamePath);
+  if (bottleFromGamePath) {
+    return bottleFromGamePath;
   }
 
   const envBottle = process.env.CX_BOTTLE;
@@ -39,22 +39,17 @@ export function resolveCrossOverBottle(gamePath: string, options: { searchContai
   return findCrossOverBottleContainingGame(gamePath);
 }
 
-function getCrossOverBottleFromPrefix(prefix: string, gamePath?: string): CrossOverBottle {
-  const resolvedPrefix = path.resolve(prefix);
-  const bottleRoots = getCrossOverBottleRoots();
-
-  for (const root of bottleRoots) {
-    const resolvedRoot = path.resolve(root);
-    const relative = path.relative(resolvedRoot, resolvedPrefix);
-
-    if (relative && !relative.startsWith("..") && !path.isAbsolute(relative)) {
-      return {
-        name: relative.split(path.sep)[0],
-        path: resolvedPrefix,
-        gamePath
-      };
-    }
+export function createCrossOverBottleFromGamePath(gamePath: string): CrossOverBottle | null {
+  const winePrefix = inferWinePrefixFromPath(gamePath);
+  if (!winePrefix || !isCrossOverPrefix(winePrefix)) {
+    return null;
   }
+
+  return createCrossOverBottleFromPrefix(winePrefix, gamePath);
+}
+
+function createCrossOverBottleFromPrefix(prefix: string, gamePath?: string): CrossOverBottle {
+  const resolvedPrefix = path.resolve(prefix);
 
   return {
     name: path.basename(resolvedPrefix),

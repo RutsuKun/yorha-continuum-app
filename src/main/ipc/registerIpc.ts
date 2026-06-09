@@ -238,11 +238,13 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
   });
 
   ipcMain.handle("invoke", async (_event, command: string, payload: Record<string, unknown>) => {
+    const gameExePath = typeof payload.gameExePath === "string" ? payload.gameExePath : null;
+    const winePath = typeof payload.winePath === "string" ? payload.winePath : null;
+  
     switch (command) {
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game": {
-        const winePath = typeof payload.winePath === "string" ? payload.winePath : null;
         gameStatusMonitor.setGameExePath(
           String(payload.gameExePath ?? "") || null,
           winePath
@@ -251,9 +253,9 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
         return null;
       }
       case "detect_wine_runtime":
-        return detectWineRuntime(typeof payload.gameExePath === "string" ? payload.gameExePath : null);
+        return detectWineRuntime(gameExePath, winePath);
       case "detect_wine_app_data_path":
-        return detectWineAppDataPath(typeof payload.gameExePath === "string" ? payload.gameExePath : null);
+        return detectWineAppDataPath(gameExePath, winePath);
       case "create_desktop_shortcut": {
         const launcherFile = String(payload.launcherFile ?? "");
         const modFile = String(payload.modFile ?? "");

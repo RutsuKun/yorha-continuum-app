@@ -7,8 +7,8 @@ import { formatError } from "./fileSystem";
 import type { LaunchCommand } from "./types";
 import { getWineRoamingPath } from "./winePaths";
 
-export function detectWineAppDataPath(gameExePath?: string | null): string | null {
-  const winePrefix = detectWinePrefix(gameExePath);
+export function detectWineAppDataPath(gameExePath?: string | null, winePath?: string | null): string | null {
+  const winePrefix = detectWinePrefix(gameExePath, winePath);
 
   if (!winePrefix) {
     return null;
