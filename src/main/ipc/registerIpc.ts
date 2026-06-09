@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { emitToAll } from "../events";
 import { detectSteamGamePath } from "../game/steam";
 import { getOsType } from "../platform";
-import { detectWineRuntime, runGame } from "../runGame";
+import { detectWineAppDataPath, detectWineRuntime, runGame } from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
 import type { GameStatusMonitor } from "../game/statusMonitor";
 import type { WindowManager } from "../windows/windowManager";
@@ -243,6 +243,8 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
         return null;
       case "detect_wine_runtime":
         return detectWineRuntime(typeof payload.gameExePath === "string" ? payload.gameExePath : null);
+      case "detect_wine_app_data_path":
+        return detectWineAppDataPath(typeof payload.gameExePath === "string" ? payload.gameExePath : null);
       case "create_desktop_shortcut": {
         const launcherFile = String(payload.launcherFile ?? "");
         const modFile = String(payload.modFile ?? "");

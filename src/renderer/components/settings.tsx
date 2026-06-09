@@ -212,8 +212,8 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         appConfig,
         appDataPath,
         gamePath,
-        launchers,
         manifests,
+        wineAppDataPath,
         wineRuntime,
         setGamePath,
         detectGamePath
@@ -225,6 +225,9 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     const wineRuntimeLabel = wineRuntime.label && wineRuntime.label !== "Windows"
         ? `${wineRuntime.label} Path`
         : "Wine Path";
+    const wineRuntimeAppDataLabel = wineRuntime.label && wineRuntime.source !== "native"
+        ? `${wineRuntime.label} App Data Path`
+        :  "Wine App Data Path";
     const environmentInfoFallback = (
         <EmptyValue>{environmentInfo === undefined ? "Loading..." : "Not available"}</EmptyValue>
     );
@@ -431,6 +434,30 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                         </Button>
                     )}
                 />
+                {wineRuntime.source !== "native" ? (
+                    <SettingsInfoRow
+                        label={wineRuntimeAppDataLabel}
+                        value={wineAppDataPath || <EmptyValue>Not available</EmptyValue>}
+                        icon={<IconFolderOpen size={20} />}
+                        title={wineAppDataPath ?? undefined}
+                        actions={(
+                            <Button
+                                className={iconButtonClassName}
+                                size="lg"
+                                isIconOnly
+                                radius="sm"
+                                title="Open Wine app data folder"
+                                aria-label="Open Wine app data folder"
+                                isDisabled={!wineAppDataPath}
+                                onPress={() => invoke("open_folder", { path: wineAppDataPath })}
+                            >
+                                <IconEyeFilled
+                                    size={24}
+                                />
+                            </Button>
+                        )}
+                    />
+                ) : null}
             </SettingsSection>
 
             <SettingsSection

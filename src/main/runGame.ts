@@ -149,6 +149,85 @@ export function detectWineRuntime(gameExePath?: string | null): WineRuntimeInfo 
   };
 }
 
+export function detectWineAppDataPath(gameExePath?: string | null): string | null {
+  const winePrefix = detectWinePrefix(gameExePath);
+
+  if (!winePrefix) {
+    return null;
+  }
+
+  return path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
+}
+
+function detectWinePrefix(gameExePath?: string | null): string | null {
+  if (process.platform === "win32") {
+    return null;
+  }
+
+  const gamePath = gameExePath ? path.resolve(gameExePath) : null;
+  const envProtonPath = process.env.NAO_PROTON_PATH;
+  if (envProtonPath && existsSync(envProtonPath)) {
+    return path.join(getProtonCompatDataPath(gamePath), "pfx");
+  }
+
+  const envWineCommand = process.env.NAO_WINE_COMMAND;
+  if (envWineCommand) {
+    return getPlainWinePrefix(gamePath);
+  }
+
+  if (gamePath) {
+    const winePrefix = inferWinePrefixFromPath(gamePath);
+    const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
+
+    if (isCrossOverBottle) {
+      const crossoverWine = findCrossOverWine();
+      const crossoverBottle = resolveCrossOverBottle(gamePath);
+      if (crossoverWine && crossoverBottle) {
+        return winePrefix ?? crossoverBottle.path;
+      }
+    }
+
+    const steamContext = inferSteamContext(gamePath);
+    const protonPath = steamContext ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot) : null;
+    if (protonPath) {
+      return path.join(getProtonCompatDataPath(gamePath), "pfx");
+    }
+  }
+
+  const crossoverWine = findCrossOverWine();
+  const crossoverBottle = gamePath && crossoverWine ? resolveCrossOverBottle(gamePath) : null;
+  if (crossoverWine && crossoverBottle) {
+    return inferWinePrefixFromPath(gamePath) ?? crossoverBottle.path;
+  }
+
+  const wine = findOnPath(["wine64", "wine"]);
+  if (wine) {
+    return getPlainWinePrefix(gamePath);
+  }
+
+  return null;
+}
+
+function getPlainWinePrefix(gamePath: string | null): string {
+  return (gamePath ? inferWinePrefixFromPath(gamePath) : null) ?? process.env.WINEPREFIX ?? path.join(os.homedir(), ".wine");
+}
+
+function getProtonCompatDataPath(gamePath: string | null): string {
+  const steamContext = gamePath ? inferSteamContext(gamePath) : null;
+
+  return process.env.STEAM_COMPAT_DATA_PATH
+    ?? steamContext?.compatDataPath
+    ?? path.join(os.homedir(), ".steam", "steam", "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID);
+}
+
+function getProtonSteamRoot(gamePath: string | null): string {
+  const steamContext = gamePath ? inferSteamContext(gamePath) : null;
+
+  return process.env.STEAM_COMPAT_CLIENT_INSTALL_PATH
+    ?? steamContext?.steamRoot
+    ?? path.join(os.homedir(), ".steam", "steam");
+}
+
 function createWindowsLaunchCommand(launcherPath: string, gameDir: string, launcherDir: string): LaunchCommand {
   return {
     command: launcherPath,
@@ -307,13 +386,8 @@ function createProtonLaunchCommand(
     return null;
   }
 
-  const steamContext = inferSteamContext(gamePath);
-  const compatDataPath = process.env.STEAM_COMPAT_DATA_PATH
-    ?? steamContext?.compatDataPath
-    ?? path.join(os.homedir(), ".steam", "steam", "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID);
-  const steamRoot = process.env.STEAM_COMPAT_CLIENT_INSTALL_PATH
-    ?? steamContext?.steamRoot
-    ?? path.join(os.homedir(), ".steam", "steam");
+  const compatDataPath = getProtonCompatDataPath(gamePath);
+  const steamRoot = getProtonSteamRoot(gamePath);
 
   try {
     mkdirSync(compatDataPath, { recursive: true });

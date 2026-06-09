@@ -90,6 +90,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     const [appDataPath, setAppDataPath] = useState<string>();
     const [appConfigPath, setAppConfigPath] = useState<string>();
     const [modsPath, setModsPath] = useState<string>();
+    const [wineAppDataPath, setWineAppDataPath] = useState<string | null>(null);
     const [wineRuntime, setWineRuntime] = useState<WineRuntimeInfo>({
         path: null,
         label: null,
@@ -532,7 +533,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
         void (async () => {
             const runtime = await invoke("detect_wine_runtime", { gameExePath: gamePath }) as WineRuntimeInfo;
+            const nextWineAppDataPath = await invoke("detect_wine_app_data_path", { gameExePath: gamePath }) as string | null;
+
             setWineRuntime(runtime);
+            setWineAppDataPath(nextWineAppDataPath);
         })();
     }, [gamePath, init]);
 
@@ -542,6 +546,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         appConfigPath,
         appConfig,
         modsPath,
+        wineAppDataPath,
         gamePath,
         wineRuntime,
         initialization,
@@ -557,6 +562,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         appConfig,
         appConfigPath,
         appDataPath,
+        wineAppDataPath,
         checkChecksumMod,
         currentTab,
         detectGamePath,
