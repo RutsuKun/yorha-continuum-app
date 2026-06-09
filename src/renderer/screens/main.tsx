@@ -53,6 +53,7 @@ export default function MainScreen() {
         fetchManifests,
         appDataPath,
         gamePath,
+        winePath,
         initialization,
         getLauncherById
     } = useAppContext();
@@ -220,7 +221,8 @@ export default function MainScreen() {
             const config = {
                 os: osType,
                 launcherExePath,
-                gameExePath: gamePath
+                gameExePath: gamePath,
+                winePath
             }
 
             console.log("[RUN GAME] ", config);
@@ -238,7 +240,7 @@ export default function MainScreen() {
             toast.error(error instanceof Error ? error.message : "Failed to launch game");
             setIsGameInitializing(false);
         }
-    }, [appDataPath, gamePath, getLauncherById, osType]);
+    }, [appDataPath, gamePath, getLauncherById, osType, winePath]);
 
     const checkAppUpdate = useCallback(async () => {
         if (!core.isElectron()) {
@@ -337,7 +339,7 @@ export default function MainScreen() {
         let isDisposed = false;
 
         void (async () => {
-            const opened = await invoke("is_game_opened", { gameExePath: gamePath });
+            const opened = await invoke("is_game_opened", { gameExePath: gamePath, winePath });
             if (!isDisposed) {
                 const isOpened = Boolean(opened);
                 setIsGameOpened(isOpened);
@@ -348,7 +350,7 @@ export default function MainScreen() {
         return () => {
             isDisposed = true;
         };
-    }, [gamePath]);
+    }, [gamePath, winePath]);
 
     useEffect(() => {
         if (!core.isElectron()) {

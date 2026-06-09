@@ -71,7 +71,7 @@ export function createWineLaunchCommand(
   );
 }
 
-export function createWineTaskListCommand(gameExePath?: string | null): RuntimeCommand | null {
+export function createWineTaskListCommand(gameExePath?: string | null, wineRuntimePath?: string | null): RuntimeCommand | null {
   if (process.platform === "win32") {
     return null;
   }
@@ -79,51 +79,35 @@ export function createWineTaskListCommand(gameExePath?: string | null): RuntimeC
   const gamePath = gameExePath ? path.resolve(gameExePath) : null;
   const cwd = gamePath ? path.dirname(gamePath) : os.homedir();
   const env = createWineEnv();
+  const configuredWineRuntimePath = wineRuntimePath
+    ? path.isAbsolute(wineRuntimePath) ? path.resolve(wineRuntimePath) : wineRuntimePath
+    : null;
 
-  const envProtonPath = process.env.NAO_PROTON_PATH;
-  if (envProtonPath) {
-    const command = createProtonTaskListCommand(envProtonPath, gamePath, cwd, env);
-    if (command) {
-      return command;
+  if (!configuredWineRuntimePath) {
+    return null;
+  }
+
+  if (isProtonRuntimePath(configuredWineRuntimePath)) {
+    return createProtonTaskListCommand(configuredWineRuntimePath, gamePath, cwd, env);
+  }
+
+  if (gamePath && isCrossOverRuntimePath(configuredWineRuntimePath)) {
+    const crossoverBottle = resolveCrossOverBottle(gamePath);
+    if (crossoverBottle) {
+      return createCrossOverTaskListCommand(configuredWineRuntimePath, cwd, env, crossoverBottle);
     }
   }
 
-  const envWineCommand = process.env.NAO_WINE_COMMAND;
-  if (envWineCommand) {
-    return createPlainWineTaskListCommand(envWineCommand, gamePath, cwd, env, "Wine");
-  }
+  return createPlainWineTaskListCommand(configuredWineRuntimePath, gamePath, cwd, env, "Wine");
+}
 
-  if (gamePath) {
-    const winePrefix = inferWinePrefixFromPath(gamePath);
-    const isCrossOverBottle = winePrefix ? isCrossOverPrefix(winePrefix) : false;
+function isProtonRuntimePath(runtimePath: string): boolean {
+  return path.basename(runtimePath).toLowerCase() === "proton";
+}
 
-    if (isCrossOverBottle) {
-      const crossoverWine = findCrossOverWine();
-      const crossoverBottle = resolveCrossOverBottle(gamePath);
-      if (crossoverWine && crossoverBottle) {
-        return createCrossOverTaskListCommand(crossoverWine, cwd, env, crossoverBottle);
-      }
-    }
-
-    const steamContext = inferSteamContext(gamePath);
-    const protonPath = steamContext ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot) : null;
-    if (protonPath) {
-      return createProtonTaskListCommand(protonPath, gamePath, cwd, env);
-    }
-  }
-
-  const crossoverWine = findCrossOverWine();
-  const crossoverBottle = gamePath && crossoverWine ? resolveCrossOverBottle(gamePath) : null;
-  if (crossoverWine && crossoverBottle) {
-    return createCrossOverTaskListCommand(crossoverWine, cwd, env, crossoverBottle);
-  }
-
-  const wine = findOnPath(["wine64", "wine"]);
-  if (wine) {
-    return createPlainWineTaskListCommand(wine, gamePath, cwd, env, "Wine");
-  }
-
-  return null;
+function isCrossOverRuntimePath(runtimePath: string): boolean {
+  const normalized = runtimePath.toLowerCase();
+  return normalized.includes("crossover") || normalized.includes(`${path.sep}cxoffice${path.sep}`);
 }
 
 function createPlainWineLaunchCommand(

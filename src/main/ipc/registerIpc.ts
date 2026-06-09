@@ -242,7 +242,10 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game":
-        gameStatusMonitor.setGameExePath(String(payload.gameExePath ?? "") || null);
+        gameStatusMonitor.setGameExePath(
+          String(payload.gameExePath ?? "") || null,
+          typeof payload.winePath === "string" ? payload.winePath : null
+        );
         await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""));
         return null;
       case "detect_wine_runtime":
@@ -301,7 +304,10 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
         }
         return null;
       case "is_game_opened":
-        return gameStatusMonitor.isGameOpened(typeof payload.gameExePath === "string" ? payload.gameExePath : undefined);
+        return gameStatusMonitor.isGameOpened(
+          typeof payload.gameExePath === "string" ? payload.gameExePath : undefined,
+          typeof payload.winePath === "string" ? payload.winePath : undefined
+        );
       case "ipc_send_command":
         return null;
       default:

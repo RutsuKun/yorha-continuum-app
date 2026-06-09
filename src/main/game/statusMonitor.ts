@@ -25,11 +25,15 @@ export class GameStatusMonitor {
   private lastStatus: GameStatus | null = null;
   private startTime: number | null = null;
   private gameExePath: string | null = null;
+  private winePath: string | null = null;
 
   constructor(private readonly options: GameStatusMonitorOptions) {}
 
-  setGameExePath(gameExePath: string | null): void {
+  setGameExePath(gameExePath: string | null, winePath?: string | null): void {
     this.gameExePath = gameExePath;
+    if (winePath !== undefined) {
+      this.winePath = winePath;
+    }
   }
 
   start(): void {
@@ -51,10 +55,13 @@ export class GameStatusMonitor {
     }
   }
 
-  async isGameOpened(gameExePath?: string | null): Promise<boolean> {
+  async isGameOpened(gameExePath?: string | null, winePath?: string | null): Promise<boolean> {
     try {
       if (gameExePath !== undefined) {
         this.gameExePath = gameExePath;
+      }
+      if (winePath !== undefined) {
+        this.winePath = winePath;
       }
 
       if (process.platform === "win32") {
@@ -65,7 +72,7 @@ export class GameStatusMonitor {
         return this.hasGameProcess(stdout);
       }
 
-      const wineTaskListCommand = createWineTaskListCommand(this.gameExePath);
+      const wineTaskListCommand = createWineTaskListCommand(this.gameExePath, this.winePath);
       if (!wineTaskListCommand) {
         return false;
       }

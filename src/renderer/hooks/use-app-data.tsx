@@ -48,9 +48,10 @@ export type WineRuntimeInfo = {
     source: string | null;
 };
 
-const createInitialConfig = (gamePath: string | null): AppConfig => ({
+const createInitialConfig = (gamePath: string | null, winePath: string | null): AppConfig => ({
     currentTab: "browse",
     gamePath,
+    winePath,
     installed: {
         launchers: [],
         mods: []
@@ -60,6 +61,7 @@ const createInitialConfig = (gamePath: string | null): AppConfig => ({
 const normalizeConfig = (config: Partial<AppConfig>): AppConfig => ({
     currentTab: config.currentTab ?? "browse",
     gamePath: config.gamePath ?? null,
+    winePath: config.winePath ?? null,
     installed: {
         launchers: config.installed?.launchers ?? [],
         mods: config.installed?.mods ?? []
@@ -115,6 +117,18 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         const gamePath = await invoke('detect_steam_game_path') as string;
 
         return gamePath !== "null" ? gamePath : null;
+    }, []);
+
+    const findWineRuntime = useCallback(async (gamePath: string | null): Promise<WineRuntimeInfo> => {
+        if (!core.isElectron()) {
+            return {
+                path: null,
+                label: null,
+                source: null
+            };
+        }
+
+        return await invoke("detect_wine_runtime", { gameExePath: gamePath }) as WineRuntimeInfo;
     }, []);
 
     const onInit = useCallback(async () => {
@@ -187,13 +201,26 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
         if (await exists(nextAppConfigPath)) {
             const config = await readTextFile(nextAppConfigPath);
-            setAppConfig(normalizeConfig(JSON.parse(config)));
+            const parsedConfig = JSON.parse(config) as Partial<AppConfig>;
+            const nextConfig = normalizeConfig(parsedConfig);
+
+            if (nextConfig.gamePath && parsedConfig.winePath === undefined) {
+                const runtime = await findWineRuntime(nextConfig.gamePath);
+                await saveAppConfig(nextAppConfigPath, {
+                    ...nextConfig,
+                    winePath: runtime.path
+                });
+            } else {
+                setAppConfig(nextConfig);
+            }
         } else {
             setInitialization({
                 inProgress: true,
                 message: 'Pre-configuration in progress'
             });
-            await saveAppConfig(nextAppConfigPath, createInitialConfig(await findGamePath()));
+            const gamePath = await findGamePath();
+            const runtime = await findWineRuntime(gamePath);
+            await saveAppConfig(nextAppConfigPath, createInitialConfig(gamePath, runtime.path));
         }
 
         window.setTimeout(() => {
@@ -202,7 +229,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 message: null
             });
         }, 1500);
-    }, [findGamePath, manifests.length, saveAppConfig]);
+    }, [findGamePath, findWineRuntime, manifests.length, saveAppConfig]);
 
     const setCurrentTab = useCallback(async (tab: string) => {
         if (!appConfig || !appConfigPath) {
@@ -220,11 +247,14 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             return;
         }
 
+        const runtime = await findWineRuntime(path);
         await saveAppConfig(appConfigPath, {
             ...appConfig,
-            gamePath: path
+            gamePath: path,
+            winePath: runtime.path
         });
-    }, [appConfig, appConfigPath, saveAppConfig]);
+        setWineRuntime(runtime);
+    }, [appConfig, appConfigPath, findWineRuntime, saveAppConfig]);
 
     const detectGamePath = useCallback(async () => {
         const gamePath = await findGamePath();
@@ -516,6 +546,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }, [modsPath]);
 
     const gamePath = useMemo(() => appConfig ? appConfig.gamePath : null, [appConfig]);
+    const winePath = useMemo(() => appConfig ? appConfig.winePath : null, [appConfig]);
     const currentTab = appConfig?.currentTab ?? "browse";
 
     useEffect(() => {
@@ -548,6 +579,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         modsPath,
         wineAppDataPath,
         gamePath,
+        winePath,
         wineRuntime,
         initialization,
         setCurrentTab,
@@ -567,6 +599,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         currentTab,
         detectGamePath,
         gamePath,
+        winePath,
         getLauncherById,
         initialization,
         installMod,
