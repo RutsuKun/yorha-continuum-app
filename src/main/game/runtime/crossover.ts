@@ -18,7 +18,7 @@ export function findCrossOverWine(): string | null {
   ]);
 }
 
-export function resolveCrossOverBottle(gamePath: string): CrossOverBottle | null {
+export function resolveCrossOverBottle(gamePath: string, options: { searchContainingGame?: boolean } = {}): CrossOverBottle | null {
   const winePrefix = inferWinePrefixFromPath(gamePath);
   if (winePrefix && isCrossOverPrefix(winePrefix)) {
     return getCrossOverBottleFromPrefix(winePrefix, gamePath);
@@ -30,6 +30,10 @@ export function resolveCrossOverBottle(gamePath: string): CrossOverBottle | null
     if (bottle) {
       return withCrossOverGamePath(bottle, gamePath);
     }
+  }
+
+  if (options.searchContainingGame === false) {
+    return null;
   }
 
   return findCrossOverBottleContainingGame(gamePath);

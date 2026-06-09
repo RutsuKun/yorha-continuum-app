@@ -2,12 +2,12 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { detectWineAppDataPath, syncAppDataToWinePrefix } from "./game/runtime/appData";
-import { createWindowsLaunchCommand, createWineLaunchCommand, createWineTaskListCommand } from "./game/runtime/commands";
+import { createWindowsLaunchCommand, createWineLaunchCommand } from "./game/runtime/commands";
 import { detectWineRuntime } from "./game/runtime/detection";
 import type { RuntimeCommand, WineRuntimeInfo } from "./game/runtime/types";
 
 export type { RuntimeCommand, WineRuntimeInfo };
-export { createWineTaskListCommand, detectWineAppDataPath, detectWineRuntime };
+export { detectWineAppDataPath, detectWineRuntime };
 
 export async function runGame(launcherExePath: string, gameExePath: string, winePath?: string | null): Promise<void> {
   const launcherPath = path.resolve(launcherExePath);
