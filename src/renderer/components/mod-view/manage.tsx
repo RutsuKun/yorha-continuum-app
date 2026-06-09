@@ -38,6 +38,7 @@ interface Props {
     variation: ModManifestVariation;
     appConfig: AppConfig;
     gamePath: string;
+    winePath: string | null;
     hasUpdate: boolean;
     hasLauncherUpdate: boolean;
     installedMod: InstalledMod;
@@ -57,6 +58,7 @@ export default function ModViewManage({
     variation,
     appConfig,
     gamePath,
+    winePath,
     hasUpdate,
     hasLauncherUpdate,
     installedMod,
@@ -91,6 +93,7 @@ export default function ModViewManage({
                 launcherFile: launcher.file,
                 modFile: manifest.file,
                 gameExePath: gamePath,
+                winePath,
                 shortcutName: manifest.name
             });
             toast.success("Desktop shortcut created");
@@ -100,7 +103,7 @@ export default function ModViewManage({
         } finally {
             setIsCreatingShortcut(false);
         }
-    }, [gamePath, getLauncherById, manifest, variation]);
+    }, [gamePath, getLauncherById, manifest, variation, winePath]);
 
     const uninstallMod = useCallback(async () => {
         try {

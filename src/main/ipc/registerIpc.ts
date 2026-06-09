@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { createDesktopShortcut, deleteDesktopShortcut } from "../desktopShortcut";
 import { emitToAll } from "../events";
 import { detectSteamGamePath } from "../game/steam";
 import { getOsType } from "../platform";
@@ -17,14 +18,6 @@ import { EnvironmentInfo } from "@/types/environment";
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
   gameStatusMonitor: GameStatusMonitor;
-}
-
-function quoteShortcutArg(value: string): string {
-  return `"${value.replace(/"/g, '\\"')}"`;
-}
-
-function sanitizeShortcutName(value: string): string {
-  return value.replace(/[<>:"/\\|?*]/g, "").trim() || "YoRHa Continuum";
 }
 
 function getEnvironmentInfo(): EnvironmentInfo {
@@ -257,47 +250,19 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
       case "detect_wine_app_data_path":
         return detectWineAppDataPath(gameExePath, winePath);
       case "create_desktop_shortcut": {
-        const launcherFile = String(payload.launcherFile ?? "");
-        const modFile = String(payload.modFile ?? "");
-        const gameExePath = String(payload.gameExePath ?? "");
-        const shortcutName = sanitizeShortcutName(String(payload.shortcutName ?? path.parse(modFile).name));
-
-        if (!launcherFile || !modFile || !gameExePath) {
-          throw new Error("Missing shortcut data");
-        }
-
-        const appDataPath = path.join(app.getPath("appData"), "yorha-continuum-app");
-        const launcherExePath = path.join(appDataPath, path.basename(launcherFile));
-        const shortcutPath = path.join(app.getPath("desktop"), `${shortcutName}.lnk`);
-        const operation = existsSync(shortcutPath) ? "replace" : "create";
-        const args = [
-          "--nier-path",
-          quoteShortcutArg(path.dirname(gameExePath)),
-          "--only",
-          quoteShortcutArg(path.basename(modFile))
-        ].join(" ");
-
-        const created = shell.writeShortcutLink(shortcutPath, operation, {
-          target: launcherExePath,
-          args,
-          cwd: appDataPath,
-          icon: launcherExePath
+        return createDesktopShortcut({
+          launcherFile: String(payload.launcherFile ?? ""),
+          modFile: String(payload.modFile ?? ""),
+          gameExePath: String(payload.gameExePath ?? ""),
+          shortcutName: String(payload.shortcutName ?? ""),
+          winePath
         });
-
-        if (!created) {
-          throw new Error("Failed to create desktop shortcut");
-        }
-
-        return shortcutPath;
       }
       case "delete_desktop_shortcut": {
-        const modFile = String(payload.modFile ?? "");
-        const shortcutName = sanitizeShortcutName(String(payload.shortcutName ?? path.parse(modFile).name));
-        const shortcutPath = path.join(app.getPath("desktop"), `${shortcutName}.lnk`);
-
-        await fs.rm(shortcutPath, { force: true });
-
-        return shortcutPath;
+        return deleteDesktopShortcut({
+          modFile: String(payload.modFile ?? ""),
+          shortcutName: String(payload.shortcutName ?? "")
+        });
       }
       case "open_devtools":
         windowManager.getMainWindow().webContents.openDevTools({ mode: "detach" });
