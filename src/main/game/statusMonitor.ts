@@ -11,6 +11,12 @@ export interface GameStatusMonitorOptions {
 
 const DEFAULT_CHECK_INTERVAL_MS = 5000;
 const GAME_PROCESS_NAMES = ["nams.exe", "NieRAutomata.exe"];
+const WINE_RUNTIME_PROCESS_PATTERNS = [
+  /(?:^|[/\s])wine(?:64)?(?:-preloader)?(?:\s|$)/,
+  /(?:^|[/\s])wineserver(?:\s|$)/,
+  /(?:^|[/\s])winedevice(?:\.exe)?(?:\s|$)/,
+  /(?:^|[/\s])wineboot(?:\.exe)?(?:\s|$)/
+];
 const PROCESS_LIST_TIMEOUT_MS = 3000;
 const execFileAsync = promisify(execFile);
 
@@ -60,26 +66,39 @@ export class GameStatusMonitor {
       }
 
       const wineTaskListCommand = createWineTaskListCommand(this.gameExePath);
-      if (wineTaskListCommand) {
-        try {
-          const { stdout } = await execFileAsync(wineTaskListCommand.command, wineTaskListCommand.args, {
-            cwd: wineTaskListCommand.cwd,
-            env: wineTaskListCommand.env,
-            timeout: PROCESS_LIST_TIMEOUT_MS,
-            windowsHide: true
-          });
-
-          return this.hasGameProcess(stdout);
-        } catch (error) {
-          console.warn("[GameStatusMonitor] wine tasklist failed, falling back to host process list", error);
-        }
+      if (!wineTaskListCommand) {
+        return false;
       }
 
+      const isWineRuntimeRunning = await this.isWineRuntimeRunning()
+      console.log("[GameStatusMonitor] isWineRuntimeRunning: ", isWineRuntimeRunning);
+
+      if (!isWineRuntimeRunning) {
+        return false;
+      }
+
+      const { stdout } = await execFileAsync(wineTaskListCommand.command, wineTaskListCommand.args, {
+        cwd: wineTaskListCommand.cwd,
+        env: wineTaskListCommand.env,
+        timeout: PROCESS_LIST_TIMEOUT_MS,
+        windowsHide: true
+      });
+
+      console.log("yesss?");
+
+      return this.hasGameProcess(stdout);
+    } catch {
+      return false;
+    }
+  }
+
+  private async isWineRuntimeRunning(): Promise<boolean> {
+    try {
       const { stdout } = await execFileAsync("ps", ["-axo", "comm=,args="], {
         timeout: PROCESS_LIST_TIMEOUT_MS,
         windowsHide: true
       });
-      return this.hasGameProcess(stdout);
+      return this.hasWineRuntimeProcess(stdout);
     } catch {
       return false;
     }
@@ -88,6 +107,14 @@ export class GameStatusMonitor {
   private hasGameProcess(output: string | Buffer): boolean {
     const lowerStdout = output.toString().toLowerCase();
     return GAME_PROCESS_NAMES.some((processName) => lowerStdout.includes(processName.toLowerCase()));
+  }
+
+  private hasWineRuntimeProcess(output: string | Buffer): boolean {
+    return output
+      .toString()
+      .toLowerCase()
+      .split(/\r?\n/)
+      .some((line) => WINE_RUNTIME_PROCESS_PATTERNS.some((pattern) => pattern.test(line)));
   }
 
   private async check(): Promise<void> {
