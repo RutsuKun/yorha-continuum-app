@@ -312,9 +312,9 @@ function escapeXml(value: string): string {
 
 function getMacShortcutIconPath(): string | null {
   const candidates = [
-    path.join(process.resourcesPath, "icons", "mac", "icon.icns"),
-    path.join(app.getAppPath(), "build", "icons", "mac", "icon.icns"),
-    path.join(process.cwd(), "build", "icons", "mac", "icon.icns")
+    path.join(process.resourcesPath, "nams-icons", "mac", "icon.icns"),
+    path.join(app.getAppPath(), "build", "nams-icons", "mac", "icon.icns"),
+    path.join(process.cwd(), "build", "nams-icons", "mac", "icon.icns")
   ];
 
   return candidates.find((candidate) => existsSync(candidate)) ?? null;

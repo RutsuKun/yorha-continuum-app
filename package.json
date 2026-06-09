@@ -12,7 +12,8 @@
     "dist": "npm run build && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
-    "generate-icons": "electron-icon-builder --input=icon.png --output=build"
+    "generate-icons": "electron-icon-builder --input=icon.png --output=build",
+    "generate-nams-icons": "electron-icon-builder --input=nams-icon.png --output=build/nams-icons"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.8.2",
