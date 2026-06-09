@@ -1,4 +1,5 @@
 import { UpdateInfo, UpdateProgress, UpdateStatus } from "@shared/updater";
+import type { EnvironmentInfo } from "@shared/environment";
 
 export {};
 
@@ -11,6 +12,7 @@ declare global {
       once: (channel: string, listener: (payload: unknown) => void) => void;
       emit: (channel: string, payload?: unknown) => Promise<void>;
       getVersion: () => Promise<string>;
+      getEnvironmentInfo: () => Promise<EnvironmentInfo>;
       getOsType: () => Promise<"windows" | "macos" | "linux">;
       resolvePath: (...segments: string[]) => Promise<string>;
       homeDir: () => Promise<string>;

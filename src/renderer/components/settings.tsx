@@ -13,11 +13,13 @@ import {
     IconRocket,
     IconTerminal2
 } from '@tabler/icons-react';
-import { ReactNode, useCallback, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { InstalledMod } from '../config.ts';
 import { useAppContext } from '../context.tsx';
+import { app as electronApp } from '../electron/api.ts';
 import { invoke } from '../electron/core.ts';
+import type { EnvironmentInfo } from '@shared/environment';
 
 interface ISettings {
     isEasterEggActive: boolean;
@@ -81,6 +83,77 @@ function SettingsInfoRow({ label, value, icon, actions, title }: SettingsInfoRow
 
 function EmptyValue({ children }: { children: ReactNode }) {
     return <span className="!text-dark/90 italic">{children}</span>;
+}
+
+function formatBytes(bytes?: number | null): string {
+    if (typeof bytes !== "number" || !Number.isFinite(bytes)) {
+        return "Not available";
+    }
+
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = bytes;
+    let unitIndex = 0;
+
+    while (value >= 1024 && unitIndex < units.length - 1) {
+        value /= 1024;
+        unitIndex += 1;
+    }
+
+    const fractionDigits = value >= 10 || unitIndex === 0 ? 0 : 1;
+    return `${value.toFixed(fractionDigits)} ${units[unitIndex]}`;
+}
+
+const platformLabels: Record<string, string> = {
+    aix: "AIX",
+    darwin: "macOS",
+    freebsd: "FreeBSD",
+    linux: "Linux",
+    openbsd: "OpenBSD",
+    sunos: "SunOS",
+    win32: "Windows"
+};
+
+const architectureLabels: Record<string, string> = {
+    arm: "ARM",
+    arm64: "ARM64",
+    ia32: "x86",
+    x64: "x64"
+};
+
+function getPlatformLabel(environmentInfo: EnvironmentInfo): string {
+    const platform = platformLabels[environmentInfo.platform] ?? environmentInfo.platform;
+    const arch = architectureLabels[environmentInfo.arch] ?? environmentInfo.arch;
+    const machine = environmentInfo.machine && environmentInfo.machine !== environmentInfo.arch
+        ? ` (${environmentInfo.machine})`
+        : "";
+
+    return `${platform} ${arch}${machine}`;
+}
+
+function getRuntimeVersions(environmentInfo?: EnvironmentInfo | null): string {
+    if (environmentInfo === undefined) {
+        return "Loading...";
+    }
+
+    if (!environmentInfo) {
+        return "Not available";
+    }
+
+    const { versions } = environmentInfo;
+    const entries = [
+        versions.electron ? `Electron ${versions.electron}` : null,
+        versions.chrome ? `Chrome ${versions.chrome}` : null,
+        versions.node ? `Node ${versions.node}` : null,
+        versions.v8 ? `V8 ${versions.v8}` : null
+    ].filter(Boolean);
+
+    return entries.length ? entries.join(" / ") : "Not available";
+}
+
+function getLocaleInfo(): string {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    return [navigator.language, timeZone].filter(Boolean).join(" / ");
 }
 
 function InstalledItemList({
@@ -147,10 +220,31 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     } = useAppContext();
 
     const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
+    const [environmentInfo, setEnvironmentInfo] = useState<EnvironmentInfo | null | undefined>(undefined);
     const wineRuntimePath = wineRuntime.path ?? null
     const wineRuntimeLabel = wineRuntime.label && wineRuntime.label !== "Windows"
         ? `${wineRuntime.label} Path`
         : "Wine Path";
+    const environmentInfoFallback = (
+        <EmptyValue>{environmentInfo === undefined ? "Loading..." : "Not available"}</EmptyValue>
+    );
+    const memoryLabel = environmentInfo
+        ? `${formatBytes(environmentInfo.totalMemoryBytes)} total / ${formatBytes(environmentInfo.freeMemoryBytes)} free`
+        : environmentInfo === undefined ? "Loading..." : "Not available";
+    const cpuLabel = environmentInfo
+        ? [
+            environmentInfo.cpuModel ?? "Unknown processor",
+            environmentInfo.cpuCount ? `${environmentInfo.cpuCount} logical cores` : null
+        ].filter(Boolean).join(" / ")
+        : environmentInfo === undefined ? "Loading..." : "Not available";
+    const osLabel = environmentInfo
+        ? `${environmentInfo.osName} ${environmentInfo.osVersion || environmentInfo.osRelease}`
+        : environmentInfo === undefined ? "Loading..." : "Not available";
+    const platformLabel = environmentInfo
+        ? getPlatformLabel(environmentInfo)
+        : environmentInfo === undefined ? "Loading..." : "Not available";
+    const runtimeVersions = getRuntimeVersions(environmentInfo);
+    const localeInfo = getLocaleInfo();
     const installedMods = (appConfig?.installed.mods ?? []).map((installedMod) => {
         const manifest = manifests.find((manifest) => manifest.id === installedMod.id);
         const variation = manifest?.variations.find((variation) => variation.id === installedMod.variation);
@@ -168,6 +262,32 @@ export default function Settings({ isEasterEggActive }: ISettings) {
             variationName: installedLauncher.variation
         };
     });
+
+    useEffect(() => {
+        if (!isEasterEggActive) {
+            return;
+        }
+
+        let isMounted = true;
+
+        electronApp.getEnvironmentInfo()
+            .then((info) => {
+                if (isMounted) {
+                    setEnvironmentInfo(info);
+                }
+            })
+            .catch((error) => {
+                console.error(error);
+
+                if (isMounted) {
+                    setEnvironmentInfo(null);
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [isEasterEggActive]);
 
     const openFileDialog = useCallback(async () => {
         const selected = await dialog.open({
@@ -213,6 +333,54 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                     title="Environment"
                     icon={<IconCode size={18} />}
                 >
+                    <SettingsInfoRow
+                        label="Application"
+                        value={environmentInfo?.appVersion ?? environmentInfoFallback}
+                        icon={<IconPackage size={20} />}
+                        title={environmentInfo ? `${environmentInfo.appName} ${environmentInfo.appVersion}` : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="Distribution"
+                        value={environmentInfo ? (environmentInfo.isPackaged ? "Packaged" : "Development") : environmentInfoFallback}
+                        icon={<IconCode size={20} />}
+                        title={environmentInfo ? `Packaged: ${String(environmentInfo.isPackaged)}` : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="Platform"
+                        value={environmentInfo ? platformLabel : environmentInfoFallback}
+                        icon={<IconTerminal2 size={20} />}
+                        title={environmentInfo ? `platform=${environmentInfo.platform}, arch=${environmentInfo.arch}, machine=${environmentInfo.machine}, osType=${environmentInfo.osType}, endianness=${environmentInfo.endianness}` : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="OS version"
+                        value={environmentInfo ? osLabel : environmentInfoFallback}
+                        icon={<IconTerminal2 size={20} />}
+                        title={environmentInfo ? `release=${environmentInfo.osRelease}` : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="Processor"
+                        value={environmentInfo ? cpuLabel : environmentInfoFallback}
+                        icon={<IconCode size={20} />}
+                        title={environmentInfo ? cpuLabel : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="Memory"
+                        value={environmentInfo ? memoryLabel : environmentInfoFallback}
+                        icon={<IconPackage size={20} />}
+                        title={environmentInfo ? `${environmentInfo.totalMemoryBytes} total bytes / ${environmentInfo.freeMemoryBytes} free bytes` : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="Runtime"
+                        value={environmentInfo ? runtimeVersions : environmentInfoFallback}
+                        icon={<IconTerminal2 size={20} />}
+                        title={environmentInfo ? runtimeVersions : undefined}
+                    />
+                    <SettingsInfoRow
+                        label="Locale"
+                        value={localeInfo || <EmptyValue>Not available</EmptyValue>}
+                        icon={<IconLink size={20} />}
+                        title={localeInfo}
+                    />
                     <SettingsInfoRow
                         label="Build mode"
                         value={import.meta.env.MODE}

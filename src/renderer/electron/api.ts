@@ -1,5 +1,6 @@
 import { getCurrentWindowLabel, isElectron } from "./runtime";
 import { ElectronWindow } from "./windows";
+import type { EnvironmentInfo } from "@shared/environment";
 
 export const core = {
   isElectron,
@@ -13,6 +14,10 @@ export const app = {
   getVersion: async (): Promise<string> => {
     if (!isElectron()) return "0.0.0";
     return window.electronAPI.getVersion();
+  },
+  getEnvironmentInfo: async (): Promise<EnvironmentInfo | null> => {
+    if (!isElectron()) return null;
+    return window.electronAPI.getEnvironmentInfo();
   }
 };
 

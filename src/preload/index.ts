@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { EnvironmentInfo } from "@shared/environment";
 import type { UpdateProgress, UpdateStatus } from "@shared/updater";
 
 contextBridge.exposeInMainWorld("electronAPI", {
@@ -14,6 +15,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   },
   emit: (channel: string, payload?: unknown) => ipcRenderer.invoke("event:emit", channel, payload),
   getVersion: () => ipcRenderer.invoke("app:getVersion"),
+  getEnvironmentInfo: (): Promise<EnvironmentInfo> => ipcRenderer.invoke("app:getEnvironmentInfo"),
   getOsType: () => ipcRenderer.invoke("os:type"),
   resolvePath: (...segments: string[]) => ipcRenderer.invoke("path:resolve", ...segments),
   homeDir: () => ipcRenderer.invoke("path:homeDir"),

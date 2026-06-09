@@ -12,6 +12,7 @@ import { detectWineRuntime, runGame } from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
 import type { GameStatusMonitor } from "../game/statusMonitor";
 import type { WindowManager } from "../windows/windowManager";
+import { EnvironmentInfo } from "@/types/environment";
 
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
@@ -24,6 +25,35 @@ function quoteShortcutArg(value: string): string {
 
 function sanitizeShortcutName(value: string): string {
   return value.replace(/[<>:"/\\|?*]/g, "").trim() || "YoRHa Continuum";
+}
+
+function getEnvironmentInfo(): EnvironmentInfo {
+  const cpus = os.cpus();
+  const cpuModel = cpus.find((cpu) => cpu.model.trim())?.model.trim() ?? null;
+
+  return {
+    appName: app.getName(),
+    appVersion: app.getVersion(),
+    arch: process.arch,
+    cpuCount: cpus.length,
+    cpuModel,
+    endianness: os.endianness(),
+    freeMemoryBytes: os.freemem(),
+    isPackaged: app.isPackaged,
+    machine: os.machine(),
+    osName: os.type(),
+    osRelease: os.release(),
+    osType: getOsType(),
+    osVersion: os.version(),
+    platform: process.platform,
+    totalMemoryBytes: os.totalmem(),
+    versions: {
+      chrome: process.versions.chrome,
+      electron: process.versions.electron,
+      node: process.versions.node,
+      v8: process.versions.v8
+    }
+  };
 }
 
 const NO_CACHE_RELEASES_HOST = "releases.yasupa.de";
@@ -78,6 +108,7 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
     windowManager.createAuthWindow();
   });
   ipcMain.handle("app:getVersion", () => app.getVersion());
+  ipcMain.handle("app:getEnvironmentInfo", () => getEnvironmentInfo());
   ipcMain.handle("os:type", () => getOsType());
   ipcMain.handle("path:homeDir", () => os.homedir());
   ipcMain.handle("path:resolve", (_event, ...segments: string[]) => path.resolve(...segments));
