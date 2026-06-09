@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
+import { CURRENT_APP_FOLDER, NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
 import { findCrossOverWine, resolveCrossOverBottle } from "./crossover";
 import { findOnPath } from "./fileSystem";
 import { findProtonPath, getProtonCompatDataPath, getProtonSteamRoot, inferSteamContext } from "./steamRuntime";
 import type { CrossOverBottle, LaunchCommand, RuntimeCommand } from "./types";
-import { createWineEnv, inferWinePrefixFromPath, isCrossOverPrefix, toWinePath } from "./winePaths";
+import { createWineEnv, getWineRoamingPath, inferWinePrefixFromPath, isCrossOverPrefix, toWinePath } from "./winePaths";
 
 export function createWindowsLaunchCommand(launcherPath: string, gameDir: string, launcherDir: string): LaunchCommand {
   return {
@@ -182,9 +182,12 @@ function createCrossOverLaunchCommand(
 ): LaunchCommand {
   const winePrefix = inferWinePrefixFromPath(gamePath) ?? bottle.path;
   const gamePathForBottle = bottle.gamePath ?? gamePath;
+  const bottleLauncherDir = path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
+  const bottleLauncherPath = path.join(bottleLauncherDir, path.basename(launcherPath));
   const launcherArgs = ["--nier-path", toWinePath(path.dirname(gamePathForBottle))];
   const safeBottleLogName = bottle.name.replace(/[^a-z0-9._-]/gi, "_");
   const crossOverLogPath = path.join(launcherDir, `crossover-${safeBottleLogName}-launch.log`);
+
   const args = [
     "--bottle",
     bottle.name,
@@ -192,7 +195,7 @@ function createCrossOverLaunchCommand(
     crossOverLogPath,
     // "--workdir",
     // launcherDir,
-    launcherPath,
+    bottleLauncherPath,
     // "--",
     ...launcherArgs,
   ];
@@ -205,7 +208,7 @@ function createCrossOverLaunchCommand(
   return {
     command: crossoverWineCommand,
     args,
-    cwd: launcherDir,
+    cwd: bottleLauncherDir,
     env,
     label: `CrossOver Wine (${bottle.name})`
   };
