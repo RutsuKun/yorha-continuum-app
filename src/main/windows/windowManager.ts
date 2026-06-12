@@ -28,7 +28,7 @@ export class WindowManager {
       titleBarStyle: "hidden",
       titleBarOverlay: process.platform === "darwin",
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences()
+      webPreferences: this.createWebPreferences("splash")
     });
 
     this.windows.set("splash", win);
@@ -44,7 +44,7 @@ export class WindowManager {
 
       this.windows.delete("splash");
     });
-    win.loadURL(getRendererDocumentUrl("splash.html", "splash"));
+    win.loadURL(getRendererDocumentUrl("splash.html"));
 
     return win;
   }
@@ -66,7 +66,7 @@ export class WindowManager {
       titleBarOverlay: process.platform === "darwin",
       icon: getIconPath(),
       webPreferences: {
-        ...this.createWebPreferences(),
+        ...this.createWebPreferences("main"),
         devTools: true
       }
     });
@@ -84,7 +84,7 @@ export class WindowManager {
     });
     win.on("show", () => this.options.onMainWindowShow());
     win.on("closed", () => this.windows.delete("main"));
-    win.loadURL(getRendererUrl("main"));
+    win.loadURL(getRendererUrl());
 
     return win;
   }
@@ -109,7 +109,7 @@ export class WindowManager {
       modal: false,
       parent: this.windows.get("main"),
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences()
+      webPreferences: this.createWebPreferences("auth")
     });
 
     win.setMenuBarVisibility(false);
@@ -118,7 +118,7 @@ export class WindowManager {
 
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => this.windows.delete("auth"));
-    win.loadURL(getRendererDocumentUrl("auth.html", "auth"));
+    win.loadURL(getRendererDocumentUrl("auth.html"));
 
     return win;
   }
@@ -132,13 +132,13 @@ export class WindowManager {
       title: "YoRHa: Continuum",
       autoHideMenuBar: true,
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences()
+      webPreferences: this.createWebPreferences(label)
     });
 
     this.windows.set(label, win);
     this.options.onWindowCreated?.(label, win);
     win.on("closed", () => this.windows.delete(label));
-    win.loadURL(getRendererUrl(label, route));
+    win.loadURL(getRendererUrl(route));
 
     return win;
   }
@@ -251,11 +251,12 @@ export class WindowManager {
     win.focus();
   }
 
-  private createWebPreferences(): Electron.WebPreferences {
+  private createWebPreferences(windowLabel: string): Electron.WebPreferences {
     return {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      additionalArguments: [`--window-label=${windowLabel}`]
     };
   }
 

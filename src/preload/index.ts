@@ -4,6 +4,15 @@ import type { UpdateProgress, UpdateStatus } from "@shared/updater";
 
 const RENDERER_LOG_CHANNEL = "__yorha-renderer-log";
 
+function getCurrentWindowLabel(): string {
+  const labelPrefix = "--window-label=";
+  const labelArgument = process.argv.find((argument) => argument.startsWith(labelPrefix));
+
+  return labelArgument?.slice(labelPrefix.length) || "main";
+}
+
+const currentWindowLabel = getCurrentWindowLabel();
+
 const rendererConsoleFormatter = `
 (() => {
   const installedKey = "__yorhaConsoleFormatterInstalled";
@@ -143,13 +152,7 @@ const rendererConsoleFormatter = `
     }
   };
 
-  const getWindowLabel = () => {
-    try {
-      return new URLSearchParams(globalThis.location.search).get("windowLabel");
-    } catch {
-      return null;
-    }
-  };
+  const getWindowLabel = () => ${JSON.stringify(currentWindowLabel)};
 
   const normalizeSourcePath = (source) => {
     try {
@@ -334,6 +337,7 @@ void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
 });
 
 contextBridge.exposeInMainWorld("electronAPI", {
+  currentWindowLabel,
   openAuthWindow: () => ipcRenderer.invoke("window:open-auth"),
   invoke: (command: string, payload?: Record<string, unknown>) => ipcRenderer.invoke("invoke", command, payload ?? {}),
   on: (channel: string, listener: (payload: unknown) => void) => {
