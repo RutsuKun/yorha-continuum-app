@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { formatWithOptions } from "node:util";
+import { fileURLToPath } from "node:url";
+import { SourceMapConsumer, type RawSourceMap } from "source-map";
 
 const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
@@ -20,6 +22,13 @@ const ANSI_LEVEL_COLORS: Record<LogLevel, string> = {
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
+type LogMetadata = Record<string, string | number | undefined>;
+
+interface StackCallSite {
+  file: string;
+  line: number;
+  column: number;
+}
 
 interface Logging {
   backendLogPath: string;
@@ -45,6 +54,7 @@ const originalConsole: Record<ConsoleMethod, (...data: unknown[]) => void> = {
 
 let consoleLoggerInstalled = false;
 let writeErrorReported = false;
+const sourceMapConsumers = new Map<string, SourceMapConsumer | null>();
 
 export function initializeLogging(): Logging {
   const logsPath = getLogsPath();
@@ -81,7 +91,7 @@ function installBackendConsoleLogger(logPath: string): void {
   for (const method of Object.keys(consoleLevels) as ConsoleMethod[]) {
     console[method] = (...data: unknown[]) => {
       const level = consoleLevels[method];
-      const line = writeLogLine(logPath, level, data);
+      const line = writeLogLine(logPath, level, data, getBackendLogMetadata());
 
       originalConsole[method](formatConsoleLogLine(line, level));
     };
@@ -97,7 +107,7 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
 
     writeRendererLogLine(logPath, level, message, {
       window: label,
-      source: sourceId,
+      file: normalizeSourcePath(sourceId),
       line: lineNumber
     });
   });
@@ -113,7 +123,7 @@ function writeRendererLogLine(
   logPath: string,
   level: LogLevel,
   message: string,
-  metadata: Record<string, string | number | undefined>
+  metadata: LogMetadata
 ): string {
   if (FORMATTED_LOG_LINE_PATTERN.test(message)) {
     appendLogLine(logPath, message);
@@ -143,7 +153,7 @@ function writeLogLine(
   logPath: string,
   level: LogLevel,
   data: unknown[],
-  metadata: Record<string, string | number | undefined> = {}
+  metadata: LogMetadata = {}
 ): string {
   const line = formatLogLine(level, data, metadata);
 
@@ -167,13 +177,10 @@ function appendLogLine(logPath: string, line: string): void {
 function formatLogLine(
   level: LogLevel,
   data: unknown[],
-  metadata: Record<string, string | number | undefined>
+  metadata: LogMetadata
 ): string {
   const timestamp = new Date().toISOString();
-  const metadataText = Object.entries(metadata)
-    .filter((entry): entry is [string, string | number] => entry[1] !== undefined && entry[1] !== "")
-    .map(([key, value]) => `${key}=${JSON.stringify(String(value))}`)
-    .join(" ");
+  const metadataText = formatMetadata(metadata);
   const message = formatWithOptions({ colors: false, depth: 6 }, ...data)
     .replace(/\r?\n/g, "\n    ");
 
@@ -189,4 +196,210 @@ function formatConsoleLogLine(line: string, level: LogLevel): string {
   const levelText = `[${level.toUpperCase()}]`;
 
   return line.replace(levelText, `${ANSI_LEVEL_COLORS[level]}${levelText}${ANSI_RESET}`);
+}
+
+function formatMetadata(metadata: LogMetadata): string {
+  const location = formatLocation(metadata.file, metadata.line);
+  const metadataText = Object.entries(metadata)
+    .filter(([key, value]) => key !== "file" && key !== "line" && value !== undefined && value !== "")
+    .map(([key, value]) => `${key}=${JSON.stringify(String(value))}`)
+    .join(" ");
+
+  return [location, metadataText].filter(Boolean).join(" ");
+}
+
+function formatLocation(file: string | number | undefined, line: string | number | undefined): string | null {
+  if (file === undefined || file === "") {
+    return null;
+  }
+
+  if (line === undefined || line === "") {
+    return String(file);
+  }
+
+  return `${String(file)}:${String(line)}`;
+}
+
+function getBackendLogMetadata(): LogMetadata {
+  const stack = new Error().stack;
+
+  if (!stack) {
+    return {};
+  }
+
+  for (const line of stack.split(/\r?\n/).slice(1)) {
+    if (isInternalLogStackLine(line)) {
+      continue;
+    }
+
+    const callSite = parseStackCallSite(line);
+
+    if (callSite) {
+      const sourceCallSite = mapCompiledCallSite(callSite);
+
+      return {
+        file: toProjectPath(sourceCallSite.file),
+        line: sourceCallSite.line
+      };
+    }
+  }
+
+  return {};
+}
+
+function isInternalLogStackLine(line: string): boolean {
+  return [
+    "getBackendLogMetadata",
+    "isInternalLogStackLine",
+    "parseStackCallSite",
+    "formatConsoleLogLine",
+    "writeLogLine",
+    "console."
+  ].some((marker) => line.includes(marker));
+}
+
+function parseStackCallSite(line: string): StackCallSite | null {
+  const match = line.match(/\(?((?:[A-Za-z]:\\|\/|file:\/\/|https?:\/\/|app:\/\/|webpack:\/\/).+?):(\d+):(\d+)\)?$/);
+
+  if (!match) {
+    return null;
+  }
+
+  return {
+    file: match[1],
+    line: Number(match[2]),
+    column: Number(match[3])
+  };
+}
+
+function normalizeSourcePath(source: string | undefined): string | undefined {
+  if (!source) {
+    return undefined;
+  }
+
+  try {
+    const url = new URL(source);
+
+    if (url.protocol === "file:") {
+      return normalizeWindowsPath(decodeURIComponent(url.pathname));
+    }
+
+    if (url.protocol === "http:" || url.protocol === "https:" || url.protocol === "app:" || url.protocol === "webpack:") {
+      return decodeURIComponent(url.pathname).replace(/^\/+/, "");
+    }
+  } catch {
+    // Fall through to plain path cleanup.
+  }
+
+  return source.replace(/[?#].*$/, "");
+}
+
+function normalizeWindowsPath(source: string): string {
+  return source.replace(/^\/([A-Za-z]:\/)/, "$1");
+}
+
+function mapCompiledCallSite(callSite: StackCallSite): StackCallSite {
+  const sourceMap = getSourceMapConsumer(callSite.file);
+
+  if (!sourceMap) {
+    return callSite;
+  }
+
+  const originalPosition = sourceMap.originalPositionFor({
+    line: callSite.line,
+    column: Math.max(callSite.column - 1, 0)
+  });
+
+  if (!originalPosition.source || !originalPosition.line) {
+    return callSite;
+  }
+
+  return {
+    file: originalPosition.source,
+    line: originalPosition.line,
+    column: originalPosition.column + 1
+  };
+}
+
+function getSourceMapConsumer(sourceFile: string): SourceMapConsumer | null {
+  const filePath = toFileSystemPath(sourceFile);
+
+  if (!filePath) {
+    return null;
+  }
+
+  const sourceMapPath = `${filePath}.map`;
+  const cached = sourceMapConsumers.get(sourceMapPath);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  try {
+    const rawSourceMap = JSON.parse(fs.readFileSync(sourceMapPath, "utf8")) as RawSourceMap;
+    const consumer = new SourceMapConsumer(rawSourceMap);
+
+    sourceMapConsumers.set(sourceMapPath, consumer);
+
+    return consumer;
+  } catch {
+    sourceMapConsumers.set(sourceMapPath, null);
+    return null;
+  }
+}
+
+function toFileSystemPath(source: string): string | null {
+  try {
+    if (source.startsWith("file://")) {
+      return fileURLToPath(source);
+    }
+  } catch {
+    return null;
+  }
+
+  if (/^[A-Za-z]:\\/.test(source) || path.isAbsolute(source)) {
+    return source;
+  }
+
+  return null;
+}
+
+function toProjectPath(source: string): string {
+  const normalizedSource = normalizeSourcePath(source) ?? source;
+  const absolutePath = toAbsoluteProjectPath(normalizedSource);
+
+  if (absolutePath) {
+    return path.relative(getProjectRoot(), absolutePath).replace(/\\/g, "/");
+  }
+
+  return normalizedSource.replace(/\\/g, "/").replace(/^(\.\.\/)+/, "");
+}
+
+function toAbsoluteProjectPath(source: string): string | null {
+  const normalized = source.replace(/\\/g, "/");
+  const sourceIndex = normalized.lastIndexOf("/src/");
+
+  if (sourceIndex >= 0) {
+    return path.join(getProjectRoot(), normalized.slice(sourceIndex + 1));
+  }
+
+  if (normalized.startsWith("src/")) {
+    return path.join(getProjectRoot(), normalized);
+  }
+
+  const filePath = toFileSystemPath(source);
+
+  if (filePath) {
+    return filePath;
+  }
+
+  return null;
+}
+
+function getProjectRoot(): string {
+  if (app.isPackaged) {
+    return path.dirname(app.getPath("exe"));
+  }
+
+  return app.getAppPath();
 }

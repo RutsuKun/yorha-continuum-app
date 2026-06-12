@@ -87,10 +87,90 @@ const rendererConsoleFormatter = `
     }
   };
 
+  const normalizeSourcePath = (source) => {
+    try {
+      const url = new URL(source);
+
+      if (url.protocol === "file:") {
+        return decodeURIComponent(url.pathname).replace(/^\\/([A-Za-z]:\\/)/, "$1");
+      }
+
+      if (url.protocol === "http:" || url.protocol === "https:" || url.protocol === "app:" || url.protocol === "webpack:") {
+        return decodeURIComponent(url.pathname).replace(/^\\/+/g, "");
+      }
+    } catch {
+      // Fall through to plain path cleanup.
+    }
+
+    return source.replace(/[?#].*$/, "");
+  };
+
+  const parseStackCallSite = (line) => {
+    let location = line.trim().replace(/^at\\s+/, "");
+    const parenthesizedLocation = location.match(/\\((.*)\\)$/);
+
+    if (parenthesizedLocation) {
+      location = parenthesizedLocation[1];
+    }
+
+    if (location.includes("<anonymous>")) {
+      return null;
+    }
+
+    const match = location.match(/^(.*):(\\d+):(\\d+)$/);
+
+    if (!match) {
+      return null;
+    }
+
+    return {
+      file: normalizeSourcePath(match[1]),
+      line: Number(match[2])
+    };
+  };
+
+  const isInternalStackLine = (line) => (
+    line.includes("getCallSite") ||
+    line.includes("parseStackCallSite") ||
+    line.includes("isInternalStackLine") ||
+    line.includes("formatLogLine") ||
+    line.includes("writeFormattedLogLine") ||
+    line.includes("console.")
+  );
+
+  const getCallSite = () => {
+    const stack = new Error().stack;
+
+    if (!stack) {
+      return null;
+    }
+
+    for (const line of stack.split(/\\r?\\n/).slice(1)) {
+      if (isInternalStackLine(line)) {
+        continue;
+      }
+
+      const callSite = parseStackCallSite(line);
+
+      if (callSite) {
+        return callSite;
+      }
+    }
+
+    return null;
+  };
+
   const formatLogLine = (level, data) => {
     const timestamp = new Date().toISOString();
     const windowLabel = getWindowLabel();
-    const metadata = windowLabel ? "(" + JSON.stringify(windowLabel) + ")" : "";
+    const callSite = getCallSite();
+    const location = callSite && callSite.file
+      ? callSite.file + (callSite.line ? ":" + callSite.line : "")
+      : "";
+    const metadata = [
+      location,
+      windowLabel ? "window=" + JSON.stringify(windowLabel) : "",
+    ].filter(Boolean).join(" ");
     const message = data.map((value) => formatValue(value, new WeakSet()))
       .join(" ")
       .replace(/\\r?\\n/g, "\\n    ");

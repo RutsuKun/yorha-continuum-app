@@ -28,6 +28,7 @@ export default defineConfig(({ command }) => {
             },
             build: {
                 outDir: "dist/main",
+                sourcemap: true,
                 watch: isServe ? {} : null
             }
         },
