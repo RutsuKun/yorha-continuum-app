@@ -10,6 +10,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { useLogto } from "@logto/react";
 import { useEffect } from "react";
+import { PRODUCTION_APP_ORIGIN } from "@shared/appUrls";
 
 interface ProfileForm {
     name: string;
@@ -17,7 +18,7 @@ interface ProfileForm {
 }
 
 const SIGN_OUT_REDIRECT_URI = import.meta.env.PROD
-    ? "app://renderer/index.html"
+    ? PRODUCTION_APP_ORIGIN
     : "http://localhost:5173";
 
 interface Props {

@@ -1,4 +1,4 @@
-import { IconHome } from "@tabler/icons-react";
+import { IconHome, IconVideo } from "@tabler/icons-react";
 import { LauncherManifest, Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "@renderer/interfaces";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Chip } from "@nextui-org/react";
@@ -186,13 +186,13 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         //     });
         // }
 
-        // if (manifest && manifest.assets.videos.length) {
-        //     list.push({
-        //         id: "videos",
-        //         icon: <IconVideo size={20} />,
-        //         name: `Videos`
-        //     });
-        // }
+        if (manifest && manifest.assets.videos.length) {
+            list.push({
+                id: "videos",
+                icon: <IconVideo size={20} />,
+                name: `Videos`
+            });
+        }
 
         return list;
     }, []);

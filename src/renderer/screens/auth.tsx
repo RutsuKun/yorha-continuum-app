@@ -4,9 +4,10 @@ import { Spinner } from "@nextui-org/react";
 import { windows } from "../electron/api"
 import { emit } from "../electron/event";
 import { useEffect } from "react";
+import { PRODUCTION_APP_ORIGIN } from "@shared/appUrls";
 
 const SIGN_IN_REDIRECT_URI = import.meta.env.PROD
-    ? "app://renderer/auth.html"
+    ? `${PRODUCTION_APP_ORIGIN}/auth.html`
     : "http://localhost:5173/auth.html";
 
 export default function AuthScreen() {
