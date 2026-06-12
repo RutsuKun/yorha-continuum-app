@@ -3,6 +3,7 @@ import { DiscordPresenceService } from "./discordPresence";
 import { emitToAll } from "./events";
 import { GameStatusMonitor } from "./game/statusMonitor";
 import { registerIpc } from "./ipc/registerIpc";
+import { initializeLogging } from "./logging";
 import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { initAutoUpdater } from "./updater";
 import { WindowManager } from "./windows/windowManager";
@@ -15,6 +16,11 @@ let gameStatusMonitor: GameStatusMonitor;
 let discordPresenceService: DiscordPresenceService;
 
 function bootstrap(): void {
+  const logging = initializeLogging();
+
+  console.info("[APP] Backend log:", logging.backendLogPath);
+  console.info("[APP] Frontend log:", logging.frontendLogPath);
+
   if (!app.isPackaged && process.platform === 'darwin') {
     app.dock?.setIcon(path.join(__dirname, '../../build/icons/png/128x128.png'));
   }
@@ -33,7 +39,8 @@ function bootstrap(): void {
 
   windowManager = new WindowManager({
     onMainWindowShow: () => gameStatusMonitor.start(),
-    getCurrentDiscordUser: () => discordPresenceService.getCurrentUser()
+    getCurrentDiscordUser: () => discordPresenceService.getCurrentUser(),
+    onWindowCreated: (label, win) => logging.attachRendererLogger(win, label)
   });
 
   registerAppProtocolHandler();

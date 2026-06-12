@@ -8,6 +8,7 @@ import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
 export interface WindowManagerOptions {
   onMainWindowShow: () => void;
   getCurrentDiscordUser: () => DiscordUser | null | undefined;
+  onWindowCreated?: (label: string, win: BrowserWindow) => void;
 }
 
 export class WindowManager {
@@ -31,6 +32,7 @@ export class WindowManager {
     });
 
     this.windows.set("splash", win);
+    this.options.onWindowCreated?.("splash", win);
 
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => {
@@ -70,6 +72,7 @@ export class WindowManager {
     });
 
     this.windows.set("main", win);
+    this.options.onWindowCreated?.("main", win);
     this.registerExternalNavigationHandlers(win);
 
     win.webContents.on("did-finish-load", () => {
@@ -111,6 +114,7 @@ export class WindowManager {
 
     win.setMenuBarVisibility(false);
     this.windows.set("auth", win);
+    this.options.onWindowCreated?.("auth", win);
 
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => this.windows.delete("auth"));
@@ -132,6 +136,7 @@ export class WindowManager {
     });
 
     this.windows.set(label, win);
+    this.options.onWindowCreated?.(label, win);
     win.on("closed", () => this.windows.delete(label));
     win.loadURL(getRendererUrl(label, route));
 
