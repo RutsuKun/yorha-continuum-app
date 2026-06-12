@@ -1,11 +1,11 @@
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { LogtoProvider, LogtoConfig, UserScope, ReservedScope } from '@logto/react';
+import { LogtoProvider } from '@logto/react';
 import { NextUIProvider } from "@nextui-org/react";
 import AppContextProvider from "./context";
 import { Toaster } from "sonner";
-
 import { init } from '@noriginmedia/norigin-spatial-navigation';
+import { logtoConfig } from "./logto";
 
 init({
   debug: false,
@@ -36,19 +36,6 @@ init({
 //   replaysOnErrorSampleRate: 1.0, // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.
 // });
 
-export const logtoConfig: LogtoConfig = {
-  endpoint: import.meta.env.VITE_LOGTO_ENDPOINT,
-  appId: import.meta.env.VITE_LOGTO_APP_ID,
-  scopes: [
-    ReservedScope.OpenId,
-    ReservedScope.OfflineAccess,
-    UserScope.Email,
-    UserScope.CustomData,
-    UserScope.Identities,
-    UserScope.Organizations,
-    UserScope.Roles
-  ],
-};
 
 const root = document.getElementById("root");
 

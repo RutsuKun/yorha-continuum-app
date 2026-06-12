@@ -1,7 +1,7 @@
 import ReactDOM from "react-dom/client";
 import { NextUIProvider } from "@nextui-org/react";
 import { StrictMode } from "react";
-import { logtoConfig } from "./main";
+import { logtoConfig } from "./logto";
 import { LogtoProvider } from "@logto/react";
 import AuthScreen from "./screens/auth";
 
