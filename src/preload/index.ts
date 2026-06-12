@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer, webFrame } from "electron";
 import type { EnvironmentInfo } from "@shared/environment";
 import type { UpdateProgress, UpdateStatus } from "@shared/updater";
 
+const RENDERER_LOG_CHANNEL = "__yorha-renderer-log";
+
 const rendererConsoleFormatter = `
 (() => {
   const installedKey = "__yorhaConsoleFormatterInstalled";
@@ -20,6 +22,9 @@ const rendererConsoleFormatter = `
     ERROR: "color: #f85149; font-weight: 700;"
   };
   const defaultConsoleStyle = "color: inherit; font-weight: inherit;";
+  const rendererLogger = globalThis.__yorhaRendererLogger;
+  const maxLogDepth = 6;
+  const maxLogKeys = 100;
 
   if (globalThis[installedKey]) {
     return;
@@ -29,53 +34,112 @@ const rendererConsoleFormatter = `
     value: true
   });
 
-  const formatValue = (value, seen) => {
-    if (typeof value === "string") {
+  const serializeValue = (value, seen, depth) => {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    ) {
       return value;
     }
 
-    if (value instanceof Error) {
-      return value.stack || value.message;
-    }
-
-    if (value === undefined) {
-      return "undefined";
-    }
-
     if (typeof value === "bigint") {
-      return value.toString() + "n";
+      return { __yorhaLogType: "bigint", value: value.toString() };
     }
 
-    if (typeof value === "symbol") {
-      return value.toString();
+    if (typeof value === "symbol" || typeof value === "function") {
+      return { __yorhaLogType: typeof value, value: value.toString() };
     }
 
-    if (value === null || typeof value !== "object") {
+    if (value instanceof Error) {
+      return {
+        __yorhaLogType: "error",
+        name: value.name,
+        message: value.message,
+        stack: value.stack
+      };
+    }
+
+    if (value instanceof Date) {
+      return { __yorhaLogType: "date", value: value.toISOString() };
+    }
+
+    if (value instanceof RegExp) {
+      return { __yorhaLogType: "regexp", value: value.toString() };
+    }
+
+    if (typeof Element !== "undefined" && value instanceof Element) {
+      return { __yorhaLogType: "dom", value: value.outerHTML || value.nodeName };
+    }
+
+    if (typeof Node !== "undefined" && value instanceof Node) {
+      return { __yorhaLogType: "dom", value: value.nodeName };
+    }
+
+    if (typeof value !== "object") {
       return String(value);
     }
+
+    if (seen.has(value)) {
+      return { __yorhaLogType: "circular", value: "[Circular]" };
+    }
+
+    if (depth >= maxLogDepth) {
+      return { __yorhaLogType: "truncated", value: Object.prototype.toString.call(value) };
+    }
+
+    seen.add(value);
 
     try {
-      return JSON.stringify(value, (_key, nestedValue) => {
-        if (typeof nestedValue === "bigint") {
-          return nestedValue.toString() + "n";
+      if (Array.isArray(value)) {
+        return value.map((nestedValue) => serializeValue(nestedValue, seen, depth + 1));
+      }
+
+      if (value instanceof Map) {
+        return {
+          __yorhaLogType: "map",
+          entries: Array.from(value.entries()).map(([entryKey, entryValue]) => [
+            serializeValue(entryKey, seen, depth + 1),
+            serializeValue(entryValue, seen, depth + 1)
+          ])
+        };
+      }
+
+      if (value instanceof Set) {
+        return {
+          __yorhaLogType: "set",
+          values: Array.from(value.values()).map((nestedValue) => serializeValue(nestedValue, seen, depth + 1))
+        };
+      }
+
+      const keys = Object.keys(value);
+      const serialized = {};
+
+      for (const key of keys.slice(0, maxLogKeys)) {
+        try {
+          serialized[key] = serializeValue(value[key], seen, depth + 1);
+        } catch (error) {
+          serialized[key] = {
+            __yorhaLogType: "unavailable",
+            value: error instanceof Error ? error.message : String(error)
+          };
         }
+      }
 
-        if (nestedValue instanceof Error) {
-          return nestedValue.stack || nestedValue.message;
-        }
+      if (keys.length > maxLogKeys) {
+        serialized.__truncatedKeys = keys.length - maxLogKeys;
+      }
 
-        if (nestedValue && typeof nestedValue === "object") {
-          if (seen.has(nestedValue)) {
-            return "[Circular]";
-          }
-
-          seen.add(nestedValue);
-        }
-
-        return nestedValue;
-      });
-    } catch {
-      return String(value);
+      return serialized;
+    } catch (error) {
+      return {
+        __yorhaLogType: "unavailable",
+        value: error instanceof Error ? error.message : String(error)
+      };
+    } finally {
+      seen.delete(value);
     }
   };
 
@@ -160,10 +224,26 @@ const rendererConsoleFormatter = `
     return null;
   };
 
-  const formatLogLine = (level, data) => {
+  const sendRendererLog = (level, data, callSite) => {
+    if (!rendererLogger || typeof rendererLogger.send !== "function") {
+      return;
+    }
+
+    try {
+      rendererLogger.send({
+        level,
+        file: callSite && callSite.file,
+        line: callSite && callSite.line,
+        data: data.map((value) => serializeValue(value, new WeakSet(), 0))
+      });
+    } catch {
+      // Logging should never change app behavior.
+    }
+  };
+
+  const formatLogPrefix = (level, callSite) => {
     const timestamp = new Date().toISOString();
     const windowLabel = getWindowLabel();
-    const callSite = getCallSite();
     const location = callSite && callSite.file
       ? "[" + callSite.file + (callSite.line ? ":" + callSite.line : "") + "]"
       : "";
@@ -171,15 +251,10 @@ const rendererConsoleFormatter = `
       location,
       windowLabel ? "[" + windowLabel + "]" : "",
     ].filter(Boolean).join(" ");
-    const message = data.map((value) => formatValue(value, new WeakSet()))
-      .join(" ")
-      .replace(/\\r?\\n/g, "\\n    ");
-
     return [
       "[" + timestamp + "]",
       "[" + level + "]",
-      metadata,
-      message
+      metadata
     ].filter(Boolean).join(" ");
   };
 
@@ -201,20 +276,58 @@ const rendererConsoleFormatter = `
     );
   };
 
+  const writeConsoleLogLine = (original, level, data, callSite) => {
+    const prefix = formatLogPrefix(level, callSite);
+    const parts = prefix.match(/^(\\[[^\\]]+\\] )(\\[(DEBUG|INFO|WARN|ERROR)\\])(.*)$/);
+
+    if (!parts) {
+      original(prefix, ...data);
+      return;
+    }
+
+    const format = "%c" +
+      escapeConsoleFormatText(parts[1]) +
+      "%c" +
+      escapeConsoleFormatText(parts[2]) +
+      "%c" +
+      escapeConsoleFormatText(parts[4] + (data.length > 0 ? " " : ""));
+    const styles = [
+      defaultConsoleStyle,
+      consoleLevelStyles[parts[3]] || defaultConsoleStyle,
+      defaultConsoleStyle
+    ];
+
+    if (typeof data[0] === "string") {
+      original(format + data[0], ...styles, ...data.slice(1));
+      return;
+    }
+
+    original(format, ...styles, ...data);
+  };
+
   for (const method of Object.keys(consoleLevels)) {
     const original = console[method].bind(console);
 
     console[method] = (...data) => {
+      const level = consoleLevels[method];
+      const callSite = getCallSite();
+
       if (data.length === 1 && typeof data[0] === "string" && formattedLogLinePattern.test(data[0])) {
+        sendRendererLog(level, data, callSite);
         writeFormattedLogLine(original, data[0]);
         return;
       }
 
-      writeFormattedLogLine(original, formatLogLine(consoleLevels[method], data));
+      sendRendererLog(level, data, callSite);
+      writeConsoleLogLine(original, level, data, callSite);
     };
   }
 })();
 `;
+
+contextBridge.exposeInMainWorld("__yorhaRendererLogger", {
+  send: (payload: unknown) => ipcRenderer.send(RENDERER_LOG_CHANNEL, payload)
+});
 
 void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
   console.error("[Logging] Failed to install renderer console formatter", error);

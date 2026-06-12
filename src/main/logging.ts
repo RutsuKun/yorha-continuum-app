@@ -1,5 +1,5 @@
 import type { BrowserWindow } from "electron";
-import { app } from "electron";
+import { app, ipcMain, type IpcMainEvent } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,7 +11,15 @@ const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
 const FRONTEND_LOG_FILE = "yorha-continuum-frontend.log";
+const RENDERER_LOG_CHANNEL = "__yorha-renderer-log";
 const FORMATTED_LOG_LINE_PATTERN = /^(?:%c)?(\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]\s+)(?:%c)?(\[(?:DEBUG|INFO|WARN|ERROR)\])(?:%c)?([\s\S]*)$/;
+const RENDERER_CONSOLE_FORMATTER_STYLES = [
+  "color: inherit; font-weight: inherit;",
+  "color: #8b949e; font-weight: 700;",
+  "color: #2f81f7; font-weight: 700;",
+  "color: #d29922; font-weight: 700;",
+  "color: #f85149; font-weight: 700;"
+];
 const ANSI_RESET = "\x1b[0m";
 const ANSI_LEVEL_COLORS: Record<LogLevel, string> = {
   debug: "\x1b[90m",
@@ -34,6 +42,13 @@ interface Logging {
   backendLogPath: string;
   frontendLogPath: string;
   attachRendererLogger: (win: BrowserWindow, label: string) => void;
+}
+
+interface RendererLogPayload {
+  level?: unknown;
+  data?: unknown;
+  file?: unknown;
+  line?: unknown;
 }
 
 const consoleLevels: Record<ConsoleMethod, LogLevel> = {
@@ -101,11 +116,40 @@ function installBackendConsoleLogger(logPath: string): void {
 }
 
 function attachRendererLogger(win: BrowserWindow, label: string, logPath: string): void {
+  const webContents = win.webContents;
+  const handleRendererLog = (event: IpcMainEvent, payload: RendererLogPayload = {}) => {
+    if (event.sender !== webContents) {
+      return;
+    }
+
+    if (!payload || typeof payload !== "object") {
+      return;
+    }
+
+    const metadata: LogMetadata = {
+      window: label,
+      file: typeof payload.file === "string" ? normalizeSourcePath(payload.file) : undefined,
+      line: typeof payload.line === "number" ? payload.line : undefined
+    };
+    const data = Array.isArray(payload.data)
+      ? payload.data.map(reviveRendererLogValue)
+      : [];
+
+    writeLogLine(logPath, normalizeRendererPayloadLevel(payload.level), data, metadata);
+  };
+
+  ipcMain.on(RENDERER_LOG_CHANNEL, handleRendererLog);
+  win.once("closed", () => ipcMain.removeListener(RENDERER_LOG_CHANNEL, handleRendererLog));
+
   win.webContents.on("console-message", (details, legacyLevel, legacyMessage, legacyLine, legacySourceId) => {
     const level = normalizeRendererLevel(details.level ?? legacyLevel);
     const message = details.message ?? legacyMessage;
     const lineNumber = details.lineNumber ?? legacyLine;
     const sourceId = details.sourceId ?? legacySourceId;
+
+    if (normalizeFormattedLogLine(message)) {
+      return;
+    }
 
     writeRendererLogLine(logPath, level, message, {
       window: label,
@@ -138,7 +182,7 @@ function writeRendererLogLine(
 }
 
 function normalizeFormattedLogLine(message: string): string | null {
-  const match = message.match(FORMATTED_LOG_LINE_PATTERN);
+  const match = stripRendererConsoleFormatterStyles(message).match(FORMATTED_LOG_LINE_PATTERN);
 
   if (!match) {
     return null;
@@ -170,6 +214,86 @@ function normalizeRendererLevel(level: Electron.WebContentsConsoleMessageEventPa
   }
 
   return "info";
+}
+
+function normalizeRendererPayloadLevel(level: unknown): LogLevel {
+  if (level === "ERROR" || level === "error") {
+    return "error";
+  }
+
+  if (level === "WARN" || level === "warn") {
+    return "warn";
+  }
+
+  if (level === "DEBUG" || level === "debug") {
+    return "debug";
+  }
+
+  return "info";
+}
+
+function stripRendererConsoleFormatterStyles(message: string): string {
+  let text = message.replace(/%c/g, "");
+
+  for (const style of RENDERER_CONSOLE_FORMATTER_STYLES) {
+    text = text.split(style).join("");
+  }
+
+  return text.replace(/[ \t]+$/g, "");
+}
+
+function reviveRendererLogValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(reviveRendererLogValue);
+  }
+
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+
+  const record = value as Record<string, unknown>;
+  const type = record.__yorhaLogType;
+
+  if (type === "bigint" && typeof record.value === "string") {
+    return `${record.value}n`;
+  }
+
+  if (type === "error") {
+    const error = new Error(typeof record.message === "string" ? record.message : undefined);
+
+    error.name = typeof record.name === "string" ? record.name : "Error";
+    error.stack = typeof record.stack === "string" ? record.stack : error.stack;
+
+    return error;
+  }
+
+  if (type === "date" && typeof record.value === "string") {
+    return new Date(record.value);
+  }
+
+  if (type === "regexp" && typeof record.value === "string") {
+    return record.value;
+  }
+
+  if (type === "map" && Array.isArray(record.entries)) {
+    return new Map(record.entries.map((entry): [unknown, unknown] => (
+      Array.isArray(entry)
+        ? [reviveRendererLogValue(entry[0]), reviveRendererLogValue(entry[1])]
+        : [entry, undefined]
+    )));
+  }
+
+  if (type === "set" && Array.isArray(record.values)) {
+    return new Set(record.values.map(reviveRendererLogValue));
+  }
+
+  if (typeof type === "string" && typeof record.value === "string") {
+    return record.value;
+  }
+
+  return Object.fromEntries(
+    Object.entries(record).map(([key, nestedValue]) => [key, reviveRendererLogValue(nestedValue)])
+  );
 }
 
 function writeLogLine(
@@ -229,7 +353,7 @@ function formatMetadata(metadata: LogMetadata): string {
   const location = formatLocation(metadata.file, metadata.line);
   const metadataText = Object.entries(metadata)
     .filter(([key, value]) => key !== "file" && key !== "line" && value !== undefined && value !== "")
-    .map(([key, value]) => `${key}=${JSON.stringify(String(value))}`)
+    .map(([key, value]) => `[${key}=${JSON.stringify(String(value))}]`)
     .join(" ");
 
   return [location, metadataText].filter(Boolean).join(" ");
