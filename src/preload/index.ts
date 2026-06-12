@@ -1,6 +1,119 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 import type { EnvironmentInfo } from "@shared/environment";
 import type { UpdateProgress, UpdateStatus } from "@shared/updater";
+
+const rendererConsoleFormatter = `
+(() => {
+  const installedKey = "__yorhaConsoleFormatterInstalled";
+  const formattedLogLinePattern = /^\\[\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z\\] \\[(?:DEBUG|INFO|WARN|ERROR)\\](?:\\s|$)/;
+  const consoleLevels = {
+    debug: "DEBUG",
+    log: "INFO",
+    info: "INFO",
+    warn: "WARN",
+    error: "ERROR"
+  };
+
+  if (globalThis[installedKey]) {
+    return;
+  }
+
+  Object.defineProperty(globalThis, installedKey, {
+    value: true
+  });
+
+  const formatValue = (value, seen) => {
+    if (typeof value === "string") {
+      return value;
+    }
+
+    if (value instanceof Error) {
+      return value.stack || value.message;
+    }
+
+    if (value === undefined) {
+      return "undefined";
+    }
+
+    if (typeof value === "bigint") {
+      return value.toString() + "n";
+    }
+
+    if (typeof value === "symbol") {
+      return value.toString();
+    }
+
+    if (value === null || typeof value !== "object") {
+      return String(value);
+    }
+
+    try {
+      return JSON.stringify(value, (_key, nestedValue) => {
+        if (typeof nestedValue === "bigint") {
+          return nestedValue.toString() + "n";
+        }
+
+        if (nestedValue instanceof Error) {
+          return nestedValue.stack || nestedValue.message;
+        }
+
+        if (nestedValue && typeof nestedValue === "object") {
+          if (seen.has(nestedValue)) {
+            return "[Circular]";
+          }
+
+          seen.add(nestedValue);
+        }
+
+        return nestedValue;
+      });
+    } catch {
+      return String(value);
+    }
+  };
+
+  const getWindowLabel = () => {
+    try {
+      return new URLSearchParams(globalThis.location.search).get("windowLabel");
+    } catch {
+      return null;
+    }
+  };
+
+  const formatLogLine = (level, data) => {
+    const timestamp = new Date().toISOString();
+    const windowLabel = getWindowLabel();
+    const metadata = windowLabel ? "window=" + JSON.stringify(windowLabel) : "";
+    const message = data.map((value) => formatValue(value, new WeakSet()))
+      .join(" ")
+      .replace(/\\r?\\n/g, "\\n    ");
+
+    return [
+      "[" + timestamp + "]",
+      "[" + level + "]",
+      metadata,
+      message
+    ].filter(Boolean).join(" ");
+  };
+
+  for (const method of Object.keys(consoleLevels)) {
+    const original = console[method].bind(console);
+
+    console[method] = (...data) => {
+      if (data.length === 1 && typeof data[0] === "string" && formattedLogLinePattern.test(data[0])) {
+        original(data[0]);
+        return;
+      }
+
+      original(formatLogLine(consoleLevels[method], data));
+    };
+  }
+})();
+`;
+
+void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
+  console.error("[Logging] Failed to install renderer console formatter", error);
+});
 
 contextBridge.exposeInMainWorld("electronAPI", {
   openAuthWindow: () => ipcRenderer.invoke("window:open-auth"),

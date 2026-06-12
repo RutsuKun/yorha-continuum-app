@@ -9,6 +9,7 @@ const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
 const FRONTEND_LOG_FILE = "yorha-continuum-frontend.log";
+const FORMATTED_LOG_LINE_PATTERN = /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] \[(?:DEBUG|INFO|WARN|ERROR)\](?:\s|$)/;
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
@@ -72,8 +73,9 @@ function installBackendConsoleLogger(logPath: string): void {
 
   for (const method of Object.keys(consoleLevels) as ConsoleMethod[]) {
     console[method] = (...data: unknown[]) => {
-      writeLogLine(logPath, consoleLevels[method], data);
-      originalConsole[method](...data);
+      const line = writeLogLine(logPath, consoleLevels[method], data);
+
+      originalConsole[method](line);
     };
   }
 }
@@ -85,7 +87,7 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
     const lineNumber = details.lineNumber ?? legacyLine;
     const sourceId = details.sourceId ?? legacySourceId;
 
-    writeLogLine(logPath, level, [message], {
+    const line = writeRendererLogLine(logPath, level, message, {
       window: label,
       source: sourceId,
       line: lineNumber
@@ -97,6 +99,20 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
       window: label
     });
   });
+}
+
+function writeRendererLogLine(
+  logPath: string,
+  level: LogLevel,
+  message: string,
+  metadata: Record<string, string | number | undefined>
+): string {
+  if (FORMATTED_LOG_LINE_PATTERN.test(message)) {
+    appendLogLine(logPath, message);
+    return message;
+  }
+
+  return writeLogLine(logPath, level, [message], metadata);
 }
 
 function normalizeRendererLevel(level: Electron.WebContentsConsoleMessageEventParams["level"] | number | undefined): LogLevel {
@@ -120,10 +136,18 @@ function writeLogLine(
   level: LogLevel,
   data: unknown[],
   metadata: Record<string, string | number | undefined> = {}
-): void {
+): string {
+  const line = formatLogLine(level, data, metadata);
+
+  appendLogLine(logPath, line);
+
+  return line;
+}
+
+function appendLogLine(logPath: string, line: string): void {
   try {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
-    fs.appendFileSync(logPath, `${formatLogLine(level, data, metadata)}\n`, "utf8");
+    fs.appendFileSync(logPath, `${line}\n`, "utf8");
   } catch (error) {
     if (!writeErrorReported) {
       writeErrorReported = true;
