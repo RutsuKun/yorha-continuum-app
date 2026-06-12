@@ -11,7 +11,7 @@ const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
 const FRONTEND_LOG_FILE = "yorha-continuum-frontend.log";
-const FORMATTED_LOG_LINE_PATTERN = /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] \[(?:DEBUG|INFO|WARN|ERROR)\](?:\s|$)/;
+const FORMATTED_LOG_LINE_PATTERN = /^(?:%c)?(\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]\s+)(?:%c)?(\[(?:DEBUG|INFO|WARN|ERROR)\])(?:%c)?([\s\S]*)$/;
 const ANSI_RESET = "\x1b[0m";
 const ANSI_LEVEL_COLORS: Record<LogLevel, string> = {
   debug: "\x1b[90m",
@@ -61,6 +61,8 @@ export function initializeLogging(): Logging {
   const backendLogPath = path.join(logsPath, BACKEND_LOG_FILE);
   const frontendLogPath = path.join(logsPath, FRONTEND_LOG_FILE);
 
+  resetLogFile(backendLogPath);
+  resetLogFile(frontendLogPath);
   installBackendConsoleLogger(backendLogPath);
 
   writeLogLine(backendLogPath, "info", ["Backend logging started"]);
@@ -125,12 +127,33 @@ function writeRendererLogLine(
   message: string,
   metadata: LogMetadata
 ): string {
-  if (FORMATTED_LOG_LINE_PATTERN.test(message)) {
-    appendLogLine(logPath, message);
-    return message;
+  const formattedMessage = normalizeFormattedLogLine(message);
+
+  if (formattedMessage) {
+    appendLogLine(logPath, formattedMessage);
+    return formattedMessage;
   }
 
   return writeLogLine(logPath, level, [message], metadata);
+}
+
+function normalizeFormattedLogLine(message: string): string | null {
+  const match = message.match(FORMATTED_LOG_LINE_PATTERN);
+
+  if (!match) {
+    return null;
+  }
+
+  return `${match[1]}${match[2]}${match[3]}`;
+}
+
+function resetLogFile(logPath: string): void {
+  try {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.writeFileSync(logPath, "", "utf8");
+  } catch (error) {
+    reportLogWriteError(error);
+  }
 }
 
 function normalizeRendererLevel(level: Electron.WebContentsConsoleMessageEventParams["level"] | number | undefined): LogLevel {
@@ -167,10 +190,14 @@ function appendLogLine(logPath: string, line: string): void {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     fs.appendFileSync(logPath, `${line}\n`, "utf8");
   } catch (error) {
-    if (!writeErrorReported) {
-      writeErrorReported = true;
-      originalConsole.error("[Logging] Failed to write log file", error);
-    }
+    reportLogWriteError(error);
+  }
+}
+
+function reportLogWriteError(error: unknown): void {
+  if (!writeErrorReported) {
+    writeErrorReported = true;
+    originalConsole.error("[Logging] Failed to write log file", error);
   }
 }
 
@@ -217,7 +244,7 @@ function formatLocation(file: string | number | undefined, line: string | number
     return String(file);
   }
 
-  return `${String(file)}:${String(line)}`;
+  return `[${String(file)}:${String(line)}]`;
 }
 
 function getBackendLogMetadata(): LogMetadata {

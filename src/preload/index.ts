@@ -165,11 +165,11 @@ const rendererConsoleFormatter = `
     const windowLabel = getWindowLabel();
     const callSite = getCallSite();
     const location = callSite && callSite.file
-      ? callSite.file + (callSite.line ? ":" + callSite.line : "")
+      ? "[" + callSite.file + (callSite.line ? ":" + callSite.line : "") + "]"
       : "";
     const metadata = [
       location,
-      windowLabel ? "window=" + JSON.stringify(windowLabel) : "",
+      windowLabel ? "[" + windowLabel + "]" : "",
     ].filter(Boolean).join(" ");
     const message = data.map((value) => formatValue(value, new WeakSet()))
       .join(" ")
