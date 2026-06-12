@@ -13,6 +13,13 @@ const rendererConsoleFormatter = `
     warn: "WARN",
     error: "ERROR"
   };
+  const consoleLevelStyles = {
+    DEBUG: "color: #8b949e; font-weight: 700;",
+    INFO: "color: #2f81f7; font-weight: 700;",
+    WARN: "color: #d29922; font-weight: 700;",
+    ERROR: "color: #f85149; font-weight: 700;"
+  };
+  const defaultConsoleStyle = "color: inherit; font-weight: inherit;";
 
   if (globalThis[installedKey]) {
     return;
@@ -83,7 +90,7 @@ const rendererConsoleFormatter = `
   const formatLogLine = (level, data) => {
     const timestamp = new Date().toISOString();
     const windowLabel = getWindowLabel();
-    const metadata = windowLabel ? "window=" + JSON.stringify(windowLabel) : "";
+    const metadata = windowLabel ? "(" + JSON.stringify(windowLabel) + ")" : "";
     const message = data.map((value) => formatValue(value, new WeakSet()))
       .join(" ")
       .replace(/\\r?\\n/g, "\\n    ");
@@ -96,16 +103,34 @@ const rendererConsoleFormatter = `
     ].filter(Boolean).join(" ");
   };
 
+  const escapeConsoleFormatText = (value) => value.replace(/%/g, "%%");
+
+  const writeFormattedLogLine = (original, line) => {
+    const parts = line.match(/^(\\[[^\\]]+\\] )(\\[(DEBUG|INFO|WARN|ERROR)\\])(.*)$/);
+
+    if (!parts) {
+      original(line);
+      return;
+    }
+
+    original(
+      "%c" + escapeConsoleFormatText(parts[1]) + "%c" + escapeConsoleFormatText(parts[2]) + "%c" + escapeConsoleFormatText(parts[4]),
+      defaultConsoleStyle,
+      consoleLevelStyles[parts[3]] || defaultConsoleStyle,
+      defaultConsoleStyle
+    );
+  };
+
   for (const method of Object.keys(consoleLevels)) {
     const original = console[method].bind(console);
 
     console[method] = (...data) => {
       if (data.length === 1 && typeof data[0] === "string" && formattedLogLinePattern.test(data[0])) {
-        original(data[0]);
+        writeFormattedLogLine(original, data[0]);
         return;
       }
 
-      original(formatLogLine(consoleLevels[method], data));
+      writeFormattedLogLine(original, formatLogLine(consoleLevels[method], data));
     };
   }
 })();

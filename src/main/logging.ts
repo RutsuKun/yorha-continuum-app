@@ -10,6 +10,13 @@ const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
 const FRONTEND_LOG_FILE = "yorha-continuum-frontend.log";
 const FORMATTED_LOG_LINE_PATTERN = /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] \[(?:DEBUG|INFO|WARN|ERROR)\](?:\s|$)/;
+const ANSI_RESET = "\x1b[0m";
+const ANSI_LEVEL_COLORS: Record<LogLevel, string> = {
+  debug: "\x1b[90m",
+  info: "\x1b[36m",
+  warn: "\x1b[33m",
+  error: "\x1b[31m"
+};
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
@@ -73,9 +80,10 @@ function installBackendConsoleLogger(logPath: string): void {
 
   for (const method of Object.keys(consoleLevels) as ConsoleMethod[]) {
     console[method] = (...data: unknown[]) => {
-      const line = writeLogLine(logPath, consoleLevels[method], data);
+      const level = consoleLevels[method];
+      const line = writeLogLine(logPath, level, data);
 
-      originalConsole[method](line);
+      originalConsole[method](formatConsoleLogLine(line, level));
     };
   }
 }
@@ -87,7 +95,7 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
     const lineNumber = details.lineNumber ?? legacyLine;
     const sourceId = details.sourceId ?? legacySourceId;
 
-    const line = writeRendererLogLine(logPath, level, message, {
+    writeRendererLogLine(logPath, level, message, {
       window: label,
       source: sourceId,
       line: lineNumber
@@ -175,4 +183,10 @@ function formatLogLine(
     metadataText,
     message
   ].filter(Boolean).join(" ");
+}
+
+function formatConsoleLogLine(line: string, level: LogLevel): string {
+  const levelText = `[${level.toUpperCase()}]`;
+
+  return line.replace(levelText, `${ANSI_LEVEL_COLORS[level]}${levelText}${ANSI_RESET}`);
 }
