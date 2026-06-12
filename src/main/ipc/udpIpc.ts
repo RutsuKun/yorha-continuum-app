@@ -18,12 +18,12 @@ export class IpcConnection {
   private receiverAddress: { address: string; port: number } | null = null;
   private isReady = false;
 
-  constructor(private readonly isServer: boolean) {
+  constructor() {
     this.socket = dgram.createSocket("udp4");
   }
 
   init(onCommand: (command: IpcCommand) => void): void {
-    console.info(`[IPC] Init - is_server: (${this.isServer})`);
+    console.info("[IPC] Init");
 
     this.socket.on("error", (error) => {
       console.error("[IPC] Socket Error", error);
@@ -31,16 +31,14 @@ export class IpcConnection {
 
     this.socket.on("listening", () => {
       this.isReady = true;
-      console.info("[IPC] Init - address:", this.socket.address());
+      console.info("[IPC] Socket Address:", this.socket.address());
     });
 
     this.socket.on("message", (message, remote) => {
-      if (this.isServer) {
-        this.receiverAddress = {
-          address: remote.address,
-          port: remote.port
-        };
-      }
+      this.receiverAddress = {
+        address: remote.address,
+        port: remote.port
+      };
 
       const command = this.parseCommand(message, remote);
 
@@ -49,15 +47,7 @@ export class IpcConnection {
       }
     });
 
-    if (this.isServer) {
-      this.socket.bind(IPC_PORT, IPC_HOST);
-    } else {
-      this.receiverAddress = {
-        address: IPC_HOST,
-        port: IPC_PORT
-      };
-      this.socket.bind(0, IPC_HOST);
-    }
+    this.socket.bind(IPC_PORT, IPC_HOST);
   }
 
   sendCommand(command: IpcCommand): Promise<void> {
@@ -81,6 +71,7 @@ export class IpcConnection {
   }
 
   close(): void {
+    console.log("[IPC] Close Socket");
     try {
       this.socket.close();
     } catch {
@@ -106,7 +97,7 @@ export class IpcConnection {
 }
 
 export function initIpcServer(onCommand: (command: IpcCommand) => void): IpcConnection {
-  const connection = new IpcConnection(true);
+  const connection = new IpcConnection();
   connection.init(onCommand);
   return connection;
 }
