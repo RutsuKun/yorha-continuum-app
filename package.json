@@ -1,7 +1,7 @@
 {
   "name": "yorha-continuum-app-core",
   "private": true,
-  "version": "2.1.5",
+  "version": "2.1.6",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
@@ -71,6 +71,10 @@
       {
         "from": "build/icons",
         "to": "icons"
+      },
+      {
+        "from": "build/nams-icons",
+        "to": "nams-icons"
       }
     ],
     "win": {
