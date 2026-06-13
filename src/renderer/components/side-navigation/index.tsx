@@ -10,16 +10,15 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { useLogto } from "@logto/react";
 import { useEffect } from "react";
-import { PRODUCTION_APP_ORIGIN } from "@shared/appUrls";
 
 interface ProfileForm {
     name: string;
     username: string;
 }
 
-const SIGN_OUT_REDIRECT_URI = import.meta.env.PROD
-    ? PRODUCTION_APP_ORIGIN
-    : "http://localhost:5173";
+function getSignOutRedirectUri(): string {
+    return window.location.origin;
+}
 
 interface Props {
     isLoading: boolean;
@@ -118,7 +117,7 @@ export default function SideNavigation({ isLoading, discordUser, createAuthWindo
                                                         {api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}
                                                     </DropdownItem>
                                                     <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
-                                                    <DropdownItem key="logout" onPress={() => signOut(SIGN_OUT_REDIRECT_URI)}>Logout</DropdownItem>
+                                                    <DropdownItem key="logout" onPress={() => signOut(getSignOutRedirectUri())}>Logout</DropdownItem>
                                                 </>
                                             ) : (
                                                 <DropdownItem key="signin" onPress={() => createAuthWindow()}>Sign in</DropdownItem>

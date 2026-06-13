@@ -4,11 +4,10 @@ import { Spinner } from "@nextui-org/react";
 import { windows } from "../electron/api";
 import { emit } from "../electron/event";
 import { useEffect, useRef } from "react";
-import { PRODUCTION_APP_ORIGIN } from "@shared/appUrls";
 
-const SIGN_IN_REDIRECT_URI = import.meta.env.PROD
-    ? `${PRODUCTION_APP_ORIGIN}/auth.html`
-    : "http://localhost:5173/auth.html";
+function getSignInRedirectUri(): string {
+    return new URL("/auth.html", window.location.origin).toString();
+}
 
 function isLogtoCallbackUrl(): boolean {
     const searchParams = new URLSearchParams(window.location.search);
@@ -52,7 +51,7 @@ export default function AuthScreen() {
             }
 
             signInStartedRef.current = true;
-            void signIn(SIGN_IN_REDIRECT_URI);
+            void signIn(getSignInRedirectUri());
         }, 1000);
 
         return () => window.clearTimeout(signInTimeout);

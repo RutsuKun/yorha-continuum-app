@@ -4,6 +4,7 @@ import type { DiscordUser } from "../discordIpc";
 import { getIconPath } from "../utils";
 import type { WindowRegistry } from "../events";
 import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
+import { PRODUCTION_APP_HOST } from "../../types/appUrls";
 
 export interface WindowManagerOptions {
   onMainWindowShow: () => void;
@@ -65,14 +66,12 @@ export class WindowManager {
       titleBarStyle: "hidden",
       titleBarOverlay: process.platform === "darwin",
       icon: getIconPath(),
-      webPreferences: {
-        ...this.createWebPreferences("main"),
-        devTools: true
-      }
+      webPreferences: this.createWebPreferences("main")
     });
 
     this.windows.set("main", win);
     this.options.onWindowCreated?.("main", win);
+    this.registerRendererCallbackNavigationHandler(win);
     this.registerExternalNavigationHandlers(win);
 
     win.webContents.on("did-finish-load", () => {
@@ -115,6 +114,7 @@ export class WindowManager {
     win.setMenuBarVisibility(false);
     this.windows.set("auth", win);
     this.options.onWindowCreated?.("auth", win);
+    this.registerRendererCallbackNavigationHandler(win);
 
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => this.windows.delete("auth"));
@@ -277,6 +277,59 @@ export class WindowManager {
       }
 
       return { action: "allow" };
+    });
+  }
+
+  private registerRendererCallbackNavigationHandler(win: BrowserWindow): void {
+    const reloadedCallbackUrls = new Set<string>();
+
+    const isRendererCallbackUrl = (target: string): boolean => {
+      try {
+        const url = new URL(target);
+
+        return url.protocol === "http:" && url.hostname === PRODUCTION_APP_HOST;
+      } catch {
+        return false;
+      }
+    };
+
+    const reloadCallbackUrl = (target: string): void => {
+      if (win.isDestroyed() || reloadedCallbackUrls.has(target)) {
+        return;
+      }
+
+      reloadedCallbackUrls.add(target);
+      setImmediate(() => {
+        if (!win.isDestroyed()) {
+          void win.loadURL(target);
+        }
+      });
+    };
+
+    win.webContents.on("will-redirect", (event, target) => {
+      if (!isRendererCallbackUrl(target)) {
+        return;
+      }
+
+      event.preventDefault();
+      reloadCallbackUrl(target);
+    });
+
+    win.webContents.on("will-navigate", (event, target) => {
+      if (!isRendererCallbackUrl(target)) {
+        return;
+      }
+
+      event.preventDefault();
+      reloadCallbackUrl(target);
+    });
+
+    win.webContents.on("did-fail-load", (_event, _errorCode, _errorDescription, target, isMainFrame) => {
+      if (!isMainFrame || !isRendererCallbackUrl(target)) {
+        return;
+      }
+
+      reloadCallbackUrl(target);
     });
   }
 }
