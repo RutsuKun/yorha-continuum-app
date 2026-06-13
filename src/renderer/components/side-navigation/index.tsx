@@ -10,6 +10,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { useLogto } from "@logto/react";
 import { useEffect } from "react";
+import { core } from "@electron/api";
 
 interface ProfileForm {
     name: string;
@@ -22,14 +23,14 @@ function getSignOutRedirectUri(): string {
 
 interface Props {
     isLoading: boolean;
-    createAuthWindow: () => void;
+    createAuthWindow: (flow?: "sign-in" | "sign-out") => Promise<unknown>;
     discordUser: CheckDiscordUser;
 }
 
 export default function SideNavigation({ isLoading, discordUser, createAuthWindow }: Props) {
     const osType = useOsType();
     const api = useApi();
-    const { signOut } = useLogto();
+    const { clearAllTokens, signOut } = useLogto();
 
     const {
         isOpen: isProfileOpen,
@@ -54,6 +55,17 @@ export default function SideNavigation({ isLoading, discordUser, createAuthWindo
     useEffect(() => {
         updateForm();
     }, [api.user, discordUser]);
+
+    const handleSignOut = async () => {
+        if (core.isElectron()) {
+            await clearAllTokens();
+            await createAuthWindow("sign-out");
+            location.reload();
+            return;
+        }
+
+        await signOut(getSignOutRedirectUri());
+    };
 
     return (
         <>
@@ -117,7 +129,7 @@ export default function SideNavigation({ isLoading, discordUser, createAuthWindo
                                                         {api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}
                                                     </DropdownItem>
                                                     <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
-                                                    <DropdownItem key="logout" onPress={() => signOut(getSignOutRedirectUri())}>Logout</DropdownItem>
+                                                    <DropdownItem key="logout" onPress={() => void handleSignOut()}>Logout</DropdownItem>
                                                 </>
                                             ) : (
                                                 <DropdownItem key="signin" onPress={() => createAuthWindow()}>Sign in</DropdownItem>

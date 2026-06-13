@@ -2,9 +2,11 @@ import { app, BrowserWindow, shell } from "electron";
 import path from "node:path";
 import type { DiscordUser } from "../discordIpc";
 import { getIconPath } from "../utils";
-import type { WindowRegistry } from "../events";
+import { emitToAll, type WindowRegistry } from "../events";
 import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
 import { PRODUCTION_APP_HOST } from "../../types/appUrls";
+
+type AuthWindowFlow = "sign-in" | "sign-out";
 
 export interface WindowManagerOptions {
   onMainWindowShow: () => void;
@@ -88,10 +90,15 @@ export class WindowManager {
     return win;
   }
 
-  createAuthWindow(): BrowserWindow {
+  createAuthWindow(flow: AuthWindowFlow = "sign-in"): BrowserWindow {
     const existing = this.windows.get("auth");
+    const authWindowUrl = this.getAuthWindowUrl(flow);
 
     if (existing && !existing.isDestroyed()) {
+      if (flow === "sign-out") {
+        void existing.loadURL(authWindowUrl);
+      }
+
       existing.focus();
       return existing;
     }
@@ -114,11 +121,26 @@ export class WindowManager {
     win.setMenuBarVisibility(false);
     this.windows.set("auth", win);
     this.options.onWindowCreated?.("auth", win);
-    this.registerRendererCallbackNavigationHandler(win);
+    this.registerRendererCallbackNavigationHandler(win, {
+      onRendererCallbackUrl: (target) => {
+        if (!this.isRendererRootUrl(target)) {
+          return false;
+        }
+
+        emitToAll(this.windows, "signed-out");
+        this.reloadMainWindow();
+
+        if (!win.isDestroyed()) {
+          win.close();
+        }
+
+        return true;
+      }
+    });
 
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => this.windows.delete("auth"));
-    win.loadURL(getRendererDocumentUrl("auth.html"));
+    win.loadURL(authWindowUrl);
 
     return win;
   }
@@ -280,17 +302,47 @@ export class WindowManager {
     });
   }
 
-  private registerRendererCallbackNavigationHandler(win: BrowserWindow): void {
+  private getAuthWindowUrl(flow: AuthWindowFlow): string {
+    const url = new URL(getRendererDocumentUrl("auth.html"));
+
+    if (flow === "sign-out") {
+      url.searchParams.set("flow", "sign-out");
+    }
+
+    return url.toString();
+  }
+
+  private isRendererUrl(target: string): boolean {
+    try {
+      const url = new URL(target);
+      const rendererOrigin = new URL(getRendererUrl()).origin;
+
+      return url.origin === rendererOrigin || (url.protocol === "http:" && url.hostname === PRODUCTION_APP_HOST);
+    } catch {
+      return false;
+    }
+  }
+
+  private isRendererRootUrl(target: string): boolean {
+    try {
+      const url = new URL(target);
+
+      return this.isRendererUrl(target) && (url.pathname === "" || url.pathname === "/");
+    } catch {
+      return false;
+    }
+  }
+
+  private registerRendererCallbackNavigationHandler(
+    win: BrowserWindow,
+    options: {
+      onRendererCallbackUrl?: (target: string) => boolean;
+    } = {}
+  ): void {
     const reloadedCallbackUrls = new Set<string>();
 
     const isRendererCallbackUrl = (target: string): boolean => {
-      try {
-        const url = new URL(target);
-
-        return url.protocol === "http:" && url.hostname === PRODUCTION_APP_HOST;
-      } catch {
-        return false;
-      }
+      return this.isRendererUrl(target);
     };
 
     const reloadCallbackUrl = (target: string): void => {
@@ -312,6 +364,10 @@ export class WindowManager {
       }
 
       event.preventDefault();
+      if (options.onRendererCallbackUrl?.(target)) {
+        return;
+      }
+
       reloadCallbackUrl(target);
     });
 
@@ -321,6 +377,10 @@ export class WindowManager {
       }
 
       event.preventDefault();
+      if (options.onRendererCallbackUrl?.(target)) {
+        return;
+      }
+
       reloadCallbackUrl(target);
     });
 
@@ -329,7 +389,21 @@ export class WindowManager {
         return;
       }
 
+      if (options.onRendererCallbackUrl?.(target)) {
+        return;
+      }
+
       reloadCallbackUrl(target);
     });
+  }
+
+  private reloadMainWindow(): void {
+    const main = this.windows.get("main");
+
+    if (!main || main.isDestroyed()) {
+      return;
+    }
+
+    main.webContents.reload();
   }
 }

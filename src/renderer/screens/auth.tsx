@@ -16,8 +16,10 @@ function isLogtoCallbackUrl(): boolean {
 }
 
 export default function AuthScreen() {
-    const { signIn } = useLogto();
+    const { signIn, signOut } = useLogto();
     const signInStartedRef = useRef(false);
+    const signOutStartedRef = useRef(false);
+    const isSignOutFlow = new URLSearchParams(window.location.search).get("flow") === "sign-out";
 
     const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
         const current = windows.getByLabel("auth");
@@ -33,6 +35,16 @@ export default function AuthScreen() {
             !isAuthWindow &&
             !isAuthPage
         ) {
+            return;
+        }
+
+        if (isSignOutFlow) {
+            if (isLoading || error || signOutStartedRef.current) {
+                return;
+            }
+
+            signOutStartedRef.current = true;
+            void signOut(window.location.origin);
             return;
         }
 
@@ -55,7 +67,7 @@ export default function AuthScreen() {
         }, 1000);
 
         return () => window.clearTimeout(signInTimeout);
-    }, [error, isAuthenticated, isLoading, signIn]);
+    }, [error, isAuthenticated, isLoading, isSignOutFlow, signIn, signOut]);
 
     return (
         <div className="flex justify-center items-center bg-light w-screen h-screen text-dark nier-automata">

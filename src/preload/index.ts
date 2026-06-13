@@ -338,7 +338,7 @@ void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
 
 contextBridge.exposeInMainWorld("electronAPI", {
   currentWindowLabel,
-  openAuthWindow: () => ipcRenderer.invoke("window:open-auth"),
+  openAuthWindow: (flow?: "sign-in" | "sign-out") => ipcRenderer.invoke("window:open-auth", flow),
   invoke: (command: string, payload?: Record<string, unknown>) => ipcRenderer.invoke("invoke", command, payload ?? {}),
   on: (channel: string, listener: (payload: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown) => listener(payload);

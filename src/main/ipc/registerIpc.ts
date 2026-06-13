@@ -105,8 +105,8 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
     installUpdate();
   });
 
-  ipcMain.handle("window:open-auth", () => {
-    windowManager.createAuthWindow();
+  ipcMain.handle("window:open-auth", (_event, flow?: unknown) => {
+    windowManager.createAuthWindow(flow === "sign-out" ? "sign-out" : "sign-in");
   });
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle("app:getEnvironmentInfo", () => getEnvironmentInfo());

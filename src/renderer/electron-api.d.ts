@@ -7,7 +7,7 @@ declare global {
   interface Window {
     electronAPI: {
       currentWindowLabel: string;
-      openAuthWindow: () => Promise<unknown>;
+      openAuthWindow: (flow?: "sign-in" | "sign-out") => Promise<unknown>;
       invoke: (command: string, payload?: Record<string, unknown>) => Promise<unknown>;
       on: (channel: string, listener: (payload: unknown) => void) => () => void;
       once: (channel: string, listener: (payload: unknown) => void) => void;

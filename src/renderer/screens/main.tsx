@@ -416,20 +416,24 @@ export default function MainScreen() {
 
         mainRef.current = core.isElectron() ? windows.getCurrentWindow() : null;
 
-        let unlistenAuthenticated: UnlistenFn | undefined;
-        let isAuthenticatedListenerDisposed = false;
+        const authEventUnlisteners: UnlistenFn[] = [];
+        let areAuthEventListenersDisposed = false;
 
         if (core.isElectron()) {
-            void listen("authenticated", () => {
-                location.reload();
-            }).then((unlisten) => {
-                if (isAuthenticatedListenerDisposed) {
-                    unlisten();
-                    return;
-                }
+            const reloadWindow = () => location.reload();
+            const subscribeAuthEvent = (event: "authenticated" | "signed-out") => {
+                void listen(event, reloadWindow).then((unlisten) => {
+                    if (areAuthEventListenersDisposed) {
+                        unlisten();
+                        return;
+                    }
 
-                unlistenAuthenticated = unlisten;
-            });
+                    authEventUnlisteners.push(unlisten);
+                });
+            };
+
+            subscribeAuthEvent("authenticated");
+            subscribeAuthEvent("signed-out");
         }
 
         window.addEventListener("focus", onWindowFocus);
@@ -444,8 +448,8 @@ export default function MainScreen() {
             window.removeEventListener("focus", onWindowFocus);
             window.removeEventListener("blur", onWindowBlur);
             document.removeEventListener("visibilitychange", syncWindowActiveState);
-            isAuthenticatedListenerDisposed = true;
-            unlistenAuthenticated?.();
+            areAuthEventListenersDisposed = true;
+            authEventUnlisteners.forEach((unlisten) => unlisten());
 
             if (!import.meta.env.PROD) {
                 return;
@@ -464,8 +468,8 @@ export default function MainScreen() {
         }
     }, [initialization, onInitializationClose, onInitializationOpen])
 
-    const createAuthWindow = useCallback(() => {
-        appWindow.openAuthWindow();
+    const createAuthWindow = useCallback((flow?: "sign-in" | "sign-out") => {
+        return appWindow.openAuthWindow(flow);
     }, []);
 
     // const onGameStatus = useCallback(async (status: "opened" | "closed") => {
