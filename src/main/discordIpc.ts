@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,18 @@ export interface DiscordUser {
   username: string;
 }
 
+export interface DiscordPresenceActivity {
+  state: string;
+  largeImageKey?: string;
+  startTimestamp?: number | null;
+}
+
+export interface DiscordIpcConnection {
+  setActivity: (activity: DiscordPresenceActivity) => void;
+  clearActivity: () => void;
+  stop: () => void;
+}
+
 interface DiscordRpcMessage {
   evt?: string | null;
   data?: {
@@ -35,10 +48,16 @@ interface DiscordRpcUser {
 }
 
 export function startDiscordIpcListener(onUser: (user: DiscordUser | null) => void): () => void {
+  return startDiscordIpcClient(onUser).stop;
+}
+
+export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void): DiscordIpcConnection {
   let socket: net.Socket | null = null;
   let reconnectTimeoutRef: NodeJS.Timeout | null = null;
   let bufferedData = Buffer.alloc(0);
   let stopped = false;
+  let ready = false;
+  let pendingActivity: DiscordPresenceActivity | null | undefined;
   let lastUserKey: string | null | undefined;
 
   const emitUser = (user: DiscordUser | null) => {
@@ -82,7 +101,18 @@ export function startDiscordIpcListener(onUser: (user: DiscordUser | null) => vo
       const message = JSON.parse(payload.toString("utf8")) as DiscordRpcMessage;
       const user = normalizeDiscordUser(message.data);
 
-      if (message.evt === "READY" || message.evt === "USER_UPDATE" || user) {
+      if (message.evt === "READY") {
+        ready = true;
+        emitUser(user);
+
+        if (pendingActivity !== undefined) {
+          sendLatestActivity();
+        }
+
+        return;
+      }
+
+      if (message.evt === "USER_UPDATE" || user) {
         emitUser(user);
       }
     } catch (err) {
@@ -132,6 +162,7 @@ export function startDiscordIpcListener(onUser: (user: DiscordUser | null) => vo
       });
       socket.once("close", () => {
         socket = null;
+        ready = false;
         emitUser(null);
         scheduleReconnect();
       });
@@ -149,7 +180,59 @@ export function startDiscordIpcListener(onUser: (user: DiscordUser | null) => vo
 
   void connect();
 
-  return () => {
+  const sendRpcCommand = (command: string, args: Record<string, unknown>) => {
+    if (!socket || !ready) {
+      return;
+    }
+
+    socket.write(createDiscordIpcJsonFrame(DiscordIpcOpcode.Frame, {
+      cmd: command,
+      args,
+      nonce: randomUUID()
+    }));
+  };
+
+  const sendLatestActivity = () => {
+    if (pendingActivity === undefined) {
+      return;
+    }
+
+    if (pendingActivity === null) {
+      sendRpcCommand("SET_ACTIVITY", {
+        pid: process.pid,
+        activity: null
+      });
+      return;
+    }
+
+    const activity: {
+      state: string;
+      assets: {
+        large_image: string;
+      };
+      timestamps?: {
+        start: number;
+      };
+    } = {
+      state: pendingActivity.state,
+      assets: {
+        large_image: pendingActivity.largeImageKey ?? "logo"
+      }
+    };
+
+    if (pendingActivity.startTimestamp) {
+      activity.timestamps = {
+        start: pendingActivity.startTimestamp
+      };
+    }
+
+    sendRpcCommand("SET_ACTIVITY", {
+      pid: process.pid,
+      activity
+    });
+  };
+
+  const stop = () => {
     stopped = true;
 
     if (reconnectTimeoutRef) {
@@ -162,6 +245,18 @@ export function startDiscordIpcListener(onUser: (user: DiscordUser | null) => vo
       socket.destroy();
       socket = null;
     }
+  };
+
+  return {
+    setActivity: (activity) => {
+      pendingActivity = activity;
+      sendLatestActivity();
+    },
+    clearActivity: () => {
+      pendingActivity = null;
+      sendLatestActivity();
+    },
+    stop
   };
 }
 

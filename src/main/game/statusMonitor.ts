@@ -26,6 +26,10 @@ export class GameStatusMonitor {
     this.gameExePath = gameExePath;
   }
 
+  getStartTime(): number | null {
+    return this.startTime;
+  }
+
   start(): void {
     console.log("[GameStatusMonitor] start");
     if (this.checkIntervalRef) {

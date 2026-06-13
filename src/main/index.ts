@@ -28,6 +28,7 @@ function bootstrap(): void {
   gameStatusMonitor = new GameStatusMonitor({
     onStatusChange: (status) => {
       emitToAll(windowManager.windows, "game-status", status);
+      discordPresenceService?.setGameActivity(status === "opened", gameStatusMonitor.getStartTime());
     }
   });
 
@@ -49,6 +50,10 @@ function bootstrap(): void {
   windowManager.createMainWindow();
   initAutoUpdater(app, windowManager.windows);
   discordPresenceService.start();
+
+  app.once("before-quit", () => {
+    discordPresenceService.stop();
+  });
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
