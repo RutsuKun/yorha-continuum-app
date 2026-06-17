@@ -528,7 +528,7 @@ export default function MainScreen() {
 
     return (
         <>
-            <div data-electron-drag-region className='top-0 z-20 fixed w-full h-6'></div>
+            <div data-electron-drag-region className='top-0 z-20 fixed w-full h-4'></div>
             <div
                 className="app"
             // style={{
