@@ -71,6 +71,10 @@
       {
         "from": "build/icons",
         "to": "icons"
+      },
+      {
+        "from": "build/nams-icons",
+        "to": "nams-icons"
       }
     ],
     "win": {
