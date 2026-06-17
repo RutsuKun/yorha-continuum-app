@@ -65,7 +65,7 @@ export class DiscordPresenceService {
   private setPresence(): void {
     this.connection?.setActivity({
       state: this.isActive ? "Playing the game" : "Browsing mods",
-      largeImageKey: "logo",
+      largeImageKey: "logo-new",
       startTimestamp: this.isActive ? this.startTime : null
     });
   }

@@ -1,4 +1,3 @@
-import "./splash.css";
 import { Button, Spinner } from '@nextui-org/react';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { windows, app } from "../electron/api";

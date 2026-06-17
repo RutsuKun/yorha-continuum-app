@@ -21,12 +21,6 @@
     font-family: "NierLogoFont" !important;
 }
 
-.platform-windows {
-    .app {
-        border-radius: 6px;
-    }
-}
-
 .container {
     max-width: unset !important;
 }

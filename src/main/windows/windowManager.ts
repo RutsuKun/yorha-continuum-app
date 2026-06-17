@@ -17,9 +17,13 @@ export interface WindowManagerOptions {
 export class WindowManager {
   readonly windows: WindowRegistry = new Map();
 
-  constructor(private readonly options: WindowManagerOptions) {}
+  constructor(private readonly options: WindowManagerOptions) { }
 
   createSplashWindow(): BrowserWindow {
+    if (!app.isPackaged) {
+      return;
+    }
+
     const win = new BrowserWindow({
       width: 400,
       height: 300,
@@ -81,6 +85,12 @@ export class WindowManager {
 
       if (currentDiscordUser !== undefined) {
         win.webContents.send("discord-user", currentDiscordUser);
+      }
+    });
+
+    win.once("ready-to-show", () => {
+      if (!app.isPackaged) {
+        win.show();
       }
     });
     win.on("show", () => this.options.onMainWindowShow());
