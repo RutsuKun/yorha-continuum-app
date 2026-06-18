@@ -1,79 +1,38 @@
 import { app, shell } from "electron";
 import { existsSync } from "node:fs";
 import { chmod, copyFile, mkdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { getWineAppDataPathForLaunch, syncAppDataToWinePrefix } from "./game/runtime/appData";
-import { createWindowsLaunchCommand, createWineLaunchCommand } from "./game/runtime/commands";
-import { CURRENT_APP_FOLDER } from "./game/runtime/constants";
-import type { RuntimeCommand } from "./game/runtime/types";
 
 interface DesktopShortcutOptions {
-  launcherFile: string;
-  modFile: string;
-  gameExePath: string;
+  modId: string;
   shortcutName: string;
-  winePath?: string | null;
 }
 
-interface SyncAppDataScriptOptions {
-  source: string;
-  target: string;
-}
-
+const LAUNCH_MOD_ARGUMENT = "--launch-mod";
 const MAC_APP_EXECUTABLE_NAME = "launch";
 const MAC_APP_ICON_NAME = "AppIcon.icns";
-const MAC_SHORTCUT_ENV_KEYS = [
-  "PATH",
-  "WINEDEBUG",
-  "WINEPREFIX",
-  "STEAM_COMPAT_CLIENT_INSTALL_PATH",
-  "STEAM_COMPAT_DATA_PATH",
-  "SteamAppId",
-  "SteamGameId",
-  "CX_BOTTLE"
-];
-const DEFAULT_MAC_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
 export async function createDesktopShortcut(options: DesktopShortcutOptions): Promise<string> {
-  const launcherFile = options.launcherFile;
-  const modFile = options.modFile;
-  const gameExePath = options.gameExePath;
-  const shortcutName = sanitizeShortcutName(options.shortcutName || path.parse(modFile).name);
+  const modId = options.modId.trim();
+  const shortcutName = sanitizeShortcutName(options.shortcutName || modId);
 
-  if (!launcherFile || !modFile || !gameExePath) {
+  if (!modId) {
     throw new Error("Missing shortcut data");
   }
 
-  const appDataPath = getCurrentAppDataPath();
-  const launcherPath = path.join(appDataPath, path.basename(launcherFile));
-
   if (process.platform === "win32") {
-    return createWindowsDesktopShortcut({
-      launcherPath,
-      modFile,
-      gameExePath,
-      shortcutName,
-      appDataPath
-    });
+    return createWindowsDesktopShortcut({ modId, shortcutName });
   }
 
   if (process.platform === "darwin") {
-    return createMacDesktopShortcut({
-      launcherPath,
-      modFile,
-      gameExePath,
-      shortcutName,
-      appDataPath,
-      winePath: options.winePath
-    });
+    return createMacDesktopShortcut({ modId, shortcutName });
   }
 
   throw new Error("Desktop shortcuts are not supported on this platform");
 }
 
-export async function deleteDesktopShortcut(options: Pick<DesktopShortcutOptions, "modFile" | "shortcutName">): Promise<string> {
-  const shortcutName = sanitizeShortcutName(options.shortcutName || path.parse(options.modFile).name);
+export async function deleteDesktopShortcut(options: DesktopShortcutOptions): Promise<string> {
+  const shortcutName = sanitizeShortcutName(options.shortcutName || options.modId);
   const shortcutPath = getDesktopShortcutPath(shortcutName);
 
   await rm(shortcutPath, { recursive: process.platform === "darwin", force: true });
@@ -81,33 +40,47 @@ export async function deleteDesktopShortcut(options: Pick<DesktopShortcutOptions
   return shortcutPath;
 }
 
-function createWindowsDesktopShortcut({
-  launcherPath,
-  modFile,
-  gameExePath,
-  shortcutName,
-  appDataPath
-}: {
-  launcherPath: string;
-  modFile: string;
-  gameExePath: string;
-  shortcutName: string;
-  appDataPath: string;
-}): string {
-  const shortcutPath = getDesktopShortcutPath(shortcutName);
-  const operation: "create" | "replace" = existsSync(shortcutPath) ? "replace" : "create";
-  const launchCommand = createWindowsLaunchCommand(
-    launcherPath,
-    path.dirname(gameExePath),
-    appDataPath,
-    ["--only", path.basename(modFile)]
-  );
+export function getLaunchModArgument(modId: string): string {
+  return `${LAUNCH_MOD_ARGUMENT}=${modId}`;
+}
 
-  const created = shell.writeShortcutLink(shortcutPath, operation, {
-    target: launchCommand.command,
-    args: formatWindowsShortcutArgs(launchCommand.args),
-    cwd: launchCommand.cwd,
-    icon: launchCommand.command
+export function parseLaunchModArgument(argv: string[]): string | null {
+  const prefixedValue = `${LAUNCH_MOD_ARGUMENT}=`;
+  const prefixedArgument = argv.find((argument) => argument.startsWith(prefixedValue));
+
+  if (prefixedArgument) {
+    return prefixedArgument.slice(prefixedValue.length).trim() || null;
+  }
+
+  const argumentIndex = argv.findIndex((argument) => argument === LAUNCH_MOD_ARGUMENT);
+  const value = argumentIndex >= 0 ? argv[argumentIndex + 1] : null;
+
+  return value?.trim() || null;
+}
+
+async function createWindowsDesktopShortcut({
+  modId,
+  shortcutName
+}: {
+  modId: string;
+  shortcutName: string;
+}): Promise<string> {
+  const shortcutPath = getDesktopShortcutPath(shortcutName);
+  const target = app.getPath("exe");
+  const icon = getWindowsShortcutIconPath();
+ 
+  if (!icon) {
+    throw new Error("NAMS shortcut icon was not found");
+  }
+
+  await rm(shortcutPath, { force: true });
+
+  const created = shell.writeShortcutLink(shortcutPath, "create", {
+    target,
+    args: formatWindowsShortcutArgs(getElectronLaunchArguments(modId)),
+    cwd: path.dirname(target),
+    icon,
+    iconIndex: 0
   });
 
   if (!created) {
@@ -118,41 +91,18 @@ function createWindowsDesktopShortcut({
 }
 
 async function createMacDesktopShortcut({
-  launcherPath,
-  modFile,
-  gameExePath,
-  shortcutName,
-  appDataPath,
-  winePath
+  modId,
+  shortcutName
 }: {
-  launcherPath: string;
-  modFile: string;
-  gameExePath: string;
+  modId: string;
   shortcutName: string;
-  appDataPath: string;
-  winePath?: string | null;
 }): Promise<string> {
-  const gamePath = path.resolve(gameExePath);
-  const launchCommand = createWineLaunchCommand(
-    launcherPath,
-    gamePath,
-    path.dirname(gamePath),
-    appDataPath,
-    winePath,
-    ["--only", path.basename(modFile)]
-  );
   const shortcutPath = getDesktopShortcutPath(shortcutName);
   const contentsPath = path.join(shortcutPath, "Contents");
   const macOsPath = path.join(contentsPath, "MacOS");
   const resourcesPath = path.join(contentsPath, "Resources");
   const executablePath = path.join(macOsPath, MAC_APP_EXECUTABLE_NAME);
   const iconSourcePath = getMacShortcutIconPath();
-  const syncTarget = getWineAppDataPathForLaunch(launchCommand);
-  const syncOptions = syncTarget && path.resolve(appDataPath) !== path.resolve(syncTarget)
-    ? { source: appDataPath, target: syncTarget }
-    : null;
-
-  syncAppDataToWinePrefix(appDataPath, launchCommand);
 
   await rm(shortcutPath, { recursive: true, force: true });
   await mkdir(macOsPath, { recursive: true });
@@ -162,7 +112,7 @@ async function createMacDesktopShortcut({
     createMacInfoPlist(shortcutName, Boolean(iconSourcePath)),
     "utf8"
   );
-  await writeFile(executablePath, createMacLauncherScript(launchCommand, syncOptions), {
+  await writeFile(executablePath, createMacLauncherScript(modId), {
     encoding: "utf8",
     mode: 0o755
   });
@@ -175,10 +125,14 @@ async function createMacDesktopShortcut({
   return shortcutPath;
 }
 
-function getCurrentAppDataPath(): string {
-  const appDataRoot = process.platform === "win32" ? app.getPath("appData") : os.homedir();
+function getElectronLaunchArguments(modId: string): string[] {
+  const launchArguments = [getLaunchModArgument(modId)];
 
-  return path.join(appDataRoot, CURRENT_APP_FOLDER);
+  if (process.defaultApp) {
+    return [app.getAppPath(), ...launchArguments];
+  }
+
+  return launchArguments;
 }
 
 function getDesktopShortcutPath(shortcutName: string): string {
@@ -203,49 +157,18 @@ function quoteWindowsShortcutArg(value: string): string {
   return `"${value.replace(/"/g, '\\"')}"`;
 }
 
-function createMacLauncherScript(command: RuntimeCommand, syncOptions: SyncAppDataScriptOptions | null): string {
-  const envLines = Object.entries(getMacShortcutEnv(command.env))
-    .map(([key, value]) => `export ${key}=${quoteShellArg(value)}`);
-  const syncLines = syncOptions ? [
-    `SOURCE_APP_DATA=${quoteShellArg(syncOptions.source)}`,
-    `TARGET_APP_DATA=${quoteShellArg(syncOptions.target)}`,
-    `if [ "$SOURCE_APP_DATA" != "$TARGET_APP_DATA" ]; then`,
-    `  mkdir -p "$(dirname "$TARGET_APP_DATA")"`,
-    `  rm -rf "$TARGET_APP_DATA"`,
-    `  ditto "$SOURCE_APP_DATA" "$TARGET_APP_DATA"`,
-    `fi`,
-    ``
-  ] : [];
+function createMacLauncherScript(modId: string): string {
+  const command = [app.getPath("exe"), ...getElectronLaunchArguments(modId)]
+    .map(quoteShellArg)
+    .join(" ");
 
   return [
     "#!/bin/sh",
     "set -e",
     "",
-    ...envLines,
-    "",
-    ...syncLines,
-    `cd ${quoteShellArg(command.cwd)}`,
-    `(`,
-    `  exec ${[command.command, ...command.args].map(quoteShellArg).join(" ")}`,
-    `) >/dev/null 2>&1 &`,
-    `exit 0`
+    `(${command}) >/dev/null 2>&1 &`,
+    "exit 0"
   ].join("\n") + "\n";
-}
-
-function getMacShortcutEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> {
-  const shortcutEnv: Record<string, string> = {};
-
-  for (const key of MAC_SHORTCUT_ENV_KEYS) {
-    const value = env?.[key] ?? (key === "PATH" ? process.env.PATH : undefined);
-
-    if (typeof value === "string" && value.length > 0) {
-      shortcutEnv[key] = value;
-    }
-  }
-
-  shortcutEnv.PATH = shortcutEnv.PATH ?? DEFAULT_MAC_PATH;
-
-  return shortcutEnv;
 }
 
 function quoteShellArg(value: string): string {
@@ -308,6 +231,16 @@ function escapeXml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
+}
+
+function getWindowsShortcutIconPath(): string | null {
+  const candidates = [
+    path.join(process.resourcesPath, "nams-icons", "win", "icon.ico"),
+    path.join(app.getAppPath(), "build", "nams-icons", "win", "icon.ico"),
+    path.join(process.cwd(), "build", "nams-icons", "win", "icon.ico")
+  ];
+
+  return candidates.find((candidate) => existsSync(candidate)) ?? null;
 }
 
 function getMacShortcutIconPath(): string | null {

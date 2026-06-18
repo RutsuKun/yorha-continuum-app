@@ -18,6 +18,7 @@ import {
 } from '@tabler/icons-react';
 import { invoke } from '@electron/core';
 import { listen, UnlistenFn } from '@electron/event';
+import { exists } from '@electron/fs';
 import { PlayerInfo } from '@renderer/interfaces';
 import { parseIpcCommand, sendIpcCommand } from '@services/ipc';
 import { resolve } from '@electron/path';
@@ -38,6 +39,11 @@ import Settings from '@components/settings';
 import SideNavigation from '@components/side-navigation';
 import { ElectronWindow } from '@electron/windows';
 import { useUpdater } from '@hooks/use-updater';
+import { fetchRelease } from '@hooks/use-manifests';
+
+function getFileName(filePath: string): string {
+    return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
+}
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);
@@ -51,7 +57,9 @@ export default function MainScreen() {
         setCurrentTab,
         manifests,
         fetchManifests,
+        appConfig,
         appDataPath,
+        modsPath,
         gamePath,
         winePath,
         initialization,
@@ -72,6 +80,7 @@ export default function MainScreen() {
     const [isGameInitializing, setIsGameInitializing] = useState(false);
     const [isGameOpened, setIsGameOpened] = useState(false);
     const [discordUser, setDiscordUser] = useState<CheckDiscordUser>(null);
+    const [queuedLaunchModId, setQueuedLaunchModId] = useState<string | null>(null);
 
     // const [appConfig, setAppConfig] = useState<AppConfig>();
 
@@ -208,7 +217,7 @@ export default function MainScreen() {
         return unlisten;
     }, []);
 
-    const runGame = useCallback(async (launcher: string) => {
+    const runGame = useCallback(async (launcher: string, extraLauncherArgs: string[] = []) => {
         try {
             const launcherManifest = getLauncherById(launcher);
 
@@ -222,7 +231,8 @@ export default function MainScreen() {
                 os: osType,
                 launcherExePath,
                 gameExePath: gamePath,
-                winePath
+                winePath,
+                extraLauncherArgs
             }
 
             console.log("[RUN GAME] ", config);
@@ -241,6 +251,109 @@ export default function MainScreen() {
             setIsGameInitializing(false);
         }
     }, [appDataPath, gamePath, getLauncherById, osType, winePath]);
+
+    const consumeLaunchModRequest = useCallback(async () => {
+        const modId = await invoke("consume_launch_mod_request") as string | null;
+
+        if (modId) {
+            setQueuedLaunchModId(modId);
+        }
+    }, []);
+
+    const handleLaunchModRequest = useCallback(async (modId: string) => {
+        try {
+            const manifest = manifests.find((item) => item.id === modId);
+
+            if (!manifest) {
+                toast.error("Shortcut mod was not found in the launcher manifest");
+                return;
+            }
+
+            await setCurrentTab(`mod-${manifest.id}`);
+
+            if (!appConfig || !appDataPath || !modsPath) {
+                toast.error("Launcher is still preparing mod data");
+                return;
+            }
+
+            if (!gamePath) {
+                toast.error("Set the game path before launching from a shortcut");
+                await setCurrentTab("settings");
+                return;
+            }
+
+            if (isGameOpened || isGameInitializing) {
+                toast.error("The game is already starting or running");
+                return;
+            }
+
+            const installedMod = appConfig.installed.mods.find((item) => item.id === manifest.id);
+
+            if (!installedMod) {
+                toast.error("Install this mod before launching it from a shortcut");
+                return;
+            }
+
+            const variation = manifest.variations.find((item) => item.id === installedMod.variation);
+
+            if (!variation) {
+                toast.error("Installed mod variation is not available");
+                return;
+            }
+
+            const launcher = getLauncherById(variation.launcher);
+            const installedLauncher = appConfig.installed.launchers.find((item) => item.id === variation.launcher);
+
+            if (!launcher || !installedLauncher) {
+                toast.error("Install this mod's launcher before launching from a shortcut");
+                return;
+            }
+
+            const modPath = await resolve(modsPath, manifest.file);
+            const launcherPath = await resolve(appDataPath, launcher.file);
+
+            if (!(await exists(modPath))) {
+                toast.error("Installed mod files are missing. Reinstall or update the mod first");
+                return;
+            }
+
+            if (!(await exists(launcherPath))) {
+                toast.error("Installed launcher files are missing. Reinstall or update the mod first");
+                return;
+            }
+
+            const [modRelease, launcherRelease] = await Promise.all([
+                fetchRelease(variation.release),
+                fetchRelease(launcher.release)
+            ]);
+
+            if (installedMod.version !== modRelease.version) {
+                toast.error("Update this mod before launching it from a shortcut");
+                return;
+            }
+
+            if (installedLauncher.version !== launcherRelease.version) {
+                toast.error("Update this mod's launcher before launching from a shortcut");
+                return;
+            }
+
+            await runGame(variation.launcher, ["--only", getFileName(manifest.file)]);
+        } catch (error) {
+            console.error("[LAUNCH MOD SHORTCUT] error", error);
+            toast.error(error instanceof Error ? error.message : "Could not launch this mod from the shortcut");
+        }
+    }, [
+        appConfig,
+        appDataPath,
+        gamePath,
+        getLauncherById,
+        isGameInitializing,
+        isGameOpened,
+        manifests,
+        modsPath,
+        runGame,
+        setCurrentTab
+    ]);
 
     const checkAppUpdate = useCallback(async () => {
         if (!core.isElectron()) {
@@ -297,6 +410,64 @@ export default function MainScreen() {
     useEffect(() => {
         onUpdaterStatus();
     }, [updaterInfo, updaterStatus]);
+
+    useEffect(() => {
+        if (!core.isElectron()) {
+            return;
+        }
+
+        void consumeLaunchModRequest();
+    }, [consumeLaunchModRequest]);
+
+    useEffect(() => {
+        if (!core.isElectron()) {
+            return;
+        }
+
+        let isDisposed = false;
+        let unlisten: UnlistenFn | undefined;
+
+        void listen("launch-mod-requested", () => {
+            void consumeLaunchModRequest();
+        }).then((nextUnlisten) => {
+            if (isDisposed) {
+                nextUnlisten();
+                return;
+            }
+
+            unlisten = nextUnlisten;
+        });
+
+        return () => {
+            isDisposed = true;
+            unlisten?.();
+        };
+    }, [consumeLaunchModRequest]);
+
+    useEffect(() => {
+        if (
+            !queuedLaunchModId ||
+            initialization.inProgress ||
+            !appConfig ||
+            !appDataPath ||
+            !modsPath ||
+            !manifests.length
+        ) {
+            return;
+        }
+
+        const modId = queuedLaunchModId;
+        setQueuedLaunchModId(null);
+        void handleLaunchModRequest(modId);
+    }, [
+        appConfig,
+        appDataPath,
+        handleLaunchModRequest,
+        initialization.inProgress,
+        manifests.length,
+        modsPath,
+        queuedLaunchModId
+    ]);
 
     useEffect(() => {
         if (!core.isElectron()) {

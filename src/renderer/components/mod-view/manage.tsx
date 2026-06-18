@@ -38,7 +38,6 @@ interface Props {
     variation: ModManifestVariation;
     appConfig: AppConfig;
     gamePath: string;
-    winePath: string | null;
     hasUpdate: boolean;
     hasLauncherUpdate: boolean;
     installedMod: InstalledMod;
@@ -58,7 +57,6 @@ export default function ModViewManage({
     variation,
     appConfig,
     gamePath,
-    winePath,
     hasUpdate,
     hasLauncherUpdate,
     installedMod,
@@ -82,7 +80,7 @@ export default function ModViewManage({
     const createDesktopShortcut = useCallback(async () => {
         const launcher = variation ? getLauncherById(variation.launcher) : null;
 
-        if (!launcher || !manifest?.file || !gamePath) {
+        if (!launcher || !manifest?.id || !gamePath) {
             toast.error("Install the mod and set the game path first");
             return;
         }
@@ -90,10 +88,7 @@ export default function ModViewManage({
         try {
             setIsCreatingShortcut(true);
             await invoke("create_desktop_shortcut", {
-                launcherFile: launcher.file,
-                modFile: manifest.file,
-                gameExePath: gamePath,
-                winePath,
+                modId: manifest.id,
                 shortcutName: manifest.name
             });
             toast.success("Desktop shortcut created");
@@ -103,12 +98,12 @@ export default function ModViewManage({
         } finally {
             setIsCreatingShortcut(false);
         }
-    }, [gamePath, getLauncherById, manifest, variation, winePath]);
+    }, [gamePath, getLauncherById, manifest, variation]);
 
     const uninstallMod = useCallback(async () => {
         try {
             await invoke("delete_desktop_shortcut", {
-                modFile: manifest.file,
+                modId: manifest.id,
                 shortcutName: manifest.name
             });
         } catch (error) {

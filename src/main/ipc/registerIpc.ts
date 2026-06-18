@@ -19,6 +19,7 @@ import { EnvironmentInfo } from "@/types/environment";
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
   gameStatusMonitor: GameStatusMonitor;
+  consumeShortcutLaunchMod: () => string | null;
 }
 
 function getEnvironmentInfo(): EnvironmentInfo {
@@ -85,7 +86,7 @@ function withFreshReleaseRequest(url: string, init: DownloadFileRequestInit = {}
   ];
 }
 
-export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOptions): void {
+export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutLaunchMod }: RegisterIpcOptions): void {
   const { windows } = windowManager;
   const ipcConnection = initIpcServer((command) => {
     emitToAll(windows, "IpcCommand", command);
@@ -250,7 +251,11 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
           String(payload.gameExePath ?? "") || null,
           winePath
         );
-        await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""), winePath);
+        const extraLauncherArgs = Array.isArray(payload.extraLauncherArgs)
+          ? payload.extraLauncherArgs.filter((argument): argument is string => typeof argument === "string")
+          : [];
+
+        await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""), winePath, extraLauncherArgs);
         return null;
       }
       case "detect_wine_runtime":
@@ -259,19 +264,18 @@ export function registerIpc({ windowManager, gameStatusMonitor }: RegisterIpcOpt
         return detectWineAppDataPath(gameExePath, winePath);
       case "create_desktop_shortcut": {
         return createDesktopShortcut({
-          launcherFile: String(payload.launcherFile ?? ""),
-          modFile: String(payload.modFile ?? ""),
-          gameExePath: String(payload.gameExePath ?? ""),
-          shortcutName: String(payload.shortcutName ?? ""),
-          winePath
+          modId: String(payload.modId ?? ""),
+          shortcutName: String(payload.shortcutName ?? "")
         });
       }
       case "delete_desktop_shortcut": {
         return deleteDesktopShortcut({
-          modFile: String(payload.modFile ?? ""),
+          modId: String(payload.modId ?? ""),
           shortcutName: String(payload.shortcutName ?? "")
         });
       }
+      case "consume_launch_mod_request":
+        return consumeShortcutLaunchMod();
       case "open_devtools":
         windowManager.getMainWindow().webContents.openDevTools({ mode: "detach" });
         return null;

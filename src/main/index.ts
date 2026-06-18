@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from "electron";
 import { DiscordPresenceService } from "./discordPresence";
+import { parseLaunchModArgument } from "./desktopShortcut";
 import { emitToAll } from "./events";
 import { GameStatusMonitor } from "./game/statusMonitor";
 import { registerIpc } from "./ipc/registerIpc";
@@ -14,6 +15,30 @@ registerAppProtocolScheme();
 let windowManager: WindowManager;
 let gameStatusMonitor: GameStatusMonitor;
 let discordPresenceService: DiscordPresenceService;
+let pendingShortcutLaunchMod = parseLaunchModArgument(process.argv);
+
+function consumeShortcutLaunchMod(): string | null {
+  const modId = pendingShortcutLaunchMod;
+
+  pendingShortcutLaunchMod = null;
+
+  return modId;
+}
+
+function queueShortcutLaunchMod(argv: string[]): void {
+  const modId = parseLaunchModArgument(argv);
+
+  if (!modId) {
+    return;
+  }
+
+  pendingShortcutLaunchMod = modId;
+
+  if (windowManager) {
+    windowManager.restoreExistingInstance();
+    emitToAll(windowManager.windows, "launch-mod-requested");
+  }
+}
 
 function bootstrap(): void {
   const logging = initializeLogging();
@@ -45,7 +70,11 @@ function bootstrap(): void {
   });
 
   registerAppProtocolHandler();
-  registerIpc({ windowManager, gameStatusMonitor });
+  registerIpc({
+    windowManager,
+    gameStatusMonitor,
+    consumeShortcutLaunchMod
+  });
   windowManager.createSplashWindow();
   windowManager.createMainWindow();
   initAutoUpdater(app, windowManager.windows);
@@ -67,8 +96,12 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    windowManager?.restoreExistingInstance();
+  app.on("second-instance", (_event, commandLine) => {
+    queueShortcutLaunchMod(commandLine);
+
+    if (!parseLaunchModArgument(commandLine)) {
+      windowManager?.restoreExistingInstance();
+    }
   });
 
   app.whenReady().then(bootstrap);
