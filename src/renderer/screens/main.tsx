@@ -776,11 +776,14 @@ export default function MainScreen() {
                             <Container title='Browse mods'>
                                 <Browse
                                     manifests={manifests}
+                                    isEasterEggActive={isEasterEggActive}
                                 />
                             </Container>
                         ) : currentTab === "settings" ? (
                             <Container title='Settings'>
-                                <Settings isEasterEggActive={isEasterEggActive} />
+                                <Settings
+                                    isEasterEggActive={isEasterEggActive}
+                                />
                             </Container>
                         ) : currentTab && currentManifest ? (
                             <ModView

@@ -12,6 +12,7 @@ interface ModManifestBase {
 }
 
 interface ModDisplayManifestBase extends ModManifestBase {
+    hidden: boolean;
     name: string;
     description: string;
     icon?: ModIcon;

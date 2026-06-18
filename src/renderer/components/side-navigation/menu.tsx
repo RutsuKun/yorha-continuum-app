@@ -1,6 +1,6 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { Skeleton } from "@nextui-org/react";
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { AppContext } from "@renderer/context";
 import { IconCodeDots, IconError404, IconHanger, IconLayoutGridFilled, IconMapRoute, IconSettingsFilled, IconSword, IconSwords } from "@tabler/icons-react";
 import SideNavigationMenuButton from "./button";
@@ -21,10 +21,19 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
     const {
         currentTab,
         setCurrentTab,
+        appConfig,
         manifests,
         manifestsState,
         gamepad
     } = useContext(AppContext);
+
+    const installedManifestIds = useMemo(() => new Set(
+        appConfig?.installed.mods.map((installedMod) => installedMod.id) ?? []
+    ), [appConfig?.installed.mods]);
+
+    const installedManifests = useMemo(() => (
+        manifests.filter((manifest) => installedManifestIds.has(manifest.id))
+    ), [installedManifestIds, manifests]);
 
     const getIcon = (icon: ModIcon) => {
         switch (icon) {
@@ -57,7 +66,7 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                 />
 
                 {
-                    manifests.length ? manifests.map((manifest) => (
+                    installedManifests.length ? installedManifests.map((manifest) => (
                         <SideNavigationMenuButton
                             icon={getIcon(manifest.icon)}
                             title={manifest.name}
@@ -68,9 +77,7 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                             focusKey={`nav-mod-${manifest.id}`}
                         />
                     )) : manifestsState === "loading" ? Array.from({ length: 3 }).map((_, index) => <Skeleton
-                        className='rounded-lg w-full h-10 skeleton' key={"skeleton-" + index} />) : (
-                        <div className='text-center'>No mods</div>
-                    )
+                        className='rounded-lg w-full h-10 skeleton' key={"skeleton-" + index} />) : null
                 }
 
                 <SideNavigationMenuButton
