@@ -52,6 +52,7 @@ const createInitialConfig = (gamePath: string | null, winePath: string | null): 
     currentTab: "browse",
     gamePath,
     winePath,
+    run_all_mods: false,
     installed: {
         launchers: [],
         mods: []
@@ -62,6 +63,7 @@ const normalizeConfig = (config: Partial<AppConfig>): AppConfig => ({
     currentTab: config.currentTab ?? "browse",
     gamePath: config.gamePath ?? null,
     winePath: config.winePath ?? null,
+    run_all_mods: config.run_all_mods ?? false,
     installed: {
         launchers: config.installed?.launchers ?? [],
         mods: config.installed?.mods ?? []
@@ -203,12 +205,17 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             const config = await readTextFile(nextAppConfigPath);
             const parsedConfig = JSON.parse(config) as Partial<AppConfig>;
             const nextConfig = normalizeConfig(parsedConfig);
+            const shouldDetectWinePath = Boolean(nextConfig.gamePath && parsedConfig.winePath === undefined);
+            const shouldSaveNormalizedConfig = shouldDetectWinePath || parsedConfig.run_all_mods === undefined;
 
-            if (nextConfig.gamePath && parsedConfig.winePath === undefined) {
-                const runtime = await findWineRuntime(nextConfig.gamePath);
+            if (shouldSaveNormalizedConfig) {
+                const runtime = shouldDetectWinePath
+                    ? await findWineRuntime(nextConfig.gamePath)
+                    : null;
+
                 await saveAppConfig(nextAppConfigPath, {
                     ...nextConfig,
-                    winePath: runtime.path
+                    winePath: runtime?.path ?? nextConfig.winePath
                 });
             } else {
                 setAppConfig(nextConfig);
@@ -255,6 +262,17 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         });
         setWineRuntime(runtime);
     }, [appConfig, appConfigPath, findWineRuntime, saveAppConfig]);
+
+    const setRunAllMods = useCallback(async (runAllMods: boolean) => {
+        if (!appConfig || !appConfigPath) {
+            return;
+        }
+
+        await saveAppConfig(appConfigPath, {
+            ...appConfig,
+            run_all_mods: runAllMods
+        });
+    }, [appConfig, appConfigPath, saveAppConfig]);
 
     const detectGamePath = useCallback(async () => {
         const gamePath = await findGamePath();
@@ -584,6 +602,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         initialization,
         setCurrentTab,
         setGamePath,
+        setRunAllMods,
         detectGamePath,
         getLauncherById,
         installMod,
@@ -606,6 +625,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         modsPath,
         setCurrentTab,
         setGamePath,
+        setRunAllMods,
         uninstallMod,
         updateMod,
         wineRuntime

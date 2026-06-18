@@ -1,5 +1,5 @@
 import * as dialog from '../electron/dialog.ts';
-import { Button, Card, CardBody, CardHeader } from '@nextui-org/react';
+import { Button, Card, CardBody, CardHeader, Checkbox } from '@nextui-org/react';
 import {
     IconCode,
     IconDeviceGamepad2,
@@ -11,7 +11,9 @@ import {
     IconPuzzle,
     IconLink,
     IconRocket,
-    IconTerminal2
+    IconTerminal2,
+    IconToggleRightFilled,
+    IconToggleLeft
 } from '@tabler/icons-react';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -217,6 +219,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         wineAppDataPath,
         wineRuntime,
         setGamePath,
+        setRunAllMods,
         detectGamePath
     } = useAppContext();
 
@@ -229,7 +232,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
         : "Wine Path";
     const wineRuntimeAppDataLabel = wineRuntime.label && wineRuntime.source !== "native"
         ? `${wineRuntime.label} App Data Path`
-        :  "Wine App Data Path";
+        : "Wine App Data Path";
     const environmentInfoFallback = (
         <EmptyValue>{environmentInfo === undefined ? "Loading..." : "Not available"}</EmptyValue>
     );
@@ -524,6 +527,26 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                         title={wineRuntimePath ? (wineRuntime.source ? `${wineRuntimePath} (${wineRuntime.source})` : wineRuntimePath) : undefined}
                     />
                 ) : null}
+
+                <SettingsInfoRow
+                    label="Run all mods"
+                    value={appConfig?.run_all_mods ? "Enabled" : "Disabled"}
+                    icon={<IconPuzzle size={20} />}
+                    title="Run every installed mod when pressing Play"
+                    actions={(
+                        <Button
+                            className={iconButtonClassName}
+                            size="lg"
+                            isIconOnly
+                            radius="sm"
+                            title="Select game executable"
+                            aria-label="Select game executable"
+                            onPress={() => setRunAllMods(!appConfig?.run_all_mods)}
+                        >
+                            {appConfig?.run_all_mods ? <IconToggleRightFilled size={24} /> : <IconToggleLeft size={24} />}
+                        </Button>
+                    )}
+                />
             </SettingsSection>
 
             <SettingsSection

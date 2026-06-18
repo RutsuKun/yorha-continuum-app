@@ -10,6 +10,10 @@ import { invoke } from "@electron/core";
 import { toast } from "sonner";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 
+function getFileName(filePath: string): string {
+    return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
+}
+
 const DownloadProgressIndicator = ({ progress }: { progress: DownloadProgress | null }) => {
     if (!progress) {
         return <Spinner size='sm' color='current' />;
@@ -49,7 +53,7 @@ interface Props {
     isGameOpened: boolean;
     getLauncherById: (id: string) => LauncherManifest;
     onAction: (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
-    runGame: (launcher: string) => void;
+    runGame: (launcher: string, extraLauncherArgs?: string[]) => void;
     openSettings: () => void;
 }
 export default function ModViewManage({
@@ -172,7 +176,8 @@ export default function ModViewManage({
             }
 
             if (canRunGame) {
-                runGame(variation.launcher);
+                const launcherArgs = appConfig.run_all_mods ? [] : ["--only", getFileName(manifest.file)];
+                runGame(variation.launcher, launcherArgs);
             }
 
             return;
