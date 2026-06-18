@@ -40,20 +40,7 @@ import SideNavigation from '@components/side-navigation';
 import { ElectronWindow } from '@electron/windows';
 import { useUpdater } from '@hooks/use-updater';
 import { fetchRelease, isClassicModManifest } from '@hooks/use-manifests';
-
-function getFileName(filePath: string): string {
-    return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
-}
-
-const requireSafeFolderName = (folder: string) => {
-    const value = folder.trim();
-
-    if (!value || value === "." || value === ".." || /[\\/]/.test(value)) {
-        throw new Error(`Invalid NAMS mod folder: ${folder}`);
-    }
-
-    return value;
-};
+import { buildModLauncherArgs } from '@utils/launcher-args';
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);
@@ -354,7 +341,9 @@ export default function MainScreen() {
 
             await runGame(
                 launcherId,
-                isClassicModManifest(manifest) ? ["--only", getFileName(manifest.file)] : []
+                buildModLauncherArgs(manifest, manifests, {
+                    includeSelectedClassicMod: true
+                })
             );
         } catch (error) {
             console.error("[LAUNCH MOD SHORTCUT] error", error);

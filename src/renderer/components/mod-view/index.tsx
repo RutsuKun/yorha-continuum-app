@@ -5,10 +5,10 @@ import { Chip } from "@nextui-org/react";
 import { useAppContext } from "@renderer/context";
 import { OnProgressFn } from "@hooks/use-app-data";
 import { AppConfig } from "@renderer/config";
-import { fetchRelease, getManifestLauncherId, isClassicModManifest } from "@hooks/use-manifests";
+import { fetchRelease, getManifestLauncherId, isClassicModManifest, isNamsModManifest } from "@hooks/use-manifests";
 import ModViewNavigation from "./navigation";
 import ModViewManifestLinks from "./navigation/manifest-links";
-import ModViewManage from "./manage";
+import ModViewManage, { RequiredModStatus } from "./manage";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 
 export interface ModViewNavigationItem {
@@ -46,7 +46,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
     const [activeTab, setActiveTab] = useState("mod");
 
-    const { appConfig, gamePath, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
+    const { appConfig, gamePath, manifests, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -107,6 +107,23 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
         return installedMod.version !== release.version
     }, [installedMod, release]);
+
+    const requiredMods = useMemo<RequiredModStatus[]>(() => {
+        if (!isNamsModManifest(manifest)) {
+            return [];
+        }
+
+        return (manifest.required_mods ?? []).map((requiredModId) => {
+            const requiredManifest = manifests.find((item) => item.id === requiredModId);
+            const installed = appConfig?.installed.mods.some((installedMod) => installedMod.id === requiredModId) ?? false;
+
+            return {
+                id: requiredModId,
+                name: requiredManifest?.name ?? requiredModId,
+                installed
+            };
+        });
+    }, [appConfig?.installed.mods, manifest, manifests]);
 
     const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isGameOpened, gamePath]);
 
@@ -306,7 +323,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
                 {
                     activeTab === "mod" ? (
-                        <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_57px] w-full">
+                        <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_auto] w-full">
                             <div className="relative rounded-xl w-full h-full overflow-hidden select-none'">
                                 <h1 className="text-light mod-name">
                                     {manifest.name}
@@ -426,6 +443,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
 
                             <ModViewManage
                                 manifest={manifest}
+                                manifests={manifests}
                                 variation={variation}
                                 appConfig={appConfig}
                                 gamePath={gamePath}
@@ -433,6 +451,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                 hasLauncherUpdate={hasLauncherUpdate}
                                 installedMod={installedMod}
                                 installedLauncher={installedLauncher}
+                                requiredMods={requiredMods}
                                 isUninstalling={isUninstalling}
                                 isDownloading={isDownloading}
                                 downloadProgress={downloadProgress}

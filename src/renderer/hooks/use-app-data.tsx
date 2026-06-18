@@ -47,6 +47,11 @@ interface Props {
 
 export type OnProgressFn = (percent: number | null, downloaded: string | null, total: string | null) => void;
 
+type InstallModOptions = {
+    dependencyChain?: Set<string>;
+    showSuccessToast?: boolean;
+};
+
 export type WineRuntimeInfo = {
     path: string | null;
     label: string | null;
@@ -155,6 +160,18 @@ const getDownloadUrl = (manifest: Manifest, variation: ModManifestVariation | nu
     return manifest.url;
 };
 
+const hasCurrentLauncherVersion = async (launcher: LauncherManifest, config: AppConfig) => {
+    const installedLauncher = config.installed.launchers.find((item) => item.id === launcher.id);
+
+    if (!installedLauncher) {
+        return false;
+    }
+
+    const release = await fetchRelease(launcher.release);
+
+    return installedLauncher.version === release.version;
+};
+
 export default function useAppData({ init, manifests, launchers }: Props) {
     const [appDataPath, setAppDataPath] = useState<string>();
     const [appConfigPath, setAppConfigPath] = useState<string>();
@@ -174,6 +191,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     const getLauncherById = useCallback((id: string): LauncherManifest => (
         launchers.find((launcher) => launcher.id === id) ?? null
     ), [launchers]);
+
+    const getManifestById = useCallback((id: string): PlayableModManifest => (
+        manifests.find((item) => item.id === id) ?? null
+    ), [manifests]);
 
     const saveAppConfig = useCallback(async (configPath: string, nextConfig: AppConfig) => {
         await writeTextFile(configPath, JSON.stringify(nextConfig, null, 2));
@@ -353,8 +374,63 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         manifest: Manifest,
         variation: ModManifestVariation | null,
         sourceConfig: AppConfig,
-        onProgress: OnProgressFn
-    ) => {
+        onProgress: OnProgressFn,
+        options: InstallModOptions = {}
+    ): Promise<AppConfig> => {
+        const dependencyChain = options.dependencyChain ?? new Set<string>();
+        const showSuccessToast = options.showSuccessToast ?? true;
+        let nextConfig = cloneConfig(sourceConfig);
+
+        if (dependencyChain.has(manifest.id)) {
+            throw new Error(`Circular mod dependency detected for ${manifest.id}`);
+        }
+
+        dependencyChain.add(manifest.id);
+
+        if (isLauncherManifest(manifest)) {
+            try {
+                if (await hasCurrentLauncherVersion(manifest, nextConfig)) {
+                    console.log('[INSTALL MOD] launcher already current: ', manifest.id);
+                    dependencyChain.delete(manifest.id);
+                    return nextConfig;
+                }
+            } catch (error) {
+                console.log('[INSTALL MOD] launcher version check error', error);
+            }
+        }
+
+        try {
+            if (isNamsModManifest(manifest)) {
+                for (const requiredModId of manifest.required_mods ?? []) {
+                    if (nextConfig.installed.mods.some((installedMod) => installedMod.id === requiredModId)) {
+                        continue;
+                    }
+
+                    const requiredManifest = getManifestById(requiredModId);
+
+                    if (!requiredManifest) {
+                        throw new Error(`Required mod not found: ${requiredModId}`);
+                    }
+
+                    const requiredVariation = isClassicModManifest(requiredManifest)
+                        ? requiredManifest.variations.find((item) => item.default) ?? requiredManifest.variations[0] ?? null
+                        : null;
+
+                    nextConfig = await installMod(requiredManifest, requiredVariation, nextConfig, onProgress, {
+                        dependencyChain,
+                        showSuccessToast: false
+                    });
+                }
+            }
+        } catch (error) {
+            console.log('[INSTALL MOD] dependency error', error);
+            if (showSuccessToast) {
+                toast.error("Could not install required mods");
+            }
+            dependencyChain.delete(manifest.id);
+            throw error;
+        }
+
         const targetDirectory = isClassicModManifest(manifest)
             ? requirePath(modsPath, "Mods path")
             : requirePath(appDataPath, "App data path");
@@ -367,12 +443,11 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
             : await resolve(targetDirectory, manifest.file);
         const namsModDirectory = isNamsModManifest(manifest)
-            ? await getNamsModsPath(sourceConfig.gamePath, manifest.folder)
+            ? await getNamsModsPath(nextConfig.gamePath, manifest.folder)
             : null;
-        let nextConfig = cloneConfig(sourceConfig);
 
         console.log('[INSTALL MOD] manifest: ', manifest);
-        console.log('[INSTALL MOD] config: ', sourceConfig);
+        console.log('[INSTALL MOD] config: ', nextConfig);
         console.log('[INSTALL MOD] type: ', manifest.type);
         console.log('[INSTALL MOD] release: ', release);
         console.log('[INSTALL MOD] file path: ', filePath);
@@ -438,7 +513,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 const launcher = getLauncherById(selectedVariation.launcher);
 
                 if (launcher) {
-                    await installMod(launcher, null, nextConfig, onProgress);
+                    nextConfig = await installMod(launcher, null, nextConfig, onProgress, {
+                        dependencyChain,
+                        showSuccessToast: false
+                    });
                 }
             }
 
@@ -446,21 +524,33 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 const launcher = getLauncherById(manifest.launcher);
 
                 if (launcher) {
-                    await installMod(launcher, null, nextConfig, onProgress);
+                    nextConfig = await installMod(launcher, null, nextConfig, onProgress, {
+                        dependencyChain,
+                        showSuccessToast: false
+                    });
                 }
             }
 
-            if (!manifest.id.includes("launcher")) {
+            if (showSuccessToast && !manifest.id.includes("launcher")) {
                 toast.success("Mod installed successfully");
             }
 
             console.log('[INSTALL MOD] complete install');
         } catch (error) {
             console.log('[INSTALL MOD] error', error);
+            if (showSuccessToast) {
+                toast.error("Could not install mod");
+            }
+            throw error;
+        } finally {
+            dependencyChain.delete(manifest.id);
         }
+
+        return nextConfig;
     }, [
         appConfigPath,
         appDataPath,
+        getManifestById,
         getLauncherById,
         modsPath,
         saveAppConfig
@@ -472,6 +562,17 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         shouldUpdateLauncher: boolean,
         onProgress: OnProgressFn
     ) => {
+        if (isLauncherManifest(manifest)) {
+            try {
+                if (await hasCurrentLauncherVersion(manifest, appConfig)) {
+                    console.log('[UPDATE MOD] launcher already current: ', manifest.id);
+                    return;
+                }
+            } catch (error) {
+                console.log('[UPDATE MOD] launcher version check error', error);
+            }
+        }
+
         const targetDirectory = isClassicModManifest(manifest)
             ? requirePath(modsPath, "Mods path")
             : requirePath(appDataPath, "App data path");
@@ -547,7 +648,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 const launcher = getLauncherById(selectedVariation.launcher);
 
                 if (launcher) {
-                    await installMod(launcher, null, nextConfig, onProgress);
+                    nextConfig = await installMod(launcher, null, nextConfig, onProgress);
                 }
             }
 
@@ -555,7 +656,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 const launcher = getLauncherById(manifest.launcher);
 
                 if (launcher) {
-                    await installMod(launcher, null, nextConfig, onProgress);
+                    nextConfig = await installMod(launcher, null, nextConfig, onProgress);
                 }
             }
 

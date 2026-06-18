@@ -1,7 +1,7 @@
-import { IconArrowDown, IconCpu, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
+import { IconAlertSquareRounded, IconArrowDown, IconCpu, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "@renderer/config";
 import { Manifest, LauncherManifest, ModManifestVariation, PlayableModManifest } from "@renderer/interfaces"
-import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
+import { Button, ButtonGroup, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import SpatialButton from "@components/spatial-button";
 import classNames from "classnames";
@@ -10,9 +10,12 @@ import { invoke } from "@electron/core";
 import { toast } from "sonner";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 import { getManifestLauncherId, isClassicModManifest } from "@/renderer/hooks/use-manifests";
+import { buildModLauncherArgs } from "@utils/launcher-args";
 
-function getFileName(filePath: string): string {
-    return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
+export interface RequiredModStatus {
+    id: string;
+    name: string;
+    installed: boolean;
 }
 
 const DownloadProgressIndicator = ({ progress }: { progress: DownloadProgress | null }) => {
@@ -40,6 +43,7 @@ const DownloadProgressIndicator = ({ progress }: { progress: DownloadProgress | 
 
 interface Props {
     manifest: PlayableModManifest;
+    manifests: PlayableModManifest[];
     variation: ModManifestVariation | null;
     appConfig: AppConfig;
     gamePath: string;
@@ -47,6 +51,7 @@ interface Props {
     hasLauncherUpdate: boolean;
     installedMod: InstalledMod;
     installedLauncher: InstalledMod;
+    requiredMods: RequiredModStatus[];
     isUninstalling: boolean;
     isDownloading: boolean;
     downloadProgress: DownloadProgress;
@@ -64,6 +69,7 @@ const hasInstallableManifest = (manifest: PlayableModManifest) => (
 
 export default function ModViewManage({
     manifest,
+    manifests,
     variation,
     appConfig,
     gamePath,
@@ -71,6 +77,7 @@ export default function ModViewManage({
     hasLauncherUpdate,
     installedMod,
     installedLauncher,
+    requiredMods,
     isUninstalling,
     isDownloading,
     downloadProgress,
@@ -124,6 +131,10 @@ export default function ModViewManage({
         await onAction("uninstall", manifest, variation, appConfig);
     }, [appConfig, manifest, onAction, variation]);
 
+    const hasMissingRequiredMods = useMemo(() => (
+        requiredMods.some((requiredMod) => !requiredMod.installed)
+    ), [requiredMods]);
+
     const manageModButtonIcon = useMemo<ReactNode>(() => {
         if (!manifest) {
             return null
@@ -137,13 +148,13 @@ export default function ModViewManage({
             return <DownloadProgressIndicator progress={downloadProgress} />;
         }
 
-        if ((installedMod && installedLauncher && (hasUpdate || hasLauncherUpdate)) || !installedMod || !installedLauncher) {
+        if ((installedMod && installedLauncher && (hasUpdate || hasLauncherUpdate || hasMissingRequiredMods)) || !installedMod || !installedLauncher) {
             return <IconArrowDown className='transition-all' size={24} />;
         }
 
         return <IconPlayerPlayFilled className='transition-all' size={24} />;
 
-    }, [downloadProgress, hasLauncherUpdate, hasUpdate, installedLauncher, installedMod, isDownloading, isUninstalling, manifest])
+    }, [downloadProgress, hasLauncherUpdate, hasMissingRequiredMods, hasUpdate, installedLauncher, installedMod, isDownloading, isUninstalling, manifest])
 
     const manageModButtonText = useMemo(() => {
         if (!manifest) {
@@ -152,6 +163,10 @@ export default function ModViewManage({
 
         if (hasInstallableManifest(manifest)) {
             if (installedMod && installedLauncher) {
+                if (hasMissingRequiredMods) {
+                    return isDownloading ? "Installing" : "Install required mods";
+                }
+
                 if ((hasUpdate || hasLauncherUpdate)) {
                     return isDownloading ? "Updating" : "Update"
                 }
@@ -164,7 +179,7 @@ export default function ModViewManage({
 
         return "Coming soon";
 
-    }, [manifest, installedMod, installedLauncher, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate])
+    }, [manifest, installedMod, installedLauncher, hasMissingRequiredMods, isDownloading, isGameOpened, hasUpdate, hasLauncherUpdate])
 
     const onPrimaryAction = useCallback(() => {
         if (isDownloading || isUninstalling || !appConfig || !manifest) {
@@ -174,6 +189,11 @@ export default function ModViewManage({
         const launcherId = getManifestLauncherId(manifest, variation);
 
         if (installedMod && installedLauncher && launcherId) {
+            if (hasMissingRequiredMods) {
+                void onAction('install', manifest, variation, appConfig);
+                return;
+            }
+
             if (hasUpdate) {
                 void onAction('update', manifest, variation, appConfig);
                 return;
@@ -185,9 +205,9 @@ export default function ModViewManage({
             }
 
             if (canRunGame) {
-                const launcherArgs = isClassicModManifest(manifest) && !appConfig.run_all_mods
-                    ? ["--only", getFileName(manifest.file)]
-                    : [];
+                const launcherArgs = buildModLauncherArgs(manifest, manifests, {
+                    includeSelectedClassicMod: !appConfig.run_all_mods
+                });
                 runGame(launcherId, launcherArgs);
             }
 
@@ -207,12 +227,14 @@ export default function ModViewManage({
         canRunGame,
         getLauncherById,
         hasLauncherUpdate,
+        hasMissingRequiredMods,
         hasUpdate,
         installedLauncher,
         installedMod,
         isDownloading,
         isUninstalling,
         manifest,
+        manifests,
         onAction,
         runGame,
         variation
@@ -331,7 +353,37 @@ export default function ModViewManage({
 
                 {
                     manifest ? (
-                        <div className='flex justify-end'>
+                        <div className='flex flex-col items-end gap-2'>
+                            {requiredMods.length ? (
+                                <div className='flex flex-col items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 text-dark select-none'>
+                                    <div className='flex items-center gap-1 font-semibold text-sm'>
+                                        <IconAlertSquareRounded size={18} />
+                                        Required mods
+                                    </div>
+
+                                    <div className='flex flex-col gap-1 w-full'>
+                                        {requiredMods.map((requiredMod) => (
+                                            <div
+                                                key={requiredMod.id}
+                                                className='flex justify-between items-center gap-4 w-full text-xs'
+                                                title={requiredMod.id}
+                                            >
+                                                <span className='overflow-hidden text-ellipsis whitespace-nowrap'>
+                                                    {requiredMod.name}
+                                                </span>
+
+                                                <Chip
+                                                    color={requiredMod.installed ? "success" : "warning"}
+                                                    variant="solid"
+                                                    size="sm"
+                                                >
+                                                    {requiredMod.installed ? "Installed" : "Will install"}
+                                                </Chip>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : null}
 
                             <ButtonGroup
                                 variant="flat"

@@ -41,6 +41,7 @@ export interface NamsModManifest extends ModDisplayManifestBase {
     type: "nams-mod";
     launcher: string;
     folder: string;
+    required_mods?: string[];
     news: string | null;
     updates: string | null;
     release: string;
