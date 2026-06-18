@@ -262,7 +262,7 @@ export default function ModViewManage({
                 {
                     manifest ? (
                         <div className='flex flex-wrap items-end gap-2'>
-                            {appConfig && variation ? (
+                            {appConfig && (installedMod || installedLauncher) ? (
                                 <div
                                     className='flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none'>
                                     {appConfig && installedLauncher ? (

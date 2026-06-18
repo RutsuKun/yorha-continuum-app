@@ -2,7 +2,7 @@ import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-naviga
 import { Skeleton } from "@nextui-org/react";
 import { useContext } from "react";
 import { AppContext } from "@renderer/context";
-import { IconCodeDots, IconError404, IconLayoutGridFilled, IconSettingsFilled, IconSword, IconSwords } from "@tabler/icons-react";
+import { IconCodeDots, IconError404, IconHanger, IconLayoutGridFilled, IconMapRoute, IconSettingsFilled, IconSword, IconSwords } from "@tabler/icons-react";
 import SideNavigationMenuButton from "./button";
 import { getButtonDPadY } from "@services/spatial-navigation";
 import { ModIcon } from "@/renderer/interfaces";
@@ -34,6 +34,10 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                 return <IconCodeDots />
             case "sword":
                 return <IconSword />
+            case "hanger":
+                return <IconHanger />
+            case "map-route":
+                return <IconMapRoute />
             default:
                 return <IconError404 />;
         }

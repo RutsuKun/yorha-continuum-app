@@ -5,7 +5,7 @@ export type ControllerType =
     | "nintendo"
     | "generic";
 
-export type ModIcon = "swords" | "code-dots" | "sword";
+export type ModIcon = "swords" | "code-dots" | "sword" | "hanger" | "map-route";
 
 interface ModManifestBase {
     id: string;
