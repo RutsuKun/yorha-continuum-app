@@ -28,6 +28,7 @@ declare global {
       fsWriteBinary: (target: string, data: number[]) => Promise<void>;
       fsMkdir: (target: string) => Promise<void>;
       fsRemove: (target: string) => Promise<void>;
+      fsExtractZip: (zipPath: string, target: string) => Promise<void>;
       fsDownloadFile: (
         downloadId: string,
         url: string,

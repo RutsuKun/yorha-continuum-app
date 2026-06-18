@@ -1,11 +1,11 @@
 import { Button, Card, CardFooter, Image } from "@nextui-org/react";
-import { ModManifest } from "../interfaces";
+import { PlayableModManifest } from "../interfaces";
 import { useCallback } from "react";
 import { useAppContext } from "../context";
 import { SpatialNavigation, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 
 interface IBrowseCard {
-    manifest: ModManifest;
+    manifest: PlayableModManifest;
 }
 
 export default function BrowseCard({ manifest }: IBrowseCard) {
@@ -43,7 +43,7 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
                 src={image}
             />
             <CardFooter className="bottom-0 z-10 absolute justify-between items-center bg-white/40 border-zinc-100/20 border-t-1">
-                <h4 className="font-medium text-dark text-nier text-2xl !leading-6">{manifest.name}</h4>
+                <h4 className="font-medium text-dark text-nier text-2xl !leading-6 text-left">{manifest.name}</h4>
                 <Button
                     className="tab-button-dark"
                     color="primary"

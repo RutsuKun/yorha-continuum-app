@@ -1,5 +1,5 @@
 import * as dialog from '../electron/dialog.ts';
-import { Button, Card, CardBody, CardHeader, Checkbox } from '@nextui-org/react';
+import { Button, Card, CardBody, CardHeader } from '@nextui-org/react';
 import {
     IconCode,
     IconDeviceGamepad2,
@@ -22,6 +22,7 @@ import { useAppContext } from '../context.tsx';
 import { app as electronApp } from '../electron/api.ts';
 import { invoke } from '../electron/core.ts';
 import type { EnvironmentInfo } from '@shared/environment';
+import { isClassicModManifest } from '../hooks/use-manifests.tsx';
 
 interface ISettings {
     isEasterEggActive: boolean;
@@ -255,12 +256,16 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     const localeInfo = getLocaleInfo();
     const installedMods = (appConfig?.installed.mods ?? []).map((installedMod) => {
         const manifest = manifests.find((manifest) => manifest.id === installedMod.id);
-        const variation = manifest?.variations.find((variation) => variation.id === installedMod.variation);
+        const variation = isClassicModManifest(manifest)
+            ? manifest.variations.find((variation) => variation.id === installedMod.variation)
+            : null;
 
         return {
             ...installedMod,
             name: manifest?.name ?? installedMod.id,
-            variationName: variation?.name ?? installedMod.variation
+            variationName: variation?.name ?? (
+                isClassicModManifest(manifest) ? installedMod.variation : null
+            )
         };
     });
     const installedLaunchers = (appConfig?.installed.launchers ?? []).map((installedLauncher) => {
@@ -539,8 +544,8 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                             size="lg"
                             isIconOnly
                             radius="sm"
-                            title="Select game executable"
-                            aria-label="Select game executable"
+                            title="Toggle run all mods"
+                            aria-label="Toggle run all mods"
                             onPress={() => setRunAllMods(!appConfig?.run_all_mods)}
                         >
                             {appConfig?.run_all_mods ? <IconToggleRightFilled size={24} /> : <IconToggleLeft size={24} />}

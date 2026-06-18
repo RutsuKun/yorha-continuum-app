@@ -365,6 +365,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   fsWriteBinary: (target: string, data: number[]) => ipcRenderer.invoke("fs:writeFile", target, data),
   fsMkdir: (target: string) => ipcRenderer.invoke("fs:mkdir", target),
   fsRemove: (target: string) => ipcRenderer.invoke("fs:remove", target),
+  fsExtractZip: (zipPath: string, target: string) => ipcRenderer.invoke("fs:extractZip", zipPath, target),
   fsDownloadFile: (
     downloadId: string,
     url: string,

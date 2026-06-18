@@ -73,6 +73,10 @@ export async function remove(path: string): Promise<void> {
   return window.electronAPI.fsRemove(path);
 }
 
+export async function extractZip(zipPath: string, target: string): Promise<void> {
+  return window.electronAPI.fsExtractZip(zipPath, target);
+}
+
 export async function downloadFile(path: string, url: string, onProgress: DownloadProgressHandler): Promise<void> {
   const id = createDownloadId();
   const [requestUrl, requestInit] = withFreshReleaseRequest(url);

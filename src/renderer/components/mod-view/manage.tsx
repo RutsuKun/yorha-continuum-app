@@ -1,6 +1,6 @@
 import { IconArrowDown, IconCpu, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "@renderer/config";
-import { Manifest, LauncherManifest, ModManifest, ModManifestVariation } from "@renderer/interfaces"
+import { Manifest, LauncherManifest, ModManifestVariation, PlayableModManifest } from "@renderer/interfaces"
 import { Button, ButtonGroup, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import SpatialButton from "@components/spatial-button";
@@ -9,6 +9,7 @@ import { DownloadProgress } from ".";
 import { invoke } from "@electron/core";
 import { toast } from "sonner";
 import { ReactNode, useCallback, useMemo, useState } from "react";
+import { getManifestLauncherId, isClassicModManifest } from "@/renderer/hooks/use-manifests";
 
 function getFileName(filePath: string): string {
     return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
@@ -38,8 +39,8 @@ const DownloadProgressIndicator = ({ progress }: { progress: DownloadProgress | 
 };
 
 interface Props {
-    manifest: ModManifest;
-    variation: ModManifestVariation;
+    manifest: PlayableModManifest;
+    variation: ModManifestVariation | null;
     appConfig: AppConfig;
     gamePath: string;
     hasUpdate: boolean;
@@ -52,10 +53,15 @@ interface Props {
     canRunGame: boolean;
     isGameOpened: boolean;
     getLauncherById: (id: string) => LauncherManifest;
-    onAction: (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => Promise<void>;
+    onAction: (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation | null, appConfig: AppConfig) => Promise<void>;
     runGame: (launcher: string, extraLauncherArgs?: string[]) => void;
     openSettings: () => void;
 }
+
+const hasInstallableManifest = (manifest: PlayableModManifest) => (
+    isClassicModManifest(manifest) ? manifest.variations.length > 0 : true
+);
+
 export default function ModViewManage({
     manifest,
     variation,
@@ -82,7 +88,8 @@ export default function ModViewManage({
     });
 
     const createDesktopShortcut = useCallback(async () => {
-        const launcher = variation ? getLauncherById(variation.launcher) : null;
+        const launcherId = manifest ? getManifestLauncherId(manifest, variation) : null;
+        const launcher = launcherId ? getLauncherById(launcherId) : null;
 
         if (!launcher || !manifest?.id || !gamePath) {
             toast.error("Install the mod and set the game path first");
@@ -122,7 +129,7 @@ export default function ModViewManage({
             return null
         }
 
-        if (!manifest.variations.length) {
+        if (!hasInstallableManifest(manifest)) {
             return <IconInfoSmall className='transition-all' size={36} />;
         }
 
@@ -143,7 +150,7 @@ export default function ModViewManage({
             return null
         }
 
-        if (manifest.variations.length) {
+        if (hasInstallableManifest(manifest)) {
             if (installedMod && installedLauncher) {
                 if ((hasUpdate || hasLauncherUpdate)) {
                     return isDownloading ? "Updating" : "Update"
@@ -164,7 +171,9 @@ export default function ModViewManage({
             return;
         }
 
-        if (installedMod && installedLauncher && variation) {
+        const launcherId = getManifestLauncherId(manifest, variation);
+
+        if (installedMod && installedLauncher && launcherId) {
             if (hasUpdate) {
                 void onAction('update', manifest, variation, appConfig);
                 return;
@@ -176,15 +185,22 @@ export default function ModViewManage({
             }
 
             if (canRunGame) {
-                const launcherArgs = appConfig.run_all_mods ? [] : ["--only", getFileName(manifest.file)];
-                runGame(variation.launcher, launcherArgs);
+                const launcherArgs = isClassicModManifest(manifest) && !appConfig.run_all_mods
+                    ? ["--only", getFileName(manifest.file)]
+                    : [];
+                runGame(launcherId, launcherArgs);
             }
 
             return;
         }
 
-        if (manifest.variations[0]) {
+        if (isClassicModManifest(manifest) && manifest.variations[0]) {
             void onAction("install", manifest, manifest.variations[0], appConfig);
+            return;
+        }
+
+        if (!isClassicModManifest(manifest)) {
+            void onAction("install", manifest, null, appConfig);
         }
     }, [
         appConfig,
@@ -263,7 +279,7 @@ export default function ModViewManage({
                                     ) : null
                                     }
 
-                                    {appConfig && manifest && variation ? (
+                                    {appConfig && manifest && isClassicModManifest(manifest) && variation ? (
                                         <>
                                             {installedLauncher ? (<Divider className="bg-dark opacity-30" />) : null}
                                             <div
@@ -273,6 +289,18 @@ export default function ModViewManage({
                                                 <div
                                                     className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
                                                     Variation: {variation.name} {installedMod.version}
+                                                </div>
+                                            </div>
+                                        </>
+                                    ) : appConfig && manifest && !isClassicModManifest(manifest) && installedMod ? (
+                                        <>
+                                            {installedLauncher ? (<Divider className="bg-dark opacity-30" />) : null}
+                                            <div
+                                                className='flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md'>
+                                                <IconGitBranch size={20} style={{ flexShrink: "0" }} />
+                                                <div
+                                                    className='overflow-hidden text-sm text-ellipsis whitespace-nowrap'>
+                                                    Mod: {installedMod.version}
                                                 </div>
                                             </div>
                                         </>
@@ -328,7 +356,7 @@ export default function ModViewManage({
                                     </DropdownTrigger>
                                     <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
                                         {
-                                            manifest.variations.length > 1 && variation ? (
+                                            isClassicModManifest(manifest) && manifest.variations.length > 1 && variation ? (
                                                 <DropdownSection
                                                     title="Switch to"
                                                     classNames={{

@@ -1,11 +1,11 @@
 import { IconHome, IconVideo } from "@tabler/icons-react";
-import { LauncherManifest, Manifest, ManifestRelease, ModManifest, ModManifestVariation } from "@renderer/interfaces";
+import { LauncherManifest, Manifest, ManifestRelease, ModManifestVariation, PlayableModManifest } from "@renderer/interfaces";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Chip } from "@nextui-org/react";
 import { useAppContext } from "@renderer/context";
 import { OnProgressFn } from "@hooks/use-app-data";
 import { AppConfig } from "@renderer/config";
-import { fetchRelease } from "@hooks/use-manifests";
+import { fetchRelease, getManifestLauncherId, isClassicModManifest } from "@hooks/use-manifests";
 import ModViewNavigation from "./navigation";
 import ModViewManifestLinks from "./navigation/manifest-links";
 import ModViewManage from "./manage";
@@ -28,7 +28,7 @@ const waitForNextFrame = () => new Promise<void>((resolve) => {
 });
 
 interface IModView {
-    manifest: ModManifest;
+    manifest: PlayableModManifest;
     isGameInitializing: boolean;
     isGameOpened: boolean;
     isLoading: boolean;
@@ -71,15 +71,23 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
             return null;
         }
 
+        if (!isClassicModManifest(manifest)) {
+            return null;
+        }
+
         return manifest.variations.find((v) => v.id === installedMod.variation) ?? null
     }, [installedMod, manifest]);
 
     const installedLauncher = useMemo(() => {
-        if (!appConfig || !manifest || !variation) {
+        if (!appConfig || !manifest) {
             return null;
         }
 
-        return appConfig.installed.launchers.find((m) => m.id === variation.launcher) ?? null
+        const launcherId = getManifestLauncherId(manifest, variation);
+
+        return launcherId
+            ? appConfig.installed.launchers.find((m) => m.id === launcherId) ?? null
+            : null;
     }, [manifest, variation, appConfig, appConfig?.installed]);
 
     const hasLauncherUpdate = useMemo(() => {
@@ -93,23 +101,25 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     }, [getLauncherById, installedLauncher, launcherRelease]);
 
     const hasUpdate = useMemo(() => {
-        if (!installedMod || !variation || !release) {
+        if (!installedMod || !release) {
             return false;
         }
 
         return installedMod.version !== release.version
-    }, [installedMod, release, variation]);
+    }, [installedMod, release]);
 
     const canRunGame = useMemo(() => !isLoading && !isGameInitializing && !isDownloading && !isUninstalling && !isGameOpened && !!gamePath, [isLoading, isGameInitializing, isDownloading, isUninstalling, isGameOpened, gamePath]);
 
     // const osType = useOsType();
 
     const launcher = useMemo(() => {
-        if (!manifest || !appConfig || !variation) {
+        if (!manifest || !appConfig) {
             return null;
         }
 
-        return getLauncherById(variation.launcher);
+        const launcherId = getManifestLauncherId(manifest, variation);
+
+        return launcherId ? getLauncherById(launcherId) : null;
     }, [appConfig, getLauncherById, manifest, variation]);
 
     const onDownloadProgress = useCallback<OnProgressFn>((percent, downloaded, total) => {
@@ -125,7 +135,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         });
     }, []);
 
-    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation, appConfig: AppConfig) => {
+    const onAction = useCallback(async (action: 'install' | 'uninstall' | 'update', manifest: Manifest, variation: ModManifestVariation | null, appConfig: AppConfig) => {
         try {
             setLoading(true);
 
@@ -218,14 +228,28 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     }, []);
 
     useEffect(() => {
-        if (!variation) {
+        if (!manifest) {
             setRelease(null);
             setLauncherRelease(null);
             return;
         }
 
-        void fetchModRelease(variation);
-    }, [fetchModRelease, variation]);
+        if (isClassicModManifest(manifest)) {
+            if (!variation) {
+                setRelease(null);
+                setLauncherRelease(null);
+                return;
+            }
+
+            void fetchModRelease(variation);
+            return;
+        }
+
+        void fetchRelease(manifest.release).then(setRelease).catch((error) => {
+            console.error("[MOD VIEW] fetchModRelease error", error);
+            setRelease(null);
+        });
+    }, [fetchModRelease, manifest, variation]);
 
     useEffect(() => {
         if (!launcher) {
@@ -304,16 +328,16 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                                                             <span className='font-bold text-center' style={{ fontSize: "8px" }}>Mod</span>
                                                             <pre style={{ fontSize: "8px" }}>
                                                                 ID: {manifest?.id} <br />
-                                                                FILE: {manifest?.file} <br />
+                                                                {isClassicModManifest(manifest) ? <>FILE: {manifest.file} <br /></> : <>FOLDER: {manifest.folder} <br /></>}
                                                             </pre>
                                                         </div>
 
                                                         <div className='flex flex-col flex-1 bg-light p-1 rounded-lg overflow-auto text-dark'>
                                                             <span className='font-bold text-center' style={{ fontSize: "8px" }}>Variation</span>
                                                             <pre style={{ fontSize: "8px" }}>
-                                                                ID: {variation?.id} <br />
-                                                                NAME: {variation?.name} <br />
-                                                                LAUNCHER: {variation?.launcher}<br />
+                                                                ID: {variation?.id ?? "n/a"} <br />
+                                                                NAME: {variation?.name ?? "n/a"} <br />
+                                                                LAUNCHER: {getManifestLauncherId(manifest, variation)}<br />
                                                             </pre>
                                                         </div>
 

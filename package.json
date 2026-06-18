@@ -23,6 +23,7 @@
     "@sentry/react": "^8.28.0",
     "@sentry/vite-plugin": "^2.22.4",
     "@tabler/icons-react": "^3.36.1",
+    "adm-zip": "^0.5.17",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
     "electron-updater": "^6.8.3",
@@ -36,6 +37,7 @@
     "tailwind-merge": "^1.14.0"
   },
   "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
     "@types/node": "^22.5.4",
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",

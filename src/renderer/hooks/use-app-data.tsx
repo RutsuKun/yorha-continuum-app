@@ -6,13 +6,15 @@ import {
     writeTextFile,
     mkdir,
     rename,
-    downloadFile
+    downloadFile,
+    extractZip
 } from './../electron/fs';
 import {
     Manifest,
     LauncherManifest,
     ModManifest,
-    ModManifestVariation
+    ModManifestVariation,
+    PlayableModManifest
 } from '../interfaces';
 import { homeDir, resolve } from '../electron/path';
 import { invoke } from '../electron/core';
@@ -23,7 +25,7 @@ import {
     useMemo,
     useState
 } from 'react';
-import { fetchRelease } from './use-manifests';
+import { fetchRelease, isClassicModManifest, isLauncherManifest, isNamsModManifest } from './use-manifests';
 import { core } from '../electron/api';
 import * as os from '../electron/os';
 
@@ -33,10 +35,13 @@ const LEGACY_APP_FOLDER = "nao-app";
 const LEGACY_CONFIG_FILE_NAME = "nier-automata-config.json";
 const LEGACY_MODS_FOLDER = "mods";
 const PLUGINS_FOLDER = "plugins";
+const DOWNLOADS_FOLDER = "downloads";
+const NAMS_FOLDER = "nams";
+const NAMS_MODS_FOLDER = "mods";
 
 interface Props {
     init: boolean;
-    manifests: ModManifest[];
+    manifests: PlayableModManifest[];
     launchers: LauncherManifest[];
 }
 
@@ -88,6 +93,40 @@ const requirePath = (path: string | undefined, label: string) => {
     }
 
     return path;
+};
+
+const requireVariation = (manifest: ModManifest, variation: ModManifestVariation | null) => {
+    if (!variation) {
+        throw new Error(`Variation is required for ${manifest.id}`);
+    }
+
+    return variation;
+};
+
+const requireSafeFolderName = (folder: string) => {
+    const value = folder.trim();
+
+    if (!value || value === "." || value === ".." || /[\\/]/.test(value)) {
+        throw new Error(`Invalid NAMS mod folder: ${folder}`);
+    }
+
+    return value;
+};
+
+const getReleaseUrl = (manifest: Manifest, variation: ModManifestVariation | null) => {
+    if (isClassicModManifest(manifest)) {
+        return requireVariation(manifest, variation).release;
+    }
+
+    return manifest.release;
+};
+
+const getDownloadUrl = (manifest: Manifest, variation: ModManifestVariation | null) => {
+    if (isClassicModManifest(manifest)) {
+        return requireVariation(manifest, variation).url;
+    }
+
+    return manifest.url;
 };
 
 export default function useAppData({ init, manifests, launchers }: Props) {
@@ -285,24 +324,30 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }, [findGamePath, setGamePath]);
 
     const installMod = useCallback(async (
-        mod: Manifest,
+        manifest: Manifest,
         variation: ModManifestVariation | null,
         sourceConfig: AppConfig,
         onProgress: OnProgressFn
     ) => {
-        const targetDirectory = mod.type === "mod"
+        const targetDirectory = isClassicModManifest(manifest)
             ? requirePath(modsPath, "Mods path")
             : requirePath(appDataPath, "App data path");
         const configPath = requirePath(appConfigPath, "App config path");
-        const releaseUrl = mod.type === "mod" ? variation.release : mod.release;
-        const downloadUrl = mod.type === "mod" ? variation.url : mod.url;
+        const selectedVariation = isClassicModManifest(manifest) ? requireVariation(manifest, variation) : null;
+        const releaseUrl = getReleaseUrl(manifest, selectedVariation);
+        const downloadUrl = getDownloadUrl(manifest, selectedVariation);
         const release = await fetchRelease(releaseUrl);
-        const filePath = await resolve(targetDirectory, mod.file);
+        const filePath = isNamsModManifest(manifest)
+            ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
+            : await resolve(targetDirectory, manifest.file);
+        const namsModDirectory = isNamsModManifest(manifest)
+            ? await resolve(targetDirectory, NAMS_FOLDER, NAMS_MODS_FOLDER, requireSafeFolderName(manifest.folder))
+            : null;
         let nextConfig = cloneConfig(sourceConfig);
 
-        console.log('[INSTALL MOD] ', mod);
+        console.log('[INSTALL MOD] ', manifest);
         console.log('[INSTALL MOD] config ', sourceConfig);
-        console.log('[INSTALL MOD] type: ', mod.type);
+        console.log('[INSTALL MOD] type: ', manifest.type);
         console.log('[INSTALL MOD] release: ', release);
         console.log('[INSTALL MOD] file path: ', filePath);
         console.log('[INSTALL MOD] start download', downloadUrl);
@@ -319,16 +364,22 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             console.log('[INSTALL MOD] complete download');
             console.log('[INSTALL MOD] start install');
 
-            if (mod.type === "mod") {
+            if (namsModDirectory) {
+                await remove(namsModDirectory);
+                await extractZip(filePath, namsModDirectory);
+                await remove(filePath);
+            }
+
+            if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
                 nextConfig = {
                     ...nextConfig,
                     installed: {
                         launchers: nextConfig.installed.launchers,
                         mods: [
-                            ...nextConfig.installed.mods.filter((installedMod) => installedMod.id !== mod.id),
+                            ...nextConfig.installed.mods.filter((installedMod) => installedMod.id !== manifest.id),
                             {
-                                id: mod.id,
-                                variation: variation.id,
+                                id: manifest.id,
+                                variation: selectedVariation?.id ?? null,
                                 version: release.version
                             }
                         ]
@@ -338,15 +389,15 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 await saveAppConfig(configPath, nextConfig);
             }
 
-            if (mod.type === "launcher") {
+            if (isLauncherManifest(manifest)) {
                 nextConfig = {
                     ...nextConfig,
                     installed: {
                         mods: nextConfig.installed.mods,
                         launchers: [
-                            ...nextConfig.installed.launchers.filter((installedMod) => installedMod.id !== mod.id),
+                            ...nextConfig.installed.launchers.filter((installedMod) => installedMod.id !== manifest.id),
                             {
-                                id: mod.id,
+                                id: manifest.id,
                                 variation: null,
                                 version: release.version
                             }
@@ -357,15 +408,23 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 await saveAppConfig(configPath, nextConfig);
             }
 
-            if (mod.type === "mod" && variation.launcher) {
-                const launcher = getLauncherById(variation.launcher);
+            if (isClassicModManifest(manifest) && selectedVariation?.launcher) {
+                const launcher = getLauncherById(selectedVariation.launcher);
 
                 if (launcher) {
                     await installMod(launcher, null, nextConfig, onProgress);
                 }
             }
 
-            if (!mod.id.includes("launcher")) {
+            if (isNamsModManifest(manifest) && manifest.launcher) {
+                const launcher = getLauncherById(manifest.launcher);
+
+                if (launcher) {
+                    await installMod(launcher, null, nextConfig, onProgress);
+                }
+            }
+
+            if (!manifest.id.includes("launcher")) {
                 toast.success("Mod installed successfully");
             }
 
@@ -382,24 +441,30 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     ]);
 
     const updateMod = useCallback(async (
-        mod: Manifest,
+        manifest: Manifest,
         variation: ModManifestVariation | null,
         shouldUpdateLauncher: boolean,
         onProgress: OnProgressFn
     ) => {
-        const targetDirectory = mod.type === "mod"
+        const targetDirectory = isClassicModManifest(manifest)
             ? requirePath(modsPath, "Mods path")
             : requirePath(appDataPath, "App data path");
         const configPath = requirePath(appConfigPath, "App config path");
-        const releaseUrl = mod.type === "mod" ? variation.release : mod.release;
-        const downloadUrl = mod.type === "mod" ? variation.url : mod.url;
+        const selectedVariation = isClassicModManifest(manifest) ? requireVariation(manifest, variation) : null;
+        const releaseUrl = getReleaseUrl(manifest, selectedVariation);
+        const downloadUrl = getDownloadUrl(manifest, selectedVariation);
         const release = await fetchRelease(releaseUrl);
-        const filePath = await resolve(targetDirectory, mod.file);
+        const filePath = isNamsModManifest(manifest)
+            ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
+            : await resolve(targetDirectory, manifest.file);
+        const namsModDirectory = isNamsModManifest(manifest)
+            ? await resolve(targetDirectory, NAMS_FOLDER, NAMS_MODS_FOLDER, requireSafeFolderName(manifest.folder))
+            : null;
         let nextConfig = cloneConfig(appConfig);
 
-        console.log('[UPDATE MOD] ', mod);
+        console.log('[UPDATE MOD] ', manifest);
         console.log('[UPDATE MOD] config ', appConfig);
-        console.log('[UPDATE MOD] type: ', mod.type);
+        console.log('[UPDATE MOD] type: ', manifest.type);
         console.log('[UPDATE MOD] release: ', release);
         console.log('[UPDATE MOD] file path: ', filePath);
         console.log('[UPDATE MOD] start download', downloadUrl);
@@ -416,26 +481,32 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             console.log('[UPDATE MOD] complete download');
             console.log('[UPDATE MOD] start install');
 
-            if (mod.type === "mod") {
+            if (namsModDirectory) {
+                await remove(namsModDirectory);
+                await extractZip(filePath, namsModDirectory);
+                await remove(filePath);
+            }
+
+            if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
                 nextConfig = {
                     ...nextConfig,
                     installed: {
                         launchers: appConfig.installed.launchers,
                         mods: appConfig.installed.mods.map((installedMod) => (
-                            installedMod.id === mod.id
-                                ? { ...installedMod, version: release.version, variation: variation.id }
+                            installedMod.id === manifest.id
+                                ? { ...installedMod, version: release.version, variation: selectedVariation?.id ?? null }
                                 : installedMod
                         ))
                     }
                 };
             }
 
-            if (mod.type === "launcher") {
+            if (isLauncherManifest(manifest)) {
                 nextConfig = {
                     ...nextConfig,
                     installed: {
                         launchers: appConfig.installed.launchers.map((installedMod) => (
-                            installedMod.id === mod.id
+                            installedMod.id === manifest.id
                                 ? { ...installedMod, version: release.version, variation: null }
                                 : installedMod
                         )),
@@ -446,15 +517,23 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
             await saveAppConfig(configPath, nextConfig);
 
-            if (mod.type === "mod" && variation.launcher && shouldUpdateLauncher) {
-                const launcher = getLauncherById(variation.launcher);
+            if (isClassicModManifest(manifest) && selectedVariation?.launcher && shouldUpdateLauncher) {
+                const launcher = getLauncherById(selectedVariation.launcher);
 
                 if (launcher) {
                     await installMod(launcher, null, nextConfig, onProgress);
                 }
             }
 
-            if (!mod.id.includes("launcher")) {
+            if (isNamsModManifest(manifest) && manifest.launcher && shouldUpdateLauncher) {
+                const launcher = getLauncherById(manifest.launcher);
+
+                if (launcher) {
+                    await installMod(launcher, null, nextConfig, onProgress);
+                }
+            }
+
+            if (!manifest.id.includes("launcher")) {
                 toast.success("Mod updated successfully");
             }
         } catch (error) {
@@ -473,60 +552,71 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     ]);
 
     const uninstallMod = useCallback(async (
-        mod: Manifest,
+        manifest: Manifest,
         variation: ModManifestVariation | null,
         sourceConfig: AppConfig
     ) => {
-        const targetDirectory = mod.type === "mod"
+        const targetDirectory = isClassicModManifest(manifest)
             ? requirePath(modsPath, "Mods path")
             : requirePath(appDataPath, "App data path");
         const configPath = requirePath(appConfigPath, "App config path");
-        const fileToRemove = await resolve(targetDirectory, mod.file);
+        const fileToRemove = isNamsModManifest(manifest)
+            ? await resolve(targetDirectory, NAMS_FOLDER, NAMS_MODS_FOLDER, requireSafeFolderName(manifest.folder))
+            : await resolve(targetDirectory, manifest.file);
+        const launcherId = isClassicModManifest(manifest)
+            ? variation?.launcher
+            : isNamsModManifest(manifest)
+                ? manifest.launcher
+                : null;
         let nextConfig = cloneConfig(sourceConfig);
 
-        console.log('[UNINSTALL MOD] ', mod);
+        console.log('[UNINSTALL MOD] ', manifest);
         console.log('[UNINSTALL MOD] config ', sourceConfig);
-        console.log('[UNINSTALL MOD] type: ', mod.type);
+        console.log('[UNINSTALL MOD] type: ', manifest.type);
         console.log('[UNINSTALL MOD] fileToRemove path: ', fileToRemove);
         console.log('[UNINSTALL MOD] start uninstall');
 
         try {
             await remove(fileToRemove);
 
-            if (mod.type === "mod") {
+            if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
                 nextConfig = {
                     ...nextConfig,
                     installed: {
                         launchers: nextConfig.installed.launchers,
-                        mods: nextConfig.installed.mods.filter((installedMod) => installedMod.id !== mod.id)
+                        mods: nextConfig.installed.mods.filter((installedMod) => installedMod.id !== manifest.id)
                     }
                 };
             }
 
-            if (mod.type === "launcher") {
+            if (isLauncherManifest(manifest)) {
                 nextConfig = {
                     ...nextConfig,
                     installed: {
                         mods: nextConfig.installed.mods,
-                        launchers: nextConfig.installed.launchers.filter((installedMod) => installedMod.id !== mod.id)
+                        launchers: nextConfig.installed.launchers.filter((installedMod) => installedMod.id !== manifest.id)
                     }
                 };
             }
 
             await saveAppConfig(configPath, nextConfig);
 
-            if (mod.type === "mod" && variation?.launcher) {
+            if (launcherId) {
                 const otherInstalledModsWithLauncher = manifests
                     .filter((manifest) => sourceConfig.installed.mods.find((installedMod) => installedMod.id === manifest.id))
                     .filter((manifest) => (
-                        manifest.id !== mod.id &&
-                        manifest.variations.some((manifestVariation) => manifestVariation.launcher === variation.launcher)
+                        manifest.id !== manifest.id &&
+                        (
+                            isClassicModManifest(manifest)
+                                ? manifest.variations.some((manifestVariation) => manifestVariation.launcher === launcherId)
+                                : manifest.launcher === launcherId
+                        )
                     ));
 
                 console.log("otherInstalledModsWithLauncher", otherInstalledModsWithLauncher);
 
                 if (!otherInstalledModsWithLauncher.length) {
-                    const launcher = getLauncherById(variation.launcher);
+                    const launcher = getLauncherById(launcherId);
 
                     if (launcher) {
                         await uninstallMod(launcher, variation, nextConfig);
@@ -534,7 +624,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
                 }
             }
 
-            if (!mod.id.includes("launcher")) {
+            if (!manifest.id.includes("launcher")) {
                 toast.success("Mod uninstalled successfully");
             }
         } catch (error) {
@@ -552,7 +642,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     ]);
 
     const checkChecksumMod = useCallback(async (mod: Manifest) => {
-        if (mod.type === "mod") {
+        if (isClassicModManifest(mod)) {
             const filePath = await resolve(requirePath(modsPath, "Mods path"), mod.file);
 
             console.log('[CHECK CHECKSUM MOD] file path: ', filePath);
@@ -560,8 +650,21 @@ export default function useAppData({ init, manifests, launchers }: Props) {
             console.log('[CHECK CHECKSUM MOD] complete');
         }
 
+        if (isNamsModManifest(mod)) {
+            const filePath = await resolve(
+                requirePath(appDataPath, "App data path"),
+                NAMS_FOLDER,
+                NAMS_MODS_FOLDER,
+                requireSafeFolderName(mod.folder)
+            );
+
+            console.log('[CHECK CHECKSUM MOD] file path: ', filePath);
+            console.log('[CHECK CHECKSUM MOD] start');
+            console.log('[CHECK CHECKSUM MOD] complete');
+        }
+
         return true;
-    }, [modsPath]);
+    }, [appDataPath, modsPath]);
 
     const gamePath = useMemo(() => appConfig ? appConfig.gamePath : null, [appConfig]);
     const winePath = useMemo(() => appConfig ? appConfig.winePath : null, [appConfig]);

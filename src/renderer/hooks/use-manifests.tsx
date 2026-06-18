@@ -1,5 +1,5 @@
 import { fetch as electronFetch } from '../electron/http';
-import { Manifest, ManifestRelease, LauncherManifest, ModManifest } from '../interfaces';
+import { Manifest, ManifestRelease, LauncherManifest, PlayableModManifest, ModManifest, NamsModManifest, ModManifestVariation } from '../interfaces';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { core } from '../electron/api';
 import { withFreshReleaseRequest } from '../utils/release-fetch';
@@ -18,13 +18,21 @@ export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     return response.json();
 }
 
+export const isClassicModManifest = (manifest: Manifest): manifest is ModManifest => manifest.type === "mod";
+export const isNamsModManifest = (manifest: Manifest): manifest is NamsModManifest => manifest.type === "nams-mod";
+export const isLauncherManifest = (manifest: Manifest): manifest is LauncherManifest => manifest.type === "launcher";
+export const getManifestLauncherId = (
+    manifest: PlayableModManifest,
+    variation: ModManifestVariation | null
+) => isClassicModManifest(manifest) ? variation?.launcher ?? null : manifest.launcher;
+
 export default function useManifests() {
     const [manifestsState, setManifestsState] = useState<"loading" | "fetched" | "error">("loading");
-    const [manifests, setManifests] = useState<ModManifest[]>([]);
+    const [manifests, setManifests] = useState<PlayableModManifest[]>([]);
     const [launchers, setLaunchers] = useState<LauncherManifest[]>([]);
 
     const fetchManifestsList = useCallback(async (): Promise<Manifest[]> => {
-        const [requestUrl, requestInit] = withFreshReleaseRequest(`https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json`, { method: "GET" });
+        const [requestUrl, requestInit] = withFreshReleaseRequest(`https://gitlab.yasupa.de/nams/releases/-/raw/v5-temp/manifests.json`, { method: "GET" });
         const response = await fetch(requestUrl, requestInit);
 
         if (!response.ok) {
@@ -44,8 +52,8 @@ export default function useManifests() {
         try {
             const list = await fetchManifestsList();
 
-            setManifests(list.filter((item): item is ModManifest => item.type === "mod"));
-            setLaunchers(list.filter((item): item is LauncherManifest => item.type === "launcher"));
+            setManifests(list.filter((item): item is PlayableModManifest => isClassicModManifest(item) || isNamsModManifest(item)));
+            setLaunchers(list.filter((item): item is LauncherManifest => isLauncherManifest(item)));
             setManifestsState("fetched");
 
             console.log('[useManifests] fetchManifests allManifests: ', list);

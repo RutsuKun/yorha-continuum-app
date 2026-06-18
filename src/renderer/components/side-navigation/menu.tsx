@@ -2,9 +2,10 @@ import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-naviga
 import { Skeleton } from "@nextui-org/react";
 import { useContext } from "react";
 import { AppContext } from "@renderer/context";
-import { IconCodeDots, IconLayoutGridFilled, IconSettingsFilled, IconSwords } from "@tabler/icons-react";
+import { IconCodeDots, IconError404, IconLayoutGridFilled, IconSettingsFilled, IconSword, IconSwords } from "@tabler/icons-react";
 import SideNavigationMenuButton from "./button";
 import { getButtonDPadY } from "@services/spatial-navigation";
+import { ModIcon } from "@/renderer/interfaces";
 
 interface IBrowsePage {
     isLoading: boolean;
@@ -25,24 +26,22 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
         gamepad
     } = useContext(AppContext);
 
+    const getIcon = (icon: ModIcon) => {
+        switch (icon) {
+            case "swords":
+                return <IconSwords />
+            case "code-dots":
+                return <IconCodeDots />
+            case "sword":
+                return <IconSword />
+            default:
+                return <IconError404 />;
+        }
+    }
+
     return (
         <FocusContext.Provider value={focusKey}>
             <div className="wrapper" ref={ref}>
-
-                {/* <Button
-    className={classNames("nav-button", {
-        active: currentTab === "home" ? "active" : null
-    })}
-    variant="solid"
-    isDisabled={isLoading}
-    onPress={() => setCurrentTab("home")}
-    key="nav-home"
-    radius='sm'
-    title="Home"
->
-    <IconHomeFilled />
-</Button> */}
-
                 <SideNavigationMenuButton
                     icon={<IconLayoutGridFilled />}
                     title="Browse mods"
@@ -56,7 +55,7 @@ export default function SideNavigationMenu({ isLoading }: IBrowsePage) {
                 {
                     manifests.length ? manifests.map((manifest) => (
                         <SideNavigationMenuButton
-                            icon={manifest.id === "nao-pvp" ? <IconSwords /> : <IconCodeDots />}
+                            icon={getIcon(manifest.icon)}
                             title={manifest.name}
                             isActive={currentTab === `mod-${manifest.id}`}
                             isDisabled={isLoading}

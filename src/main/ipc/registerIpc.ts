@@ -15,6 +15,7 @@ import type { GameStatusMonitor } from "../game/statusMonitor";
 import { initIpcServer, type IpcCommand } from "./udpIpc";
 import type { WindowManager } from "../windows/windowManager";
 import { EnvironmentInfo } from "@/types/environment";
+import AdmZip from "adm-zip";
 
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
@@ -52,7 +53,7 @@ function getEnvironmentInfo(): EnvironmentInfo {
 }
 
 const NO_CACHE_RELEASES_HOST = "releases.yasupa.de";
-const NO_CACHE_MANIFESTS_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json";
+const NO_CACHE_MANIFESTS_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v5-temp/manifests.json";
 const CACHE_BUSTER_PARAM = "_t";
 const DOWNLOAD_PROGRESS_INTERVAL = 150;
 
@@ -84,6 +85,85 @@ function withFreshReleaseRequest(url: string, init: DownloadFileRequestInit = {}
       cache: "no-store"
     }
   ];
+}
+
+function getZipEntryPathParts(entryName: string): string[] {
+  return entryName.replace(/\\/g, "/").split("/").filter(Boolean);
+}
+
+function getSingleRootFolderToStrip(zip: AdmZip, targetRoot: string): string | null {
+  const rootFolders = new Set<string>();
+
+  for (const entry of zip.getEntries()) {
+    const parts = getZipEntryPathParts(entry.entryName);
+
+    if (!parts.length) {
+      continue;
+    }
+
+    rootFolders.add(parts[0]);
+
+    if (rootFolders.size > 1) {
+      return null;
+    }
+  }
+
+  const [rootFolder] = [...rootFolders];
+  const targetFolder = path.basename(targetRoot);
+
+  return rootFolder && rootFolder.toLowerCase() === targetFolder.toLowerCase()
+    ? rootFolder
+    : null;
+}
+
+function getZipEntryTarget(targetRoot: string, entryName: string, rootFolderToStrip: string | null): string | null {
+  const normalizedEntryName = entryName.replace(/\\/g, "/");
+
+  if (path.posix.isAbsolute(normalizedEntryName) || path.win32.isAbsolute(normalizedEntryName)) {
+    throw new Error(`Zip entry uses an absolute path: ${entryName}`);
+  }
+
+  const parts = getZipEntryPathParts(normalizedEntryName);
+  const targetParts = rootFolderToStrip && parts[0]?.toLowerCase() === rootFolderToStrip.toLowerCase()
+    ? parts.slice(1)
+    : parts;
+
+  if (!targetParts.length) {
+    return null;
+  }
+
+  const entryTarget = path.resolve(targetRoot, ...targetParts);
+  const relativePath = path.relative(targetRoot, entryTarget);
+
+  if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
+    throw new Error(`Zip entry escapes target directory: ${entryName}`);
+  }
+
+  return entryTarget;
+}
+
+async function extractZip(zipPath: string, targetDirectory: string): Promise<void> {
+  const targetRoot = path.resolve(targetDirectory);
+  const zip = new AdmZip(zipPath);
+  const rootFolderToStrip = getSingleRootFolderToStrip(zip, targetRoot);
+
+  await fs.mkdir(targetRoot, { recursive: true });
+
+  for (const entry of zip.getEntries()) {
+    const entryTarget = getZipEntryTarget(targetRoot, entry.entryName, rootFolderToStrip);
+
+    if (!entryTarget) {
+      continue;
+    }
+
+    if (entry.isDirectory) {
+      await fs.mkdir(entryTarget, { recursive: true });
+      continue;
+    }
+
+    await fs.mkdir(path.dirname(entryTarget), { recursive: true });
+    await fs.writeFile(entryTarget, entry.getData());
+  }
 }
 
 export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutLaunchMod }: RegisterIpcOptions): void {
@@ -169,6 +249,7 @@ export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutL
   ipcMain.handle("fs:writeTextFile", async (_event, target: string, data: string) => fs.writeFile(target, data, "utf8"));
   ipcMain.handle("fs:writeFile", async (_event, target: string, data: number[]) => fs.writeFile(target, Buffer.from(data)));
   ipcMain.handle("fs:remove", async (_event, target: string) => fs.rm(target, { recursive: true, force: true }));
+  ipcMain.handle("fs:extractZip", async (_event, zipPath: string, target: string) => extractZip(zipPath, target));
   ipcMain.handle("fs:downloadFile", async (
     event,
     downloadId: string,

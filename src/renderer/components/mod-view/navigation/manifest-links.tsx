@@ -1,7 +1,7 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import classNames from "classnames";
 import { Button, Modal, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
-import { ModManifest, ModManifestModal } from "@renderer/interfaces";
+import { ModManifestModal, PlayableModManifest } from "@renderer/interfaces";
 import { IconBook, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconInfoCircle, IconX, ReactNode } from "@tabler/icons-react";
 import * as shell from "@electron/shell"
 import SpatialButton from "@components/spatial-button";
@@ -10,7 +10,7 @@ import { AppContext } from "@renderer/context";
 import { getButtonDPadX } from "@services/spatial-navigation";
 
 interface Props {
-    manifest: ModManifest;
+    manifest: PlayableModManifest;
 }
 
 export default function ModViewManifestLinks({ manifest }: Props) {

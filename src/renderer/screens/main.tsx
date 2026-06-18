@@ -39,11 +39,21 @@ import Settings from '@components/settings';
 import SideNavigation from '@components/side-navigation';
 import { ElectronWindow } from '@electron/windows';
 import { useUpdater } from '@hooks/use-updater';
-import { fetchRelease } from '@hooks/use-manifests';
+import { fetchRelease, isClassicModManifest } from '@hooks/use-manifests';
 
 function getFileName(filePath: string): string {
     return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
 }
+
+const requireSafeFolderName = (folder: string) => {
+    const value = folder.trim();
+
+    if (!value || value === "." || value === ".." || /[\\/]/.test(value)) {
+        throw new Error(`Invalid NAMS mod folder: ${folder}`);
+    }
+
+    return value;
+};
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);
@@ -294,25 +304,30 @@ export default function MainScreen() {
                 return;
             }
 
-            const variation = manifest.variations.find((item) => item.id === installedMod.variation);
+            const variation = isClassicModManifest(manifest)
+                ? manifest.variations.find((item) => item.id === installedMod.variation) ?? null
+                : null;
 
-            if (!variation) {
+            if (isClassicModManifest(manifest) && !variation) {
                 toast.error("Installed mod variation is not available");
                 return;
             }
 
-            const launcher = getLauncherById(variation.launcher);
-            const installedLauncher = appConfig.installed.launchers.find((item) => item.id === variation.launcher);
+            const launcherId = isClassicModManifest(manifest) ? variation.launcher : manifest.launcher;
+            const launcher = getLauncherById(launcherId);
+            const installedLauncher = appConfig.installed.launchers.find((item) => item.id === launcherId);
 
             if (!launcher || !installedLauncher) {
                 toast.error("Install this mod's launcher before launching from a shortcut");
                 return;
             }
 
-            const modPath = await resolve(modsPath, manifest.file);
+            const modPath = isClassicModManifest(manifest)
+                ? await resolve(modsPath, manifest.file)
+                : null;
             const launcherPath = await resolve(appDataPath, launcher.file);
 
-            if (!(await exists(modPath))) {
+            if (modPath && !(await exists(modPath))) {
                 toast.error("Installed mod files are missing. Reinstall or update the mod first");
                 return;
             }
@@ -323,7 +338,7 @@ export default function MainScreen() {
             }
 
             const [modRelease, launcherRelease] = await Promise.all([
-                fetchRelease(variation.release),
+                fetchRelease(isClassicModManifest(manifest) ? variation.release : manifest.release),
                 fetchRelease(launcher.release)
             ]);
 
@@ -337,7 +352,10 @@ export default function MainScreen() {
                 return;
             }
 
-            await runGame(variation.launcher, ["--only", getFileName(manifest.file)]);
+            await runGame(
+                launcherId,
+                isClassicModManifest(manifest) ? ["--only", getFileName(manifest.file)] : []
+            );
         } catch (error) {
             console.error("[LAUNCH MOD SHORTCUT] error", error);
             toast.error(error instanceof Error ? error.message : "Could not launch this mod from the shortcut");

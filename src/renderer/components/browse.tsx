@@ -1,9 +1,9 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import { ModManifest } from "../interfaces";
+import { PlayableModManifest } from "../interfaces";
 import BrowseCard from "./browse-card";
 
 interface IBrowsePage {
-    manifests: ModManifest[];
+    manifests: PlayableModManifest[];
 }
 
 export default function Browse({ manifests }: IBrowsePage) {

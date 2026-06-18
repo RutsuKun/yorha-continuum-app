@@ -3,10 +3,24 @@ export type ControllerType =
     | "dualshock"
     | "dualsense"
     | "nintendo"
-    | "generic"
+    | "generic";
+
+export type ModIcon = "swords" | "code-dots" | "sword";
 
 interface ModManifestBase {
     id: string;
+}
+
+interface ModDisplayManifestBase extends ModManifestBase {
+    name: string;
+    description: string;
+    icon?: ModIcon;
+    assets: {
+        logo: string | null;
+        backgroundImage: string | null;
+        videos: ModManifestAssetVideo[];
+    };
+    links: ModManifestLinkType[];
 }
 
 export interface LauncherManifest extends ModManifestBase {
@@ -16,26 +30,20 @@ export interface LauncherManifest extends ModManifestBase {
     url: string;
 }
 
-export interface ModManifest extends ModManifestBase {
+export interface ModManifest extends ModDisplayManifestBase {
     type: "mod";
-    name: string;
-    description: string;
-    /** 
-     * @deprecated Use `images` instead
-     */
-    image: string;
-    /** 
-     * @deprecated Use `assets` instead
-     */
-    images: ModManifestImage[];
-    assets: {
-        logo: string;
-        backgroundImage: string;
-        videos: ModManifestAssetVideo[];
-    };
     file: string;
-    links: ModManifestLinkType[];
     variations: ModManifestVariation[];
+}
+
+export interface NamsModManifest extends ModDisplayManifestBase {
+    type: "nams-mod";
+    launcher: string;
+    folder: string;
+    news: string | null;
+    updates: string | null;
+    release: string;
+    url: string;
 }
 
 interface ModManifestAssetVideo {
@@ -64,7 +72,9 @@ export interface ManifestRelease {
     checksum: string;
 }
 
-export type Manifest = LauncherManifest | ModManifest;
+export type PlayableModManifest = ModManifest | NamsModManifest;
+
+export type Manifest = LauncherManifest | PlayableModManifest;
 
 export type ModManifestLinkType = ModManifestLink | ModManifestModal;
 

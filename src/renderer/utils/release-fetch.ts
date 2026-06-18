@@ -1,5 +1,5 @@
 const NO_CACHE_RELEASES_HOST = "releases.yasupa.de";
-const NO_CACHE_MANIFESTS_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json";
+const NO_CACHE_MANIFESTS_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v5-temp/manifests.json";
 const CACHE_BUSTER_PARAM = "_t";
 
 export const withFreshReleaseRequest = (url: string, init: RequestInit = {}): [string, RequestInit] => {
