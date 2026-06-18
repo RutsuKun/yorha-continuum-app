@@ -142,7 +142,7 @@ export default function SplashScreen() {
     return (
         <div
             className={
-                classNames("flex flex-col items-center rounded-md w-full min-h-screen select-none nier-automata transition-all relative",
+                classNames("flex flex-col items-center w-full min-h-screen select-none nier-automata transition-all relative",
                     (shouldShowUpdateInfo) ? "gap-2 justify-start pt-4" : "gap-8 justify-center pt-0"
                 )
             }
