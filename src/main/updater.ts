@@ -27,14 +27,25 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   });
 
   autoUpdater.on("update-available", (info) => {
-    const manual = process.platform === 'darwin';
+    const manual = process.platform === "darwin";
 
-    const file = info.files.find((file) => file.url.includes("universal.dmg"))
+    const arch = process.arch; // "x64" | "arm64"
+
+    const file = info.files.find((file) => {
+      if (arch === "arm64") {
+        return file.url.includes("arm64");
+      }
+
+      return file.url.includes("x64");
+    });
 
     emitToAll(windows, "updater:update-status", "available", {
       version: info.version,
       notes: info.releaseNotes,
-      downloadURL: manual ? `${UPDATE_FEED_URL}/${file.url}` : null
+      downloadURL:
+        manual && file
+          ? `${UPDATE_FEED_URL}/${file.url}`
+          : null,
     });
   });
 
