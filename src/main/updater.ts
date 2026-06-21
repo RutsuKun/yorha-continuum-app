@@ -28,24 +28,22 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
 
   autoUpdater.on("update-available", (info) => {
     const manual = process.platform === "darwin";
-
     const arch = process.arch; // "x64" | "arm64"
 
     const file = info.files.find((file) => {
+      const url = file.url;
+
       if (arch === "arm64") {
-        return file.url.includes("arm64");
+        return url.endsWith("-arm64.dmg");
       }
 
-      return file.url.includes("x64");
+      return url.endsWith(".dmg") && !url.endsWith("-arm64.dmg");
     });
 
     emitToAll(windows, "updater:update-status", "available", {
       version: info.version,
       notes: info.releaseNotes,
-      downloadURL:
-        manual && file
-          ? `${UPDATE_FEED_URL}/${file.url}`
-          : null,
+      downloadURL: manual && file ? `${UPDATE_FEED_URL}/${file.url}` : null,
     });
   });
 
