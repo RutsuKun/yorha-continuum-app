@@ -1,21 +1,169 @@
 import type { App } from "electron";
-import type { WindowRegistry } from "./events";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { autoUpdater } from "electron-updater";
+import type { UpdateInfo, UpdateStatus } from "../types/updater";
+import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
 
-const UPDATE_FEED_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
+const ELECTRON_UPDATER_FEED_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
 
-export function initAutoUpdater(app: App, windows: WindowRegistry): void {
-  // Object.defineProperty(app, 'isPackaged', {
-  //   get() {
-  //     return true;
-  //   },
-  // });
+interface SparkleBridge {
+  start: (options: {
+    frameworkPath: string;
+    onStatus: (status: UpdateStatus, data?: UpdateInfo | string) => void;
+  }) => boolean;
+  checkForUpdates: () => void;
+  checkForUpdatesInBackground?: () => void;
+}
 
+type SparkleStatusState = {
+  status: UpdateStatus;
+  data?: UpdateInfo | string;
+};
+
+const nativeRequire = createRequire(__filename);
+
+let windowsRef: WindowRegistry | null = null;
+let sparkleBridge: SparkleBridge | null = null;
+let sparkleInitError: string | null = null;
+let sparkleStatus: SparkleStatusState | null = null;
+
+function getUnpackedPath(target: string): string {
+  return target.includes("app.asar") ? target.replace("app.asar", "app.asar.unpacked") : target;
+}
+
+function getSparkleBridgePath(): string {
+  return getUnpackedPath(path.join(__dirname, "..", "native", "sparkle.node"));
+}
+
+function getSparkleFrameworkPath(): string {
+  return path.join(process.resourcesPath, "..", "Frameworks", "Sparkle.framework");
+}
+
+function emitUpdateStatus(windows: WindowRegistry, status: UpdateStatus, data?: UpdateInfo | string): void {
+  emitToAll(windows, "updater:update-status", status, data);
+}
+
+function isUpdateStatus(status: unknown): status is UpdateStatus {
+  return (
+    status === "checking" ||
+    status === "available" ||
+    status === "not-available" ||
+    status === "downloaded" ||
+    status === "error" ||
+    status === "exit"
+  );
+}
+
+function rememberSparkleStatus(
+  status: UpdateStatus,
+  data?: UpdateInfo | string,
+  windows: WindowRegistry | null = windowsRef
+): void {
+  sparkleStatus = { status, data };
+
+  if (windows) {
+    emitUpdateStatus(windows, status, data);
+  }
+}
+
+function handleSparkleStatus(app: App, windows: WindowRegistry, status: UpdateStatus, data?: UpdateInfo | string): void {
+  console.log("[SPARKLE] handleSparkleStatus: ", status, data);
+
+  if (!isUpdateStatus(status)) {
+    return;
+  }
+
+  if (status === "exit") {
+    app.quit();
+    return;
+  }
+
+  if (status === "available") {
+    const main = windows.get("splash");
+    const splash = windows.get("splash");
+
+    if (main) {
+      splash.hide();
+    }
+
+    if (splash) {
+      splash.hide();
+    }
+    return;
+  }
+
+  if (status === "error") {
+    rememberSparkleStatus(status, typeof data === "string" ? data : "Sparkle update check failed");
+    return;
+  }
+
+  rememberSparkleStatus(status);
+}
+
+// function emitStoredSparkleStatus(windows: WindowRegistry): boolean {
+//   if (!sparkleStatus) {
+//     return false;
+//   }
+
+//   emitUpdateStatus(windows, sparkleStatus.status, sparkleStatus.data);
+//   return true;
+// }
+
+function emitSparkleError(windows: WindowRegistry, error: unknown): void {
+  rememberSparkleStatus("error", error instanceof Error ? error.message : String(error), windows);
+}
+
+function runSparkleUpdateCheck(windows: WindowRegistry, options: { background: boolean }): void {
+  if (!sparkleBridge) {
+    rememberSparkleStatus("error", "Sparkle updater is unavailable", windows);
+    return;
+  }
+
+  rememberSparkleStatus("checking", undefined, windows);
+
+  try {
+    if (options.background && sparkleBridge.checkForUpdatesInBackground) {
+      sparkleBridge.checkForUpdatesInBackground();
+      return;
+    }
+
+    sparkleBridge.checkForUpdates();
+  } catch (error) {
+    emitSparkleError(windows, error);
+  }
+}
+
+function initSparkleUpdater(app: App, windows: WindowRegistry): boolean {
+  if (!app.isPackaged) {
+    return false;
+  }
+
+  try {
+    const bridge = nativeRequire(getSparkleBridgePath()) as SparkleBridge;
+    bridge.start({
+      frameworkPath: getSparkleFrameworkPath(),
+      onStatus: (status, data) => handleSparkleStatus(app, windows, status, data)
+    });
+
+    sparkleBridge = bridge;
+    sparkleInitError = null;
+    console.info("[Updater] Sparkle updater initialized");
+    return true;
+  } catch (error) {
+    sparkleBridge = null;
+    sparkleInitError = error instanceof Error ? error.message : String(error);
+    console.error("[Updater] Failed to initialize Sparkle updater", error);
+    return false;
+  }
+}
+
+function initElectronUpdater(app: App, windows: WindowRegistry): void {
   if (app.isPackaged) {
     autoUpdater.setFeedURL({
       provider: "generic",
-      url: UPDATE_FEED_URL
+      url: ELECTRON_UPDATER_FEED_URL
     });
     autoUpdater.autoDownload = false;
     autoUpdater.fullChangelog = false;
@@ -23,37 +171,18 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   }
 
   autoUpdater.on("checking-for-update", () => {
-    emitToAll(windows, "updater:update-status", "checking");
+    emitUpdateStatus(windows, "checking");
   });
 
   autoUpdater.on("update-available", (info) => {
-    const manual = process.platform === "darwin";
-    const arch = process.arch; // "x64" | "arm64"
-
-    const file = info.files.find((file) => {
-      const url = file.url;
-
-      if (arch === "arm64") {
-        return url.endsWith("-arm64.dmg");
-      }
-
-      return url.endsWith(".dmg") && !url.endsWith("-arm64.dmg");
-    });
-
-    emitToAll(windows, "updater:update-status", "available", {
+    emitUpdateStatus(windows, "available", {
       version: info.version,
-      notes: info.releaseNotes,
-      downloadURL: manual && file ? `${UPDATE_FEED_URL}/${file.url}` : null,
+      notes: typeof info.releaseNotes === "string" ? info.releaseNotes : undefined,
     });
   });
 
   autoUpdater.on("update-not-available", () => {
-    emitToAll(windows, "updater:update-status", "not-available");
-    // emitToAll(windows, "updater:update-status", "available", {
-    //   version: "2.1.4",
-    //   notes: "test 123",
-    //   downloadURL: null
-    // });
+    emitUpdateStatus(windows, "not-available");
   });
 
   autoUpdater.on("download-progress", (progress) => {
@@ -61,27 +190,74 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   });
 
   autoUpdater.on("update-downloaded", () => {
-    emitToAll(windows, "updater:update-status", "downloaded");
+    emitUpdateStatus(windows, "downloaded");
   });
 
   autoUpdater.on("error", (err) => {
-    emitToAll(windows, "updater:update-status", "error", err.message);
+    emitUpdateStatus(windows, "error", err.message);
   });
 }
 
+export function initAutoUpdater(app: App, windows: WindowRegistry): void {
+  windowsRef = windows;
+
+  if (process.platform === "darwin") {
+    if (initSparkleUpdater(app, windows)) {
+      runSparkleUpdateCheck(windows, { background: true });
+    }
+
+    return;
+  }
+
+  if (process.platform === "win32") {
+    initElectronUpdater(app, windows);
+  }
+}
+
 export function checkForUpdates(app: App, windows: WindowRegistry): void {
-  if (app.isPackaged) {
+  if (process.platform === "darwin") {
+    if (!app.isPackaged) {
+      emitUpdateStatus(windows, "not-available");
+      return;
+    }
+
+    if (sparkleInitError) {
+      emitUpdateStatus(windows, "error", sparkleInitError);
+      return;
+    }
+
+    // if (emitStoredSparkleStatus(windows)) {
+    //   return;
+    // }
+
+    runSparkleUpdateCheck(windows, { background: true });
+    return;
+  }
+
+  if (process.platform === "win32" && app.isPackaged) {
     void autoUpdater.checkForUpdates();
     return;
   }
 
-  emitToAll(windows, "updater:update-status", "not-available");
+  emitUpdateStatus(windows, "not-available");
 }
 
 export function downloadUpdate(): void {
-  void autoUpdater.downloadUpdate();
+  if (process.platform === "darwin") {
+    if (windowsRef) {
+      runSparkleUpdateCheck(windowsRef, { background: false });
+    }
+
+    return;
+  }
+
+  if (process.platform === "win32") {
+    void autoUpdater.downloadUpdate();
+  }
 }
 
 export function installUpdate(): void {
-  autoUpdater.quitAndInstall();
+  if (process.platform === "win32") {
+    autoUpdater.quitAndInstall();
+  }
 }

@@ -3,12 +3,13 @@ export type UpdateStatus =
     | 'available'
     | 'not-available'
     | 'downloaded'
-    | 'error';
+    | 'error'
+    | 'exit';
 
 export interface UpdateInfo {
     version: string;
     notes?: string;
-    downloadURL?: string;
+    // downloadURL?: string;
 }
 
 export interface UpdateProgress {

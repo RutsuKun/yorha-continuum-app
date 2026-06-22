@@ -2,12 +2,13 @@ import { Button, Spinner } from '@nextui-org/react';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { windows, app } from "../electron/api";
 
-import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconInfoCircle, IconX } from "@tabler/icons-react";
+import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
 import { open } from "../electron/shell";
 import { relaunch, exit } from '../electron/process';
 import { LogicalSize } from "../electron/geometry";
 import { useUpdater } from "../hooks/use-updater";
+import useOsType from "../hooks/use-os-type";
 import debounce from "../utils/debounce";
 
 export default function SplashScreen() {
@@ -17,6 +18,7 @@ export default function SplashScreen() {
     const updateWindowPreparationRef = useRef(0);
 
     const { status, progress, info, check, download, install } = useUpdater();
+    const osType = useOsType();
 
     const currentWindow = useMemo(() => windows.getCurrentWindow(), []);
 
@@ -24,20 +26,9 @@ export default function SplashScreen() {
         check();
     }, 500), [check]);
 
-    const isManualUpdate = !!info?.downloadURL;
-
     const updateLauncher = useMemo(() => debounce(async () => {
-        if (info?.downloadURL) {
-            try {
-                await open(info.downloadURL);
-            } finally {
-                await exit();
-            }
-            return;
-        }
-
         download();
-    }, 500), [download, info?.downloadURL]);
+    }, 500), [download]);
 
     const initVersion = useMemo(() => debounce(async () => {
         const version = await app.getVersion();
@@ -106,7 +97,7 @@ export default function SplashScreen() {
                 setIsUpdateWindowReady(true);
             }
         }, 50);
-    }, 10), [currentWindow]);
+    }, 10), [currentWindow, osType]);
 
     const installUpdate = useMemo(() => debounce(() => {
         install();
@@ -152,13 +143,13 @@ export default function SplashScreen() {
 
             <h3 className={classNames("text-nier select-none transition-all text-light text-4xl tracking-wider", (shouldShowUpdateInfo || status === "error") ? "text-large absolute" : null)} data-electron-drag-region>YoRHa: Continuum</h3>
 
-            {
+            {/* {
                 shouldShowUpdateInfo && isManualUpdate ? (
                     <span className="flex flex-row items-center gap-1 mt-8 py-1 px-1.5 bg-light text-dark text-center font-medium text-medium rounded-md absolute">
-                        <IconInfoCircle  /> This update must be downloaded manually.
+                        <IconInfoCircle /> This update must be downloaded manually.
                     </span>
                 ) : null
-            }
+            } */}
 
 
             {
@@ -223,9 +214,11 @@ export default function SplashScreen() {
                             size="sm"
                             className="right-4 bottom-4 absolute mt-4 rounded-full tab-button"
                             onPress={updateLauncher}
-                            isLoading={!isManualUpdate && !!progress}
+                            // isLoading={!isManualUpdate && !!progress}
+                            isLoading={!!progress}
                         >
-                            {isManualUpdate ? "Download Update" : progress ? "Updating" : "Update Launcher"}
+                            {/* {isManualUpdate ? "Download Update" : progress ? "Updating" : "Update Launcher"} */}
+                            {progress ? "Updating" : "Update Launcher"}
                         </Button>
                     </div>
                 ) : null

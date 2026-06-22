@@ -176,7 +176,8 @@ export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutL
     ipcConnection.close();
   });
 
-  ipcMain.on("updater:check-update", () => {
+  ipcMain.on("updater:check-update", (aaaa) => {
+    console.log(aaaa.sender.getURL());
     checkForUpdates(app, windows);
   });
   ipcMain.on("updater:start-update-download", () => {
