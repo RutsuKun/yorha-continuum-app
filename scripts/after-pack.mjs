@@ -97,7 +97,7 @@ async function main(context) {
   setPlistValue(infoPlistPath, "SUFeedURL", "string", sparkleAppcastUrl);
   setPlistValue(infoPlistPath, "SUPublicEDKey", "string", publicEdKey);
   setPlistValue(infoPlistPath, "SUEnableAutomaticChecks", "bool", "true");
-  setPlistValue(infoPlistPath, "SUAllowsAutomaticUpdates", "bool", "true");
+  setPlistValue(infoPlistPath, "SUAllowsAutomaticUpdates", "bool", "false");
   setPlistValue(infoPlistPath, "SUAutomaticallyUpdate", "bool", "false");
 
   console.log(`[Sparkle] Copied Sparkle.framework and configured Info.plist for ${getArchName(context)} using ${sparkleAppcastUrl}.`);
