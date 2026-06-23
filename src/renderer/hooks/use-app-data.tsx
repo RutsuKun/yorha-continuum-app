@@ -792,6 +792,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     const gamePath = useMemo(() => appConfig ? appConfig.gamePath : null, [appConfig]);
     const winePath = useMemo(() => appConfig ? appConfig.winePath : null, [appConfig]);
     const currentTab = appConfig?.currentTab ?? "browse";
+    const [currentSubTab, setCurrentSubTab] = useState("mod");
 
     useEffect(() => {
         if (!init) {
@@ -817,6 +818,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
     return useMemo(() => ({
         currentTab,
+        currentSubTab,
         appDataPath,
         appConfigPath,
         appConfig,
@@ -827,6 +829,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         wineRuntime,
         initialization,
         setCurrentTab,
+        setCurrentSubTab,
         setGamePath,
         setRunAllMods,
         detectGamePath,
@@ -842,6 +845,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         wineAppDataPath,
         checkChecksumMod,
         currentTab,
+        currentSubTab,
         detectGamePath,
         gamePath,
         winePath,

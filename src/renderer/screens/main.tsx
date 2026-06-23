@@ -36,11 +36,11 @@ import Container from '@components/container';
 import { useAppContext } from '@renderer/context';
 import ModView from '@components/mod-view';
 import Settings from '@components/settings';
-import SideNavigation from '@components/side-navigation';
 import { ElectronWindow } from '@electron/windows';
 import { useUpdater } from '@hooks/use-updater';
 import { fetchRelease, isClassicModManifest } from '@hooks/use-manifests';
 import { buildModLauncherArgs } from '@utils/launcher-args';
+import TopNavigation from '../components/top-navigation';
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);
@@ -51,6 +51,7 @@ export default function MainScreen() {
 
     const {
         currentTab,
+        currentSubTab,
         setCurrentTab,
         manifests,
         fetchManifests,
@@ -753,7 +754,8 @@ export default function MainScreen() {
                     ) : null
                 }
 
-                <SideNavigation
+                <TopNavigation
+                    currentManifest={currentManifest}
                     isLoading={isLoading}
                     createAuthWindow={createAuthWindow}
                     discordUser={discordUser}
@@ -768,7 +770,7 @@ export default function MainScreen() {
                                     isEasterEggActive={isEasterEggActive}
                                 />
                             </Container>
-                        ) : currentTab === "settings" ? (
+                        ) : (currentTab === "settings" || currentSubTab === "settings") ? (
                             <Container title='Settings'>
                                 <Settings
                                     isEasterEggActive={isEasterEggActive}

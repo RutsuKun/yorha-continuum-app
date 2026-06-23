@@ -1,4 +1,3 @@
-import { IconHome, IconVideo } from "@tabler/icons-react";
 import { LauncherManifest, Manifest, ManifestRelease, ModManifestVariation, PlayableModManifest } from "@renderer/interfaces";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Chip } from "@nextui-org/react";
@@ -6,7 +5,6 @@ import { useAppContext } from "@renderer/context";
 import { OnProgressFn } from "@hooks/use-app-data";
 import { AppConfig } from "@renderer/config";
 import { fetchRelease, getManifestLauncherId, isClassicModManifest, isNamsModManifest } from "@hooks/use-manifests";
-import ModViewNavigation from "./navigation";
 import ModViewManifestLinks from "./navigation/manifest-links";
 import ModViewManage, { RequiredModStatus } from "./manage";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
@@ -44,9 +42,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         saveLastFocusedChild: true
     });
 
-    const [activeTab, setActiveTab] = useState("mod");
-
-    const { appConfig, gamePath, manifests, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
+    const { currentSubTab, appConfig, gamePath, manifests, getLauncherById, installMod, updateMod, uninstallMod } = useAppContext();
 
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUninstalling, setIsUninstalling] = useState(false);
@@ -188,42 +184,6 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
         }
     }, [hasLauncherUpdate, installMod, onDownloadProgress, setLoading, uninstallMod, updateMod]);
 
-    const menu = useMemo((): ModViewNavigationItem[] => {
-        const list = [
-            {
-                id: "mod",
-                icon: <IconHome size={20} />,
-                name: "Mod"
-            }
-        ];
-
-        // if (manifest) {
-        //     list.push({
-        //         id: "news",
-        //         icon: <IconNews size={20} />,
-        //         name: `News`
-        //     });
-        // }
-
-        // if (manifest) {
-        //     list.push({
-        //         id: "updates",
-        //         icon: <IconCircleArrowDown size={20} />,
-        //         name: `Updates`
-        //     });
-        // }
-
-        if (manifest && manifest.assets.videos.length) {
-            list.push({
-                id: "videos",
-                icon: <IconVideo size={20} />,
-                name: `Videos`
-            });
-        }
-
-        return list;
-    }, []);
-
     const fetchModRelease = useCallback(async (selectedVariation: ModManifestVariation) => {
         try {
             const nextRelease = await fetchRelease(selectedVariation.release);
@@ -278,8 +238,6 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
     }, [fetchLauncherRelease, launcher]);
 
     useEffect(() => {
-        setActiveTab("mod");
-
         if (!manifest) {
             return;
         }
@@ -315,14 +273,14 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                 style={style}
                 ref={ref}
             >
-                <ModViewNavigation
+                {/* <ModViewNavigation
                     activeTab={activeTab}
                     items={menu}
                     setActiveTab={setActiveTab}
-                />
+                /> */}
 
                 {
-                    activeTab === "mod" ? (
+                    currentSubTab === "mod" ? (
                         <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_auto] w-full">
                             <div className="relative rounded-xl w-full h-full overflow-hidden select-none'">
                                 <h1 className="text-light mod-name">
@@ -467,7 +425,7 @@ export default function ModView({ manifest, isGameInitializing, isGameOpened, is
                 }
 
                 {
-                    activeTab === "videos" ? (
+                    currentSubTab === "videos" ? (
                         <div className="flex-col flex-1 items-start w-full overflow-auto select-none">
                             {
                                 manifest.assets.videos.map((video, index) => (
