@@ -42,6 +42,7 @@ import { useUpdater } from '@hooks/use-updater';
 import { fetchRelease, isClassicModManifest } from '@hooks/use-manifests';
 import { buildModLauncherArgs } from '@utils/launcher-args';
 import TopNavigation from '../components/top-navigation';
+import SpatialButton from '@components/spatial-button';
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);
@@ -732,8 +733,9 @@ export default function MainScreen() {
                 {
                     osType === "windows" ? (
                         <div className='top-4 right-4 z-30 absolute flex gap-2'>
-                            <Button
+                            <SpatialButton
                                 className='tab-button'
+                                focusKey='window-minimize'
                                 isIconOnly
                                 size='sm'
                                 onPress={() => windowAction("minimize")}
@@ -743,15 +745,16 @@ export default function MainScreen() {
                                     <path d="M17 12H11.5H6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                                 </svg>
 
-                            </Button>
-                            <Button
+                            </SpatialButton>
+                            <SpatialButton
                                 className='tab-button'
+                                focusKey='window-close'
                                 isIconOnly
                                 size='sm'
                                 onPress={() => windowAction("close")}
                             >
                                 <IconX />
-                            </Button>
+                            </SpatialButton>
                         </div>
                     ) : null
                 }
