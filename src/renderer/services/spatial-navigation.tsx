@@ -140,7 +140,9 @@ export function useSpatialNavigation() {
 
         modeRef.current = "pointer";
 
-        SpatialNavigation.setCurrentFocusedKey(ROOT_FOCUS_KEY, {});
+        if (gamepadRef.current.active) {
+            SpatialNavigation.setCurrentFocusedKey(ROOT_FOCUS_KEY, {});
+        }
         pause();
     };
 

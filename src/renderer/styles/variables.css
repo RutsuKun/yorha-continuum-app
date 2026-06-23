@@ -1,6 +1,7 @@
 :root {
     overscroll-behavior: none;
 
+    --top-navigation-height: 64px;
     --side-navigation-bg: #4E4B42;
     --nier-bg-dark: #4E4B42;
     --nier-bg-dark-rgb: 78 75 66;

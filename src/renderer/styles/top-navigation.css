@@ -20,8 +20,8 @@
     background: var(--side-navigation-bg);
 
     width: 100%;
-    height: 64px;
-    min-height: 64px;
+    height: var(--top-navigation-height);
+    min-height: var(--top-navigation-height);
     padding: 0 10px;
 
     .logo {
@@ -41,7 +41,7 @@
         padding: 12px;
         overflow: auto;
 
-        anchor-name: --side-nav;
+        anchor-name: --top-nav;
 
 
     }
@@ -116,8 +116,8 @@
     }
 }
 
-.side-nav.gamepad-controller-button {
+.top-nav.gamepad-controller-button {
     position: absolute;
-    position-anchor: --side-nav;
-    position-area: end span-all;
+    position-anchor: --top-nav;
+    position-area: right;
 }

@@ -3,7 +3,7 @@ import { useContext, useMemo } from "react";
 import { AppContext } from "@renderer/context";
 import { IconBooks, IconChevronLeft, IconHome, IconLayoutGridFilled, IconSettingsFilled, IconVideo } from "@tabler/icons-react";
 import TopNavigationMenuButton from "./button";
-import { getButtonDPadY } from "@services/spatial-navigation";
+import { getButtonDPadX, getButtonDPadY } from "@services/spatial-navigation";
 import { PlayableModManifest } from "@/renderer/interfaces";
 import { ModViewNavigationItem } from "../mod-view";
 
@@ -89,6 +89,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                 focusKey="nav-browse"
                                 className="border-light !border-2 aspect-square"
                                 isIconOnly
+                                pressOnSpatialFocus={false}
                             />
 
                             {
@@ -100,8 +101,9 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                         isActive={currentSubTab === menu.id}
                                         isDisabled={isLoading}
                                         onPress={() => setCurrentSubTab(menu.id)}
-                                        // key={menu.id}
+                                        key={menu.id}
                                         focusKey={`mod-manifest-nav-${menu.id}`}
+                                        pressOnSpatialFocus
                                     />
                                 ))
                             }
@@ -115,6 +117,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                 onPress={() => setCurrentSubTab("settings")}
                                 key="nav-settings"
                                 focusKey="nav-settings"
+                                pressOnSpatialFocus
                             />
                         </>
                     ) : (
@@ -128,6 +131,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                 onPress={() => setCurrentTab("browse")}
                                 key="nav-browse"
                                 focusKey="nav-browse"
+                                pressOnSpatialFocus
                             />
 
                             <TopNavigationMenuButton
@@ -139,6 +143,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                 onPress={() => setCurrentTab("library")}
                                 key="nav-library"
                                 focusKey="nav-library"
+                                pressOnSpatialFocus
                             />
 
                             <TopNavigationMenuButton
@@ -150,6 +155,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                 onPress={() => setCurrentTab("settings")}
                                 key="nav-settings"
                                 focusKey="nav-settings"
+                                pressOnSpatialFocus
                             />
                         </>
                     )
@@ -175,7 +181,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
 
             </div>
 
-            {hasFocusedChild && gamepad.active ? getButtonDPadY(gamepad.type, "side-nav mt-2") : null}
+            {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "top-nav mt-2") : null}
         </FocusContext.Provider>
     )
 }

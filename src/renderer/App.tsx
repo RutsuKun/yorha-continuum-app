@@ -9,6 +9,7 @@ import "./styles/variables.css";
 import "./styles/side-navigation.css";
 import "./styles/top-navigation.css";
 import "./styles/browse-page.css";
+import "./styles/library-page.css";
 import "./styles/mod-view.css";
 import './styles/legacy.css';
 

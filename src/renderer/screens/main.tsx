@@ -34,6 +34,7 @@ import {
 import Browse from '@components/browse';
 import Container from '@components/container';
 import { useAppContext } from '@renderer/context';
+import Library from '@components/library';
 import ModView from '@components/mod-view';
 import Settings from '@components/settings';
 import { ElectronWindow } from '@electron/windows';
@@ -769,6 +770,10 @@ export default function MainScreen() {
                                     manifests={manifests}
                                     isEasterEggActive={isEasterEggActive}
                                 />
+                            </Container>
+                        ) : currentTab === "library" ? (
+                            <Container title='Library'>
+                                <Library setLoading={setIsLoading} />
                             </Container>
                         ) : (currentTab === "settings" || currentSubTab === "settings") ? (
                             <Container title='Settings'>

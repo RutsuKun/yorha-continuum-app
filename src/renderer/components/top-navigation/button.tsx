@@ -11,9 +11,10 @@ interface Props extends ButtonProps {
     icon: ReactNode;
     name?: string;
     onPress: () => void;
+    pressOnSpatialFocus: boolean;
 }
 
-export default function TopNavigationMenuButton({ focusKey, title, isActive, isDisabled, icon, name, onPress, ...props }: Props) {
+export default function TopNavigationMenuButton({ focusKey, title, isActive, isDisabled, icon, name, pressOnSpatialFocus, onPress, ...props }: Props) {
     return (
         <SpatialButton
             {...props}
@@ -27,7 +28,7 @@ export default function TopNavigationMenuButton({ focusKey, title, isActive, isD
             radius='sm'
             title={title}
             focusKey={focusKey}
-            onSpatialFocus={onPress}
+            onSpatialFocus={pressOnSpatialFocus ? onPress : null}
         >
             {icon}
             {name}

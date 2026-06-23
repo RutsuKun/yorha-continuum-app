@@ -42,8 +42,8 @@
             display: flex;
             flex-direction: column;
             gap: 20px;
-            padding: 30px;
-            height: 100vh;
+            padding: 10px 30px 30px 30px;
+            height: calc(100vh - var(--top-navigation-height));
             overflow: auto;
             overflow-x: hidden;
 
