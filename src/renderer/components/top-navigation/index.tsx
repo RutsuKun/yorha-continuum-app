@@ -1,4 +1,4 @@
-import { Avatar, Button, DropdownItem, DropdownSection, Image, Input, Modal, ModalBody, ModalContent, ModalHeader, useDisclosure } from "@nextui-org/react";
+import { Avatar, Button, DropdownItem, DropdownSection, Image, Input, ModalBody, ModalContent, ModalHeader, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
 import useOsType from "@hooks/use-os-type";
 
@@ -13,6 +13,7 @@ import { useEffect } from "react";
 import { core } from "@electron/api";
 import { PlayableModManifest } from "@/renderer/interfaces";
 import { SpatialDropdown, SpatialDropdownMenu, SpatialDropdownTrigger } from "@components/spatial-dropdown";
+import SpatialModal from "@components/spatial-modal";
 
 interface ProfileForm {
     name: string;
@@ -214,7 +215,7 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
             </div>
 
             {/* PROFILE MODAL */}
-            <Modal
+            <SpatialModal
                 className="nier-automata"
                 classNames={{ base: "modal !my-2" }}
                 isOpen={isProfileOpen}
@@ -233,6 +234,7 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                         <IconX />
                     </Button>
                 }
+                focusKey="profile-modal"
             >
                 <ModalContent>
                     {() => (
@@ -301,7 +303,7 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                         </>
                     )}
                 </ModalContent>
-            </Modal>
+            </SpatialModal>
         </>
     )
 }

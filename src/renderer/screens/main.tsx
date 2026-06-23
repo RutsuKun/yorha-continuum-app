@@ -4,7 +4,6 @@ import useOsType from '@hooks/use-os-type';
 import { app, appWindow, core, windows } from '@electron/api';
 import {
     Button,
-    Modal,
     ModalBody,
     ModalContent,
     ModalFooter,
@@ -43,6 +42,7 @@ import { fetchRelease, isClassicModManifest } from '@hooks/use-manifests';
 import { buildModLauncherArgs } from '@utils/launcher-args';
 import TopNavigation from '../components/top-navigation';
 import SpatialButton from '@components/spatial-button';
+import SpatialModal from '@components/spatial-modal';
 
 export default function MainScreen() {
     const mainRef = useRef<ElectronWindow | null>(null);
@@ -811,7 +811,7 @@ export default function MainScreen() {
             </div>
 
             {/* INITIALIZATION MODAL */}
-            <Modal
+            <SpatialModal
                 className="nier-automata"
                 classNames={{ base: "modal" }}
                 isOpen={isInitializationOpen}
@@ -819,6 +819,7 @@ export default function MainScreen() {
                 scrollBehavior="inside"
                 hideCloseButton
                 isDismissable={false}
+                focusKey="initialization-modal"
             >
                 <ModalContent>
                     {() => (
@@ -833,10 +834,10 @@ export default function MainScreen() {
                         </>
                     )}
                 </ModalContent>
-            </Modal>
+            </SpatialModal>
 
             {/* UPDATER MODAL */}
-            <Modal
+            <SpatialModal
                 className="nier-automata"
                 classNames={{ base: "modal" }}
                 isOpen={isUpdaterOpen}
@@ -845,6 +846,7 @@ export default function MainScreen() {
                 closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
                 hideCloseButton
                 isDismissable={false}
+                focusKey="updater-modal"
             >
                 <ModalContent>
                     {() => (
@@ -877,7 +879,7 @@ export default function MainScreen() {
                         </>
                     )}
                 </ModalContent>
-            </Modal>
+            </SpatialModal>
         </>
     )
 }

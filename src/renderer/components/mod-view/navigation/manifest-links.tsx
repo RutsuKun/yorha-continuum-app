@@ -1,6 +1,6 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import classNames from "classnames";
-import { Button, Modal, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
+import { Button, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
 import { ModManifestModal, PlayableModManifest } from "@renderer/interfaces";
 import { IconBook, IconBrandDiscord, IconBrandPatreon, IconBrandPaypal, IconBrandYoutube, IconCash, IconInfoCircle, IconX, ReactNode } from "@tabler/icons-react";
 import * as shell from "@electron/shell"
@@ -8,6 +8,7 @@ import SpatialButton from "@components/spatial-button";
 import { useContext } from "react";
 import { AppContext } from "@renderer/context";
 import { getButtonDPadX } from "@services/spatial-navigation";
+import SpatialModal from "@components/spatial-modal";
 
 interface Props {
     manifest: PlayableModManifest;
@@ -68,7 +69,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
             </div>
 
             {/* INFO MODAL */}
-            <Modal
+            <SpatialModal
                 className="nier-automata"
                 classNames={{ base: "modal" }}
                 isOpen={isInfoOpen}
@@ -76,6 +77,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
                 scrollBehavior="inside"
                 closeButton={<Button variant="bordered" size="sm" isIconOnly><IconX /></Button>}
                 size='2xl'
+                focusKey={`mod-info-modal-${manifest.id}`}
             >
                 <ModalContent>
                     {() => (
@@ -87,7 +89,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
                         />
                     )}
                 </ModalContent>
-            </Modal>
+            </SpatialModal>
         </FocusContext.Provider>
     )
 }
