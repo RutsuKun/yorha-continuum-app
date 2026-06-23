@@ -1,4 +1,4 @@
-import { Avatar, Button, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Image, Input, Modal, ModalBody, ModalContent, ModalHeader, useDisclosure } from "@nextui-org/react";
+import { Avatar, Button, DropdownItem, DropdownSection, Image, Input, Modal, ModalBody, ModalContent, ModalHeader, useDisclosure } from "@nextui-org/react";
 import classNames from "classnames";
 import useOsType from "@hooks/use-os-type";
 
@@ -12,6 +12,7 @@ import { useLogto } from "@logto/react";
 import { useEffect } from "react";
 import { core } from "@electron/api";
 import { PlayableModManifest } from "@/renderer/interfaces";
+import { SpatialDropdown, SpatialDropdownMenu, SpatialDropdownTrigger } from "@components/spatial-dropdown";
 
 interface ProfileForm {
     name: string;
@@ -88,11 +89,11 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                 <IconKey size={18} />
                             </Button>
                         ) : (
-                            <Dropdown
-                                placement="bottom-end"
-                                className='bg-dark'
+                            <SpatialDropdown
+                                placement="bottom-start"
+                                className={classNames("bg-light p-0 ")}
                             >
-                                <DropdownTrigger>
+                                <SpatialDropdownTrigger focusKey="top-navigation-account">
                                     <Button
                                         className={classNames("nav-button border-light !border-2 !pl-0")}
                                         variant="solid"
@@ -123,25 +124,46 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                         </div>
                                         {api.user ? api.user.name ? api.user.name : api.user.username : discordUser.user.username}
                                     </Button>
-                                </DropdownTrigger>
-                                <DropdownMenu aria-label="Profile Actions" variant="flat">
+                                </SpatialDropdownTrigger>
+                                <SpatialDropdownMenu aria-label="Profile Actions" variant="faded">
                                     <DropdownSection
                                         // @ts-ignore
                                         title={<>
-                                            <IconUserFilled size={12} /> NAO Account
+                                            <IconUserFilled size={12} /> YoRHa Account
                                         </>}
                                         classNames={{
-                                            heading: "flex gap-1 items-center text-white !font-semibold"
+                                            heading: "flex gap-1 items-center text-dark !font-bold"
                                         }}
                                     >
                                         {
                                             api.user ? (
                                                 <>
-                                                    <DropdownItem key="profile-settings" onPress={onProfileOpen}>Profile</DropdownItem>
-                                                    <DropdownItem key="logout" onPress={() => void handleSignOut()}>Logout</DropdownItem>
+                                                    <DropdownItem
+                                                        as={Button}
+                                                        className="outline-none text-left tab-button !rounded-md"
+                                                        onPress={onProfileOpen}
+                                                        key="profile-settings"
+                                                    >
+                                                        <b>Profile</b>
+                                                    </DropdownItem>
+                                                    <DropdownItem
+                                                        as={Button}
+                                                        className="outline-none text-left tab-button !rounded-md"
+                                                        onPress={() => void handleSignOut()}
+                                                        key="logout"
+                                                    >
+                                                        <b>Logout</b>
+                                                    </DropdownItem>
                                                 </>
                                             ) : (
-                                                <DropdownItem key="signin" onPress={() => createAuthWindow()}>Sign in</DropdownItem>
+                                                <DropdownItem
+                                                    as={Button}
+                                                    className="outline-none text-left tab-button !rounded-md"
+                                                    onPress={() => createAuthWindow()}
+                                                    key="signin"
+                                                >
+                                                    <b>Sign in</b>
+                                                </DropdownItem>
                                             )
                                         }
                                     </DropdownSection>
@@ -154,10 +176,14 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                                     <IconBrandDiscordFilled size={12} /> Discord Account
                                                 </>}
                                                 classNames={{
-                                                    heading: "flex gap-1 items-center text-white !font-semibold"
+                                                    base: "mb-0",
+                                                    heading: "flex gap-1 items-center text-dark !font-bold"
                                                 }}
                                             >
-                                                <DropdownItem key="discord-info" className="gap-2 hover:!bg-transparent cursor-default">
+                                                <DropdownItem
+                                                    key="discord-info"
+                                                    className="gap-2 hover:!bg-transparent border-none cursor-default text-dark"
+                                                >
                                                     {discordUser.user.name} ({discordUser.user.username})
                                                     {
                                                         discordUser.hasPatreonRole ? (
@@ -170,8 +196,8 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
 
                                                     {
                                                         discordUser.hasDeveloperRole ? (
-                                                            <p className="flex items-center gap-1 bg-light mt-2 px-2 py-1 rounded-full w-max font-bold text-dark">
-                                                                <IconCode className='text-dark' size={16} />
+                                                            <p className="flex items-center gap-1 bg-dark mt-2 px-2 py-1 rounded-full w-max font-bold text-light">
+                                                                <IconCode className='text-light' size={16} />
                                                                 Developer
                                                             </p>
                                                         ) : null
@@ -180,8 +206,8 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                             </DropdownSection>
                                         ) : null
                                     }
-                                </DropdownMenu>
-                            </Dropdown>
+                                </SpatialDropdownMenu>
+                            </SpatialDropdown>
                         )
                     }
                 </div>

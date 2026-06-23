@@ -1,9 +1,10 @@
 import { IconAlertSquareRounded, IconArrowDown, IconCpu, IconDeviceDesktopPlus, IconGitBranch, IconInfoCircleFilled, IconInfoSmall, IconMenu2, IconPlayerPlayFilled, IconSettingsFilled, IconTrashFilled } from "@tabler/icons-react";
 import { AppConfig, InstalledMod } from "@renderer/config";
 import { Manifest, LauncherManifest, ModManifestVariation, PlayableModManifest } from "@renderer/interfaces"
-import { Button, ButtonGroup, Chip, CircularProgress, Divider, Dropdown, DropdownItem, DropdownMenu, DropdownSection, DropdownTrigger, Spinner } from "@nextui-org/react";
+import { Button, ButtonGroup, Chip, CircularProgress, Divider, DropdownItem, DropdownSection, Spinner } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import SpatialButton from "@components/spatial-button";
+import { SpatialDropdown, SpatialDropdownMenu, SpatialDropdownTrigger } from "@components/spatial-dropdown";
 import classNames from "classnames";
 import { DownloadProgress } from ".";
 import { invoke } from "@electron/core";
@@ -391,12 +392,12 @@ export default function ModViewManage({
                                 size="lg"
                             >
                                 {manageModButton}
-                                <Dropdown
+                                <SpatialDropdown
                                     classNames={{ content: "max-w-[400px] min-w-[120px]" }}
-                                    className={classNames("bg-light p-0 nier-automata")}
+                                    className={classNames("bg-light p-0 ")}
                                     placement="top-start"
                                 >
-                                    <DropdownTrigger>
+                                    <SpatialDropdownTrigger focusKey="mod-manage-actions">
                                         <Button
                                             size="lg"
                                             className="z-[5] rounded-r-lg active lg tab-button"
@@ -405,8 +406,8 @@ export default function ModViewManage({
                                         >
                                             <IconMenu2 size={26} />
                                         </Button>
-                                    </DropdownTrigger>
-                                    <DropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                                    </SpatialDropdownTrigger>
+                                    <SpatialDropdownMenu variant="faded" aria-label="Dropdown menu with description">
                                         {
                                             isClassicModManifest(manifest) && manifest.variations.length > 1 && variation ? (
                                                 <DropdownSection
@@ -481,8 +482,8 @@ export default function ModViewManage({
                                         >
                                             <b>Settings</b>
                                         </DropdownItem>
-                                    </DropdownMenu>
-                                </Dropdown>
+                                    </SpatialDropdownMenu>
+                                </SpatialDropdown>
                             </ButtonGroup>
 
 

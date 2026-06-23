@@ -17,7 +17,7 @@
     align-items: center;
 
     position: relative;
-    background: var(--side-navigation-bg);
+    background: var(--top-navigation-bg);
 
     width: 100%;
     height: var(--top-navigation-height);

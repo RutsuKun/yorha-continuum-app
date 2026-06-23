@@ -70,8 +70,6 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
         appConfig?.installed.mods.map((installedMod) => installedMod.id) ?? []
     ), [appConfig?.installed.mods]);
 
-
-
     return (
         <FocusContext.Provider value={focusKey}>
             <div className="wrapper" ref={ref}>
@@ -84,7 +82,10 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                                 title="Back"
                                 isActive={false}
                                 isDisabled={isLoading}
-                                onPress={() => installedManifestIds.size ?  setCurrentTab("library") : setCurrentTab("browse")}
+                                onPress={() => {
+                                      setCurrentTab(installedManifestIds.size ? "library" : "browse");
+                                      setCurrentSubTab("mod");
+                                }}
                                 key="nav-browse"
                                 focusKey="nav-browse"
                                 className="border-light !border-2 aspect-square"
@@ -181,7 +182,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
 
             </div>
 
-            {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "top-nav mt-2") : null}
+            {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "top-nav") : null}
         </FocusContext.Provider>
     )
 }

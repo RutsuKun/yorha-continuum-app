@@ -54,6 +54,7 @@ export default function MainScreen() {
         currentTab,
         currentSubTab,
         setCurrentTab,
+        setCurrentSubTab,
         manifests,
         fetchManifests,
         appConfig,
@@ -788,7 +789,7 @@ export default function MainScreen() {
                                 isGameOpened={isGameOpened}
                                 isLoading={isLoading}
                                 setLoading={setIsLoading}
-                                openSettings={() => setCurrentTab("settings")}
+                                openSettings={() => setCurrentSubTab("settings")}
                                 runGame={runGame}
                                 key={`mod-view-${currentManifest.id}`}
                             />

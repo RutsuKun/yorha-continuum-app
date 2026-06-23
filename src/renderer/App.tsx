@@ -6,7 +6,6 @@ import { useSpatialNavigation } from './services/spatial-navigation';
 import "./styles/app.css";
 import "./styles/gamepad.css";
 import "./styles/variables.css";
-import "./styles/side-navigation.css";
 import "./styles/top-navigation.css";
 import "./styles/browse-page.css";
 import "./styles/library-page.css";
