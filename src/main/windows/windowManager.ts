@@ -8,6 +8,8 @@ import { PRODUCTION_APP_HOST } from "../../types/appUrls";
 
 type AuthWindowFlow = "sign-in" | "sign-out";
 
+const MACOS_TRAFFIC_LIGHT_POSITION = { x: 16, y: 24 };
+
 export interface WindowManagerOptions {
   onMainWindowShow: () => void;
   getCurrentDiscordUser: () => DiscordUser | null | undefined;
@@ -71,6 +73,7 @@ export class WindowManager {
       title: "YoRHa: Continuum",
       titleBarStyle: "hidden",
       titleBarOverlay: process.platform === "darwin",
+      trafficLightPosition: process.platform === "darwin" ? MACOS_TRAFFIC_LIGHT_POSITION : undefined,
       icon: getIconPath(),
       webPreferences: this.createWebPreferences("main")
     });

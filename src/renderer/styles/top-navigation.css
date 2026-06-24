@@ -1,6 +1,6 @@
 .platform-macos {
-    .top-navigation .logo {
-        top: 32px;
+    .top-navigation {
+        padding-left: var(--macos-window-controls-safe-area);
     }
 }
 
