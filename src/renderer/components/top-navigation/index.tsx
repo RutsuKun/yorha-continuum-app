@@ -145,7 +145,7 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                                         onPress={onProfileOpen}
                                                         key="profile-settings"
                                                     >
-                                                        <b>Profile</b>
+                                                        Profile
                                                     </DropdownItem>
                                                     <DropdownItem
                                                         as={Button}
@@ -153,7 +153,7 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                                         onPress={() => void handleSignOut()}
                                                         key="logout"
                                                     >
-                                                        <b>Logout</b>
+                                                        Logout
                                                     </DropdownItem>
                                                 </>
                                             ) : (
@@ -163,7 +163,7 @@ export default function TopNavigation({ currentManifest, isLoading, discordUser,
                                                     onPress={() => createAuthWindow()}
                                                     key="signin"
                                                 >
-                                                    <b>Sign in</b>
+                                                    Sign in
                                                 </DropdownItem>
                                             )
                                         }
