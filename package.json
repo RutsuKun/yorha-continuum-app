@@ -2,7 +2,7 @@
   "name": "yorha-continuum-app-core",
   "productName": "YoRHa Continuum",
   "private": true,
-  "version": "2.2.2",
+  "version": "2.2.3",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
