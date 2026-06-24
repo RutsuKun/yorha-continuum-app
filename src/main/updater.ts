@@ -214,7 +214,7 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   }
 }
 
-export function checkForUpdates(app: App, windows: WindowRegistry): void {
+export function checkForUpdates(app: App, windows: WindowRegistry, background = true): void {
   if (process.platform === "darwin") {
     if (!app.isPackaged) {
       emitUpdateStatus(windows, "not-available");
@@ -230,7 +230,7 @@ export function checkForUpdates(app: App, windows: WindowRegistry): void {
     //   return;
     // }
 
-    runSparkleUpdateCheck(windows, { background: true });
+    runSparkleUpdateCheck(windows, { background });
     return;
   }
 

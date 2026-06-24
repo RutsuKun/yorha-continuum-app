@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from "electron";
+import { configureApplicationMenu } from "./applicationMenu";
 import { DiscordPresenceService } from "./discordPresence";
 import { parseLaunchModArgument } from "./desktopShortcut";
 import { emitToAll } from "./events";
@@ -68,6 +69,7 @@ function bootstrap(): void {
     getCurrentDiscordUser: () => discordPresenceService.getCurrentUser(),
     onWindowCreated: (label, win) => logging.attachRendererLogger(win, label)
   });
+  configureApplicationMenu(windowManager.windows);
 
   registerAppProtocolHandler();
   registerIpc({
