@@ -13,6 +13,7 @@
     "dist": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "dist:mac": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --mac --publish never && npm run sparkle:appcast",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
     "prepare:sparkle": "node scripts/prepare-sparkle.mjs",
     "build:sparkle": "node scripts/build-sparkle-bridge.mjs",
     "sparkle:keys": "npm run prepare:sparkle && node scripts/generate-sparkle-keys.mjs",
@@ -77,6 +78,7 @@
       "buildResources": "build",
       "output": "app-dist"
     },
+    "npmRebuild": false,
     "extraResources": [
       {
         "from": "build/icons",
@@ -118,6 +120,29 @@
           ]
         }
       ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "rpm",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "snap",
+          "arch": ["x64"]
+        }
+      ],
+      "category": "Utility",
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "maintainer": "Twoja Firma <kontakt@example.com>"
     },
     "nsis": {
       "include": "build/installer.nsh",
