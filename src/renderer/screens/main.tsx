@@ -731,7 +731,7 @@ export default function MainScreen() {
                 </div> */}
 
                 {
-                    osType === "windows" ? (
+                    osType !== "macos" ? (
                         <div className='top-4 right-4 z-30 absolute flex gap-2'>
                             <SpatialButton
                                 className='tab-button'

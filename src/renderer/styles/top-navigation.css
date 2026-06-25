@@ -4,7 +4,8 @@
     }
 }
 
-.platform-windows {
+.platform-windows,
+.platform-linux {
     .top-navigation {
         padding-right: 100px;
     }
