@@ -126,15 +126,15 @@
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64", "arm64"]
+          "arch": ["x64"]
         },
         {
           "target": "deb",
-          "arch": ["x64", "arm64"]
+          "arch": ["x64"]
         },
         {
           "target": "rpm",
-          "arch": ["x64", "arm64"]
+          "arch": ["x64"]
         },
         {
           "target": "snap",
@@ -143,6 +143,7 @@
       ],
       "category": "Game",
       "executableName": "yorha-continuum",
+      "packageName": "yorha-continuum",
       "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
       "maintainer": "RutsuKun"
     },
