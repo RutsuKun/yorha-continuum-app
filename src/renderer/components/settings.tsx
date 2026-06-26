@@ -315,7 +315,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
   }, [isEasterEggActive]);
 
   const openFileDialog = useCallback(async () => {
-    const selected = await dialog.open({
+    const selected = (await dialog.open({
       directory: false,
       multiple: false,
       title: "Select game executable",
@@ -325,7 +325,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           extensions: ["exe"],
         },
       ],
-    });
+    })) as string;
 
     if (selected) {
       await setGamePath(selected);
