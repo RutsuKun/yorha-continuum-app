@@ -1,4 +1,4 @@
-export type ControllerType = "xbox" | "dualshock" | "dualsense" | "nintendo" | "generic";
+export type ControllerType = "xbox" | "dualshock" | "dualsense" | "nintendo" | "generic" | null;
 
 export type ModIcon = "swords" | "code-dots" | "sword" | "hanger" | "map-route";
 

@@ -1,8 +1,3 @@
-import { useEffect } from "react";
-import MainScreen from "./screens/main";
-import useOsType from "./hooks/use-os-type";
-import { useSpatialNavigation } from "./services/spatial-navigation";
-
 import "./styles/app.css";
 import "./styles/gamepad.css";
 import "./styles/variables.css";
@@ -11,6 +6,12 @@ import "./styles/browse-page.css";
 import "./styles/library-page.css";
 import "./styles/mod-view.css";
 import "./styles/legacy.css";
+
+import { useEffect } from "react";
+
+import useOsType from "./hooks/use-os-type";
+import MainScreen from "./screens/main";
+import { useSpatialNavigation } from "./services/spatial-navigation";
 
 function App() {
   useSpatialNavigation();

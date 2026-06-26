@@ -1,5 +1,5 @@
+import type { UpdateInfo,UpdateProgress, UpdateStatus } from "@shared/updater";
 import { useEffect, useState } from "react";
-import type { UpdateStatus, UpdateProgress, UpdateInfo } from "@shared/updater";
 
 export function useUpdater() {
   const [status, setStatus] = useState<UpdateStatus>("checking");

@@ -1,8 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const SPARKLE_VERSION = "2.9.3";

@@ -1,6 +1,6 @@
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { resolve } from "path";
-import react from "@vitejs/plugin-react";
 import { PluginOption } from "vite";
 
 const alias = {

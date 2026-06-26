@@ -1,7 +1,9 @@
 import { app, BrowserWindow } from "electron";
+import path from "path";
+
 import { configureApplicationMenu } from "./applicationMenu";
-import { DiscordPresenceService } from "./discordPresence";
 import { parseLaunchModArgument } from "./desktopShortcut";
+import { DiscordPresenceService } from "./discordPresence";
 import { emitToAll } from "./events";
 import { GameStatusMonitor } from "./game/statusMonitor";
 import { registerIpc } from "./ipc/registerIpc";
@@ -9,7 +11,6 @@ import { initializeLogging } from "./logging";
 import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { initAutoUpdater } from "./updater";
 import { WindowManager } from "./windows/windowManager";
-import path from "path";
 
 registerAppProtocolScheme();
 

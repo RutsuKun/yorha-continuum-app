@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { CURRENT_APP_FOLDER } from "./constants";
 import { detectWinePrefix } from "./detection";
 import { formatError } from "./fileSystem";

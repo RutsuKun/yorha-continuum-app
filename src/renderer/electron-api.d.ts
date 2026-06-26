@@ -1,5 +1,5 @@
-import { UpdateInfo, UpdateProgress, UpdateStatus } from "@shared/updater";
 import type { EnvironmentInfo } from "@shared/environment";
+import { UpdateInfo, UpdateProgress, UpdateStatus } from "@shared/updater";
 
 export {};
 

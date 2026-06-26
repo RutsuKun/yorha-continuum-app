@@ -1,7 +1,11 @@
-import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import classNames from "classnames";
+import SpatialButton from "@components/spatial-button";
+import SpatialModal from "@components/spatial-modal";
+import * as shell from "@electron/shell";
 import { Button, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
-import { ModManifestModal, PlayableModManifest } from "@renderer/interfaces";
+import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { useAppContext } from "@renderer/hooks/use-context";
+import { PlayableModManifest } from "@renderer/interfaces";
+import { getButtonDPadX } from "@services/spatial-navigation";
 import {
   IconBook,
   IconBrandDiscord,
@@ -11,14 +15,9 @@ import {
   IconCash,
   IconInfoCircle,
   IconX,
-  ReactNode,
 } from "@tabler/icons-react";
-import * as shell from "@electron/shell";
-import SpatialButton from "@components/spatial-button";
-import { useContext } from "react";
-import { AppContext } from "@renderer/context";
-import { getButtonDPadX } from "@services/spatial-navigation";
-import SpatialModal from "@components/spatial-modal";
+import classNames from "classnames";
+import type { ReactNode } from "react";
 
 interface Props {
   manifest: PlayableModManifest;
@@ -30,7 +29,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
     trackChildren: true,
   });
 
-  const { gamepad } = useContext(AppContext);
+  const { gamepad } = useAppContext();
 
   const {
     isOpen: isInfoOpen,
@@ -99,7 +98,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
             <ModalBody
               className="gap-2 p-4 pt-2"
               dangerouslySetInnerHTML={{
-                __html: (manifest.links.find((link) => link.type === "modal") as ModManifestModal)
+                __html: (manifest.links.find((link) => link.type === "modal"))
                   ?.modal,
               }}
             />

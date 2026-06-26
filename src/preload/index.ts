@@ -1,6 +1,6 @@
-import { contextBridge, ipcRenderer, webFrame } from "electron";
 import type { EnvironmentInfo } from "@shared/environment";
 import type { UpdateProgress, UpdateStatus } from "@shared/updater";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 const RENDERER_LOG_CHANNEL = "__yorha-renderer-log";
 

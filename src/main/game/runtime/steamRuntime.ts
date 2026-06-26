@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { getSteamRootCandidates, readSteamLibraryFolders } from "../steamPaths";
 import { NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
 

@@ -1,7 +1,8 @@
 import { useLogto, UserInfoResponse } from "@logto/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import { core } from "../electron/api";
 import { fetch as electronFetch } from "../electron/http";
-import { useCallback, useEffect, useMemo, useState } from "react";
 
 const fetch = core.isElectron() ? electronFetch : window.fetch;
 
@@ -14,6 +15,10 @@ export interface CheckDiscordUser {
   };
   hasPatreonRole: boolean;
   hasDeveloperRole: boolean;
+}
+
+interface CheckDiscordUserResponse extends Response {
+  data: CheckDiscordUser;
 }
 
 export default function useApi() {
@@ -77,15 +82,17 @@ export default function useApi() {
       }),
     });
 
-    const data = await response.json();
+    const data = (await response.json()) as Response;
 
     console.log("[API] fetchDiscordUserById: ", data);
 
-    if (data.errors) {
+    if (!data.ok) {
       return null;
     }
 
-    return data.data.checkDiscordUser;
+    const responseData = data as CheckDiscordUserResponse;
+
+    return responseData.data;
   }, []);
 
   return useMemo(

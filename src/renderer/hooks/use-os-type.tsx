@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import * as os from "./../electron/os";
+
 import { core } from "./../electron/api";
+import * as os from "./../electron/os";
 
 export default function useOsType() {
   const [osType, setOsType] = useState<os.OsType>(null);

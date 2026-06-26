@@ -1,3 +1,14 @@
+import appIcon from "@assets/app-icon.svg";
+import {
+  SpatialDropdown,
+  SpatialDropdownMenu,
+  SpatialDropdownTrigger,
+} from "@components/spatial-dropdown";
+import SpatialModal from "@components/spatial-modal";
+import { core } from "@electron/api";
+import useApi, { CheckDiscordUser } from "@hooks/use-api";
+import useOsType from "@hooks/use-os-type";
+import { useLogto } from "@logto/react";
 import {
   Avatar,
   Button,
@@ -10,12 +21,6 @@ import {
   ModalHeader,
   useDisclosure,
 } from "@nextui-org/react";
-import classNames from "classnames";
-import useOsType from "@hooks/use-os-type";
-
-import appIcon from "@assets/app-icon.svg";
-import SideNavigationMenu from "./menu";
-import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import {
   IconBrandDiscordFilled,
   IconCode,
@@ -24,18 +29,14 @@ import {
   IconUserFilled,
   IconX,
 } from "@tabler/icons-react";
+import classNames from "classnames";
+import { useCallback, useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { useLogto } from "@logto/react";
-import { useCallback, useEffect } from "react";
-import { core } from "@electron/api";
+
 import { PlayableModManifest } from "@/renderer/interfaces";
-import {
-  SpatialDropdown,
-  SpatialDropdownMenu,
-  SpatialDropdownTrigger,
-} from "@components/spatial-dropdown";
-import SpatialModal from "@components/spatial-modal";
+
+import SideNavigationMenu from "./menu";
 
 interface ProfileForm {
   name: string;

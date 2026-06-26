@@ -1,20 +1,20 @@
 import {
   Dropdown,
   DropdownMenu,
-  DropdownTrigger,
   type DropdownMenuProps,
   type DropdownProps,
+  DropdownTrigger,
   type DropdownTriggerProps,
 } from "@nextui-org/react";
-import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { mergeRefs } from "@nextui-org/react-utils";
+import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import {
   Children,
   cloneElement,
   createContext,
-  type Ref,
   ReactElement,
   ReactNode,
+  type Ref,
   useCallback,
   useContext,
   useEffect,
@@ -213,8 +213,15 @@ export function SpatialDropdown({
 }
 
 interface SpatialDropdownTriggerProps extends DropdownTriggerProps {
-  children: ReactElement;
+  children: ReactElement<SpatialDropdownTriggerChildProps>;
   focusKey: string;
+}
+
+interface SpatialDropdownTriggerChildProps {
+  "data-focus-visible"?: boolean;
+  isDisabled?: boolean;
+  ref?: Ref<HTMLElement>;
+  tabIndex?: number;
 }
 
 export function SpatialDropdownTrigger({
@@ -223,7 +230,7 @@ export function SpatialDropdownTrigger({
   ...props
 }: SpatialDropdownTriggerProps) {
   const { isOpen, setOpen } = useSpatialDropdownContext();
-  const child = Children.only(children) as ReactElement<Record<string, any>> & {
+  const child = Children.only(children) as ReactElement<SpatialDropdownTriggerChildProps> & {
     ref?: Ref<HTMLElement>;
   };
   const childProps = child.props;

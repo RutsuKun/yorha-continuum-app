@@ -1,6 +1,5 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import { useContext, useMemo } from "react";
-import { AppContext } from "@renderer/context";
+import { getButtonDPadX } from "@services/spatial-navigation";
 import {
   IconBooks,
   IconChevronLeft,
@@ -9,10 +8,13 @@ import {
   IconSettingsFilled,
   IconVideo,
 } from "@tabler/icons-react";
-import TopNavigationMenuButton from "./button";
-import { getButtonDPadX } from "@services/spatial-navigation";
+import { useMemo } from "react";
+
+import { useAppContext } from "@/renderer/hooks/use-context";
 import { PlayableModManifest } from "@/renderer/interfaces";
+
 import { ModViewNavigationItem } from "../mod-view";
+import TopNavigationMenuButton from "./button";
 
 interface IBrowsePage {
   currentManifest: PlayableModManifest;
@@ -27,7 +29,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
   });
 
   const { currentTab, currentSubTab, setCurrentTab, setCurrentSubTab, appConfig, gamepad } =
-    useContext(AppContext);
+    useAppContext();
 
   const isManifestTab = currentTab.includes("mod-");
 

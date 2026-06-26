@@ -129,7 +129,7 @@ export function startDiscordIpcClient(
     bufferedData = Buffer.concat([bufferedData, chunk]);
 
     while (bufferedData.length >= 8) {
-      const opcode = bufferedData.readUInt32LE(0) as DiscordIpcOpcode;
+      const opcode = bufferedData.readUInt32LE(0);
       const payloadLength = bufferedData.readUInt32LE(4);
       const frameLength = 8 + payloadLength;
 

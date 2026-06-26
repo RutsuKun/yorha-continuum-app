@@ -1,33 +1,34 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+
 import { AppConfig } from "../config";
+import { core } from "../electron/api";
+import { invoke } from "../electron/core";
+import * as os from "../electron/os";
+import { homeDir, resolve } from "../electron/path";
 import {
-  exists,
-  readTextFile,
-  remove,
-  writeTextFile,
-  mkdir,
-  rename,
-  downloadFile,
-  extractZip,
-} from "./../electron/fs";
-import {
-  Manifest,
   LauncherManifest,
+  Manifest,
   ModManifest,
   ModManifestVariation,
   PlayableModManifest,
 } from "../interfaces";
-import { homeDir, resolve } from "../electron/path";
-import { invoke } from "../electron/core";
-import { toast } from "sonner";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  downloadFile,
+  exists,
+  extractZip,
+  mkdir,
+  readTextFile,
+  remove,
+  rename,
+  writeTextFile,
+} from "./../electron/fs";
 import {
   fetchRelease,
   isClassicModManifest,
   isLauncherManifest,
   isNamsModManifest,
 } from "./use-manifests";
-import { core } from "../electron/api";
-import * as os from "../electron/os";
 
 const CONFIG_FILE_NAME = "config.json";
 const CURRENT_APP_FOLDER = "yorha-continuum-app";

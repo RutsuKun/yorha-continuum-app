@@ -1,8 +1,9 @@
-import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { Button, ButtonProps } from "@nextui-org/react";
-import { getButtonA } from "../services/spatial-navigation";
-import { useAppContext } from "../context";
+import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import type { PressEvent } from "@react-types/shared";
+
+import { useAppContext } from "../hooks/use-context";
+import { getButtonA } from "../services/spatial-navigation";
 
 interface Props extends ButtonProps {
   focusKey?: string;

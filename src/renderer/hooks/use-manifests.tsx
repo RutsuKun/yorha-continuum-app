@@ -1,15 +1,16 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { core } from "../electron/api";
 import { fetch as electronFetch } from "../electron/http";
 import {
+  LauncherManifest,
   Manifest,
   ManifestRelease,
-  LauncherManifest,
-  PlayableModManifest,
   ModManifest,
-  NamsModManifest,
   ModManifestVariation,
+  NamsModManifest,
+  PlayableModManifest,
 } from "../interfaces";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { core } from "../electron/api";
 import { withFreshReleaseRequest } from "../utils/release-fetch";
 
 const fetch = core.isElectron() ? electronFetch : window.fetch;
@@ -23,7 +24,7 @@ export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
     throw new Error(`Release request failed: ${response.status} ${response.statusText}`);
   }
 
-  return response.json();
+  return response.json() as Promise<ManifestRelease>;
 };
 
 export const isClassicModManifest = (manifest: Manifest): manifest is ModManifest =>
@@ -53,7 +54,7 @@ export default function useManifests() {
       throw new Error(`Manifest request failed: ${response.status} ${response.statusText}`);
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as Manifest[];
 
     if (!Array.isArray(data)) {
       throw new Error("Manifest response is not a list");

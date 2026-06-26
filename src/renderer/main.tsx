@@ -1,10 +1,11 @@
-import ReactDOM from "react-dom/client";
-import App from "./App";
 import { LogtoProvider } from "@logto/react";
 import { NextUIProvider } from "@nextui-org/react";
-import AppContextProvider from "./context";
-import { Toaster } from "sonner";
 import { init } from "@noriginmedia/norigin-spatial-navigation";
+import ReactDOM from "react-dom/client";
+import { Toaster } from "sonner";
+
+import App from "./App";
+import AppContextProvider from "./context";
 import { logtoConfig } from "./logto";
 
 init({

@@ -1,6 +1,8 @@
-import { net, protocol } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { net, protocol } from "electron";
+
 import { LEGACY_APP_PROTOCOL, PRODUCTION_APP_HOST, RENDERER_PROTOCOL_HOST } from "../types/appUrls";
 
 const RENDERER_ROOT = path.join(__dirname, "..", RENDERER_PROTOCOL_HOST);

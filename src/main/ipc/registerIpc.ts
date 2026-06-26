@@ -1,21 +1,23 @@
-import { app, dialog, ipcMain, shell } from "electron";
-import fs from "node:fs/promises";
 import { createWriteStream, existsSync } from "node:fs";
+import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+
+import { EnvironmentInfo } from "@shared/environment";
+import AdmZip from "adm-zip";
+import { app, dialog, ipcMain, shell } from "electron";
+
 import { createDesktopShortcut, deleteDesktopShortcut } from "../desktopShortcut";
 import { emitToAll } from "../events";
+import type { GameStatusMonitor } from "../game/statusMonitor";
 import { detectSteamGamePath } from "../game/steam";
 import { getOsType } from "../platform";
 import { detectWineAppDataPath, detectWineRuntime, runGame } from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
-import type { GameStatusMonitor } from "../game/statusMonitor";
-import { initIpcServer, type IpcCommand } from "./udpIpc";
 import type { WindowManager } from "../windows/windowManager";
-import { EnvironmentInfo } from "@shared/environment";
-import AdmZip from "adm-zip";
+import { initIpcServer, type IpcCommand } from "./udpIpc";
 
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
@@ -151,6 +153,12 @@ function getZipEntryTarget(
   return entryTarget;
 }
 
+function getPayloadString(payload: Record<string, unknown>, key: string): string {
+  const value = payload[key];
+
+  return typeof value === "string" ? value : "";
+}
+
 async function extractZip(zipPath: string, targetDirectory: string): Promise<void> {
   const targetRoot = path.resolve(targetDirectory);
   const zip = new AdmZip(zipPath);
@@ -262,7 +270,7 @@ export function registerIpc({
     emitToAll(windows, channel, payload);
   });
 
-  ipcMain.handle("fs:exists", async (_event, target: string) => existsSync(target));
+  ipcMain.handle("fs:exists", (_event, target: string) => existsSync(target));
   ipcMain.handle("fs:rename", async (_event, oldPath: string, newPath: string) =>
     fs.rename(oldPath, newPath)
   );
@@ -366,16 +374,16 @@ export function registerIpc({
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game": {
-        gameStatusMonitor.setGameExePath(String(payload.gameExePath ?? "") || null, winePath);
+        gameStatusMonitor.setGameExePath(gameExePath, winePath);
         const extraLauncherArgs = Array.isArray(payload.extraLauncherArgs)
           ? payload.extraLauncherArgs.filter(
               (argument): argument is string => typeof argument === "string"
             )
           : [];
 
-        await runGame(
-          String(payload.launcherExePath ?? ""),
-          String(payload.gameExePath ?? ""),
+        runGame(
+          getPayloadString(payload, "launcherExePath"),
+          getPayloadString(payload, "gameExePath"),
           winePath,
           extraLauncherArgs
         );
@@ -387,14 +395,14 @@ export function registerIpc({
         return detectWineAppDataPath(gameExePath, winePath);
       case "create_desktop_shortcut": {
         return createDesktopShortcut({
-          modId: String(payload.modId ?? ""),
-          shortcutName: String(payload.shortcutName ?? ""),
+          modId: getPayloadString(payload, "modId"),
+          shortcutName: getPayloadString(payload, "shortcutName"),
         });
       }
       case "delete_desktop_shortcut": {
         return deleteDesktopShortcut({
-          modId: String(payload.modId ?? ""),
-          shortcutName: String(payload.shortcutName ?? ""),
+          modId: getPayloadString(payload, "modId"),
+          shortcutName: getPayloadString(payload, "shortcutName"),
         });
       }
       case "consume_launch_mod_request":
@@ -403,8 +411,8 @@ export function registerIpc({
         windowManager.getMainWindow().webContents.openDevTools({ mode: "detach" });
         return null;
       case "open_folder":
-        if (payload.path) {
-          await shell.openPath(String(payload.path));
+        if (typeof payload.path === "string") {
+          await shell.openPath(payload.path);
         }
         return null;
       case "is_game_opened":

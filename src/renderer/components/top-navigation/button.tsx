@@ -1,7 +1,7 @@
-import { ReactNode } from "react";
-import classNames from "classnames";
 import SpatialButton from "@components/spatial-button";
 import { ButtonProps } from "@nextui-org/react";
+import classNames from "classnames";
+import { ReactNode } from "react";
 
 interface Props extends ButtonProps {
   focusKey: string;

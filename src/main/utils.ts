@@ -1,5 +1,6 @@
-import { app } from "electron";
 import path from "node:path";
+
+import { app } from "electron";
 
 type Platform = "win32" | "darwin" | "linux";
 

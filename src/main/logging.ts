@@ -1,11 +1,12 @@
-import type { BrowserWindow } from "electron";
-import { app, ipcMain, type IpcMainEvent } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { formatWithOptions } from "node:util";
 import { fileURLToPath } from "node:url";
-import { SourceMapConsumer, type RawSourceMap } from "source-map";
+import { formatWithOptions } from "node:util";
+
+import type { BrowserWindow } from "electron";
+import { app, ipcMain, type IpcMainEvent } from "electron";
+import { type RawSourceMap,SourceMapConsumer } from "source-map";
 
 const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";

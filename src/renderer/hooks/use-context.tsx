@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+
 import { TAppContext } from "../context";
 
 export const AppContext = createContext<TAppContext | null>(null);

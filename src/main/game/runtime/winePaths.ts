@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+
 import { listDirectories } from "./fileSystem";
 
 export function createWineEnv(): NodeJS.ProcessEnv {

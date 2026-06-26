@@ -1,9 +1,10 @@
 import { Button, Card, CardBody, CardFooter, Chip, Image } from "@nextui-org/react";
-import { PlayableModManifest } from "../interfaces";
-import { useCallback, useMemo } from "react";
-import { useAppContext } from "../context";
 import { SpatialNavigation, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { IconArrowRight, IconCheck, IconPackage } from "@tabler/icons-react";
+import { useCallback, useMemo } from "react";
+
+import { useAppContext } from "../hooks/use-context";
+import { PlayableModManifest } from "../interfaces";
 
 interface IBrowseCard {
   manifest: PlayableModManifest;

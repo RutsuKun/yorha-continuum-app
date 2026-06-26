@@ -1,10 +1,12 @@
-import { app, BrowserWindow, shell } from "electron";
 import path from "node:path";
-import type { DiscordUser } from "../discordIpc";
-import { getIconPath } from "../utils";
-import { emitToAll, type WindowRegistry } from "../events";
-import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
+
+import { app, BrowserWindow, shell } from "electron";
+
 import { PRODUCTION_APP_HOST } from "../../types/appUrls";
+import type { DiscordUser } from "../discordIpc";
+import { emitToAll, type WindowRegistry } from "../events";
+import { getIconPath } from "../utils";
+import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
 
 type AuthWindowFlow = "sign-in" | "sign-out";
 

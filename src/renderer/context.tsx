@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import useManifests from "./hooks/use-manifests";
+
 import useAppData from "./hooks/use-app-data";
-import { ControllerType } from "./interfaces";
 import { AppContext } from "./hooks/use-context";
+import useManifests from "./hooks/use-manifests";
+import { ControllerType } from "./interfaces";
 
 type GamepadData = {
   active: boolean;

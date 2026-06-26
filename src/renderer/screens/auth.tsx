@@ -1,9 +1,9 @@
 import { useHandleSignInCallback, useLogto } from "@logto/react";
 import { Spinner } from "@nextui-org/react";
+import { useEffect, useRef } from "react";
 
 import { windows } from "../electron/api";
 import { emit } from "../electron/event";
-import { useEffect, useRef } from "react";
 
 function getSignInRedirectUri(): string {
   return new URL("/auth.html", window.location.origin).toString();

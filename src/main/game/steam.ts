@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+
 import { getSteamLibraries } from "./steamPaths";
 
 const NIER_AUTOMATA_APP_ID = "524220";
@@ -10,7 +11,7 @@ const WINDOWS_STEAM_GAME_PATH_CANDIDATES = [
   "C:\\Program Files\\Steam\\steamapps\\common\\NieRAutomata\\NieRAutomata.exe",
 ];
 
-export async function detectSteamGamePath(): Promise<string> {
+export function detectSteamGamePath(): string {
   const candidates = [
     ...WINDOWS_STEAM_GAME_PATH_CANDIDATES,
     ...getSteamLibraries().flatMap((library) => [

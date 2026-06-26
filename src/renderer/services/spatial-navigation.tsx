@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { ControllerType } from "../interfaces";
-import classNames from "classnames";
 import {
-  ROOT_FOCUS_KEY,
-  SpatialNavigation,
   pause,
   resume,
+  ROOT_FOCUS_KEY,
+  SpatialNavigation,
 } from "@noriginmedia/norigin-spatial-navigation";
+import classNames from "classnames";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+
 import { useAppContext } from "../hooks/use-context";
+import { ControllerType } from "../interfaces";
 
 const DEADZONE = 0.5;
 const MOVE_REPEAT_DELAY = 180;

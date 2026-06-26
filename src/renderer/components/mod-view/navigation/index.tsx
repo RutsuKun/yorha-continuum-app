@@ -1,9 +1,10 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { getButtonDPadX } from "@services/spatial-navigation";
+
+import { useAppContext } from "@/renderer/hooks/use-context";
+
 import { ModViewNavigationItem } from "..";
 import ModViewNavigationButton from "./button";
-import { useContext } from "react";
-import { AppContext } from "@renderer/context";
-import { getButtonDPadX } from "@services/spatial-navigation";
 
 interface Props {
   activeTab: string;
@@ -19,7 +20,7 @@ export default function ModViewNavigation({ activeTab, items, setActiveTab }: Pr
     focusBoundaryDirections: ["left"],
   });
 
-  const { gamepad } = useContext(AppContext);
+  const { gamepad } = useAppContext();
 
   return (
     <FocusContext.Provider value={focusKey}>

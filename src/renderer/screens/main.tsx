@@ -1,7 +1,21 @@
 import nierAutomataBg from "@assets/bg.png";
-import useApi, { CheckDiscordUser } from "@hooks/use-api";
-import useOsType from "@hooks/use-os-type";
+import Browse from "@components/browse";
+import Container from "@components/container";
+import Library from "@components/library";
+import ModView from "@components/mod-view";
+import Settings from "@components/settings";
+import SpatialButton from "@components/spatial-button";
+import SpatialModal from "@components/spatial-modal";
 import { app, appWindow, core, windows } from "@electron/api";
+import { invoke } from "@electron/core";
+import { listen, UnlistenFn } from "@electron/event";
+import { exists } from "@electron/fs";
+import { resolve } from "@electron/path";
+import { ElectronWindow } from "@electron/windows";
+import useApi, { CheckDiscordUser } from "@hooks/use-api";
+import { fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
+import useOsType from "@hooks/use-os-type";
+import { useUpdater } from "@hooks/use-updater";
 import {
   Button,
   ModalBody,
@@ -11,27 +25,13 @@ import {
   Spinner,
   useDisclosure,
 } from "@nextui-org/react";
-import { IconCircleArrowDown, IconX } from "@tabler/icons-react";
-import { invoke } from "@electron/core";
-import { listen, UnlistenFn } from "@electron/event";
-import { exists } from "@electron/fs";
-import { PlayerInfo } from "@renderer/interfaces";
 import { parseIpcCommand, sendIpcCommand } from "@services/ipc";
-import { resolve } from "@electron/path";
-import { toast } from "sonner";
-import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Browse from "@components/browse";
-import Container from "@components/container";
-import Library from "@components/library";
-import ModView from "@components/mod-view";
-import Settings from "@components/settings";
-import { ElectronWindow } from "@electron/windows";
-import { useUpdater } from "@hooks/use-updater";
-import { fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
+import { IconCircleArrowDown, IconX } from "@tabler/icons-react";
 import { buildModLauncherArgs } from "@utils/launcher-args";
+import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+
 import TopNavigation from "../components/top-navigation";
-import SpatialButton from "@components/spatial-button";
-import SpatialModal from "@components/spatial-modal";
 import { useAppContext } from "../hooks/use-context";
 
 export default function MainScreen() {
@@ -130,7 +130,7 @@ export default function MainScreen() {
             name: `${discordUser.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
             avatar: discordUser.user.avatar,
             country: null,
-          } as PlayerInfo);
+          });
           return;
         }
         if (api.user) {
@@ -139,7 +139,7 @@ export default function MainScreen() {
             name: `${api.user.name ? api.user.name : api.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
             avatar: api.user.picture,
             country: null,
-          } as PlayerInfo);
+          });
           return;
         }
       }
@@ -172,7 +172,7 @@ export default function MainScreen() {
           setDiscordUser(() => user);
           currentDiscordUser = user;
         } else {
-          const newUser: any = {
+          const newUser = {
             user: {
               id: event.payload.id,
               name: null,
@@ -416,7 +416,7 @@ export default function MainScreen() {
     await checkAppUpdate();
   }, [checkAppUpdate]);
 
-  const updateLauncher = useCallback(async () => {
+  const updateLauncher = useCallback(() => {
     downloadUpdate();
   }, [downloadUpdate]);
 

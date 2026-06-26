@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
+
 import { CURRENT_APP_FOLDER, NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
 import { createCrossOverBottleFromGamePath } from "./crossover";
 import { getProtonCompatDataPath, getProtonSteamRoot } from "./steamRuntime";

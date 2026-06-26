@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { CrossOverBottle } from "./types";
+
 import { findExistingFile } from "./fileSystem";
+import type { CrossOverBottle } from "./types";
 import { inferWinePrefixFromPath, isCrossOverPrefix } from "./winePaths";
 
 export function findCrossOverWine(): string | null {

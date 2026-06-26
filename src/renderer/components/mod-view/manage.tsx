@@ -1,3 +1,29 @@
+import SpatialButton from "@components/spatial-button";
+import {
+  SpatialDropdown,
+  SpatialDropdownMenu,
+  SpatialDropdownTrigger,
+} from "@components/spatial-dropdown";
+import { invoke } from "@electron/core";
+import { getManifestLauncherId, isClassicModManifest } from "@hooks/use-manifests";
+import {
+  Button,
+  ButtonGroup,
+  Chip,
+  CircularProgress,
+  Divider,
+  DropdownItem,
+  DropdownSection,
+  Spinner,
+} from "@nextui-org/react";
+import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { AppConfig, InstalledMod } from "@renderer/config";
+import {
+  LauncherManifest,
+  Manifest,
+  ModManifestVariation,
+  PlayableModManifest,
+} from "@renderer/interfaces";
 import {
   IconAlertSquareRounded,
   IconArrowDown,
@@ -11,37 +37,12 @@ import {
   IconSettingsFilled,
   IconTrashFilled,
 } from "@tabler/icons-react";
-import { AppConfig, InstalledMod } from "@renderer/config";
-import {
-  Manifest,
-  LauncherManifest,
-  ModManifestVariation,
-  PlayableModManifest,
-} from "@renderer/interfaces";
-import {
-  Button,
-  ButtonGroup,
-  Chip,
-  CircularProgress,
-  Divider,
-  DropdownItem,
-  DropdownSection,
-  Spinner,
-} from "@nextui-org/react";
-import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import SpatialButton from "@components/spatial-button";
-import {
-  SpatialDropdown,
-  SpatialDropdownMenu,
-  SpatialDropdownTrigger,
-} from "@components/spatial-dropdown";
-import classNames from "classnames";
-import { DownloadProgress } from ".";
-import { invoke } from "@electron/core";
-import { toast } from "sonner";
-import { ReactNode, useCallback, useMemo, useState } from "react";
-import { getManifestLauncherId, isClassicModManifest } from "@hooks/use-manifests";
 import { buildModLauncherArgs } from "@utils/launcher-args";
+import classNames from "classnames";
+import { ReactNode, useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
+
+import { DownloadProgress } from ".";
 
 export interface RequiredModStatus {
   id: string;

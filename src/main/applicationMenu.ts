@@ -1,4 +1,5 @@
 import { app, Menu, type MenuItemConstructorOptions } from "electron";
+
 import type { WindowRegistry } from "./events";
 import { checkForUpdates } from "./updater";
 

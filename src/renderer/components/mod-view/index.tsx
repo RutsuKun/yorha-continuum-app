@@ -1,3 +1,14 @@
+import { OnProgressFn } from "@hooks/use-app-data";
+import { useAppContext } from "@hooks/use-context";
+import {
+  fetchRelease,
+  getManifestLauncherId,
+  isClassicModManifest,
+  isNamsModManifest,
+} from "@hooks/use-manifests";
+import { Chip } from "@nextui-org/react";
+import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { AppConfig } from "@renderer/config";
 import {
   LauncherManifest,
   Manifest,
@@ -6,19 +17,9 @@ import {
   PlayableModManifest,
 } from "@renderer/interfaces";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { Chip } from "@nextui-org/react";
-import { useAppContext } from "@hooks/use-context";
-import { OnProgressFn } from "@hooks/use-app-data";
-import { AppConfig } from "@renderer/config";
-import {
-  fetchRelease,
-  getManifestLauncherId,
-  isClassicModManifest,
-  isNamsModManifest,
-} from "@hooks/use-manifests";
-import ModViewManifestLinks from "./navigation/manifest-links";
+
 import ModViewManage, { RequiredModStatus } from "./manage";
-import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import ModViewManifestLinks from "./navigation/manifest-links";
 
 export interface ModViewNavigationItem {
   id: string;

@@ -1,6 +1,7 @@
+import type { EnvironmentInfo } from "@shared/environment";
+
 import { getCurrentWindowLabel, isElectron } from "./runtime";
 import { ElectronWindow } from "./windows";
-import type { EnvironmentInfo } from "@shared/environment";
 
 export const core = {
   isElectron,

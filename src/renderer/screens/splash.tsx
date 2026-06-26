@@ -1,12 +1,12 @@
 import { Button, Spinner } from "@nextui-org/react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { windows, app } from "../electron/api";
-
 import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
-import { open } from "../electron/shell";
-import { relaunch, exit } from "../electron/process";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { app, windows } from "../electron/api";
 import { LogicalSize } from "../electron/geometry";
+import { exit, relaunch } from "../electron/process";
+import { open } from "../electron/shell";
 import { useUpdater } from "../hooks/use-updater";
 import debounce from "../utils/debounce";
 
@@ -30,7 +30,7 @@ export default function SplashScreen() {
 
   const updateLauncher = useMemo(
     () =>
-      debounce(async () => {
+      debounce(() => {
         download();
       }, 500),
     [download]

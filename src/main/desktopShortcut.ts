@@ -1,7 +1,8 @@
-import { app, shell } from "electron";
 import { existsSync } from "node:fs";
 import { chmod, copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { app, shell } from "electron";
 
 interface DesktopShortcutOptions {
   modId: string;

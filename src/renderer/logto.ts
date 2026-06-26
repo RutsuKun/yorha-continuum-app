@@ -1,4 +1,4 @@
-import { LogtoConfig, UserScope, ReservedScope } from "@logto/react";
+import { LogtoConfig, ReservedScope,UserScope } from "@logto/react";
 
 export const logtoConfig: LogtoConfig = {
   endpoint: import.meta.env.VITE_LOGTO_ENDPOINT,

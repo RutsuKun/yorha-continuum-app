@@ -1,5 +1,5 @@
-import * as dialog from "../electron/dialog";
 import { Button, Card, CardBody, CardHeader } from "@nextui-org/react";
+import type { EnvironmentInfo } from "@shared/environment";
 import {
   IconCode,
   IconDeviceGamepad2,
@@ -7,21 +7,22 @@ import {
   IconFilePencil,
   IconFileSearch,
   IconFolderOpen,
+  IconLink,
   IconPackage,
   IconPuzzle,
-  IconLink,
   IconRocket,
   IconTerminal2,
-  IconToggleRightFilled,
   IconToggleLeft,
+  IconToggleRightFilled,
 } from "@tabler/icons-react";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+
 import { InstalledMod } from "../config";
-import { useAppContext } from "../context";
 import { app as electronApp } from "../electron/api";
 import { invoke } from "../electron/core";
-import type { EnvironmentInfo } from "@shared/environment";
+import * as dialog from "../electron/dialog";
+import { useAppContext } from "../hooks/use-context";
 import { isClassicModManifest } from "../hooks/use-manifests";
 
 interface ISettings {
@@ -327,7 +328,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     });
 
     if (selected) {
-      await setGamePath(selected as string);
+      await setGamePath(selected);
     }
   }, [setGamePath]);
 
