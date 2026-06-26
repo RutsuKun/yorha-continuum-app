@@ -98,8 +98,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
             <ModalBody
               className="gap-2 p-4 pt-2"
               dangerouslySetInnerHTML={{
-                __html: (manifest.links.find((link) => link.type === "modal"))
-                  ?.modal,
+                __html: manifest.links.find((link) => link.type === "modal")?.modal,
               }}
             />
           )}

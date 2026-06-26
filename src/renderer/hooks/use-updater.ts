@@ -1,4 +1,4 @@
-import type { UpdateInfo,UpdateProgress, UpdateStatus } from "@shared/updater";
+import type { UpdateInfo, UpdateProgress, UpdateStatus } from "@shared/updater";
 import { useEffect, useState } from "react";
 
 export function useUpdater() {

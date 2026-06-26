@@ -10,7 +10,9 @@ export function listen<T>(
     return Promise.resolve(() => undefined);
   }
 
-  return Promise.resolve(window.electronAPI.on(event, (payload) => callback({ payload: payload as T })));
+  return Promise.resolve(
+    window.electronAPI.on(event, (payload) => callback({ payload: payload as T }))
+  );
 }
 
 export async function emit<T>(event: string, payload?: T): Promise<void> {

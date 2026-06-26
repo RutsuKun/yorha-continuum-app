@@ -288,28 +288,6 @@ export default function ModView({
     void fetchLauncherRelease(launcher);
   }, [fetchLauncherRelease, launcher]);
 
-  useEffect(() => {
-    if (!manifest) {
-      return;
-    }
-
-    // fetchNews();
-    // fetchUpdates();
-
-    setIsDownloading(false);
-    setIsUninstalling(false);
-  }, [manifest]);
-
-  // useEffect(() => {
-  //     if (activeTab === "news") {
-  //         fetchNews();
-  //     }
-
-  //     if (activeTab === "updates") {
-  //         fetchUpdates();
-  //     }
-  // }, [activeTab]);
-
   const imageBackground = manifest?.assets.backgroundImage;
   const style = {
     "--mod-bg": imageBackground ? `url(${imageBackground})` : undefined,
@@ -319,12 +297,6 @@ export default function ModView({
   return (
     <FocusContext.Provider value={focusKey}>
       <section className="mod-view" style={style} ref={ref}>
-        {/* <ModViewNavigation
-                    activeTab={activeTab}
-                    items={menu}
-                    setActiveTab={setActiveTab}
-                /> */}
-
         {currentSubTab === "mod" ? (
           <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_auto] w-full">
             <div className="relative rounded-xl w-full h-full overflow-hidden select-none'">
