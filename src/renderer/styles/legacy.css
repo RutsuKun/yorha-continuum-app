@@ -3,82 +3,77 @@ body,
 html,
 #root,
 div[data-overlay-container] {
-    min-height: 100vh;
+  min-height: 100vh;
 }
 
 .overlay-background {
-    background-color: rgba(0, 0, 0, .5);
-    padding: 20px;
+  background-color: rgba(0, 0, 0, 0.5);
+  padding: 20px;
 }
 
-
-
 .app-legacy {
-    .app-bg {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        z-index: -1;
+  .app-bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
 
-        &::after {
-            content: " ";
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, .4);
-        }
-
-
-        img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            filter: blur(2px);
-            will-change: scale;
-            transform: scale(1.2);
-            transition: all 1s ease-in-out;
-        }
+    &::after {
+      content: " ";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.4);
     }
 
-    .logo {
-        height: 30px;
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: blur(2px);
+      will-change: scale;
+      transform: scale(1.2);
+      transition: all 1s ease-in-out;
     }
+  }
 
-    .nav {
-        background: rgba(78, 75, 66, 0.5);
-    }
+  .logo {
+    height: 30px;
+  }
 
-    .skeleton,
+  .nav {
+    background: rgba(78, 75, 66, 0.5);
+  }
+
+  .skeleton,
+  .mod-bg {
+    background: rgba(205, 200, 176, 0.1) !important;
+  }
+
+  .mod-box {
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+    position: relative;
+    overflow: hidden;
+
     .mod-bg {
-        background: rgba(205, 200, 176, 0.1) !important;
-    }
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-repeat: no-repeat !important;
+      background-size: cover !important;
+      background-position: center !important;
+      z-index: 0;
+      transition: background 300ms ease;
 
-
-
-    .mod-box {
-        width: 100%;
-        height: 100%;
-        border-radius: 10px;
-        position: relative;
-        overflow: hidden;
-
-        .mod-bg {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-repeat: no-repeat !important;
-            background-size: cover !important;
-            background-position: center !important;
-            z-index: 0;
-            transition: background 300ms ease;
-
-            /* &::after {
+      /* &::after {
         content: " ";
         position: absolute;
         top: 0;
@@ -88,217 +83,250 @@ div[data-overlay-container] {
         background: rgba(0, 0, 0, .5);
         z-index: 1;
       } */
-        }
-
-        &>div:not(.mod-bg) {
-            position: relative;
-            font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
-        }
     }
+
+    & > div:not(.mod-bg) {
+      position: relative;
+      font-family:
+        "Open Sans",
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Oxygen,
+        Ubuntu,
+        Cantarell,
+        "Helvetica Neue",
+        sans-serif;
+    }
+  }
 }
 
 .modal {
-    background-color: var(--nier-bg-light) !important;
-    color: var(--nier-bg-dark);
+  background-color: var(--nier-bg-light) !important;
+  color: var(--nier-bg-dark);
 
-    &>button {
-        top: 9px;
-        right: 16px;
-        border-color: #7f7d71 !important;
+  & > button {
+    top: 9px;
+    right: 16px;
+    border-color: #7f7d71 !important;
 
-        svg {
-            color: var(--nier-bg-dark);
-        }
-
-        &:hover {
-            svg {
-                color: var(--nier-bg-light);
-            }
-        }
+    svg {
+      color: var(--nier-bg-dark);
     }
+
+    &:hover {
+      svg {
+        color: var(--nier-bg-light);
+      }
+    }
+  }
 }
 
 .tab-button {
-    background: var(--nier-bg-light);
+  background: var(--nier-bg-light);
+  color: var(--nier-bg-dark);
+  font-weight: 700 !important;
+  font-family:
+    "Open Sans",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    Oxygen,
+    Ubuntu,
+    Cantarell,
+    "Helvetica Neue",
+    sans-serif !important;
+  letter-spacing: 0.5px;
+
+  &.lg {
+    height: 56px;
+    min-width: 56px;
+
+    span {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+  }
+
+  .icon-box {
+    background: var(--nier-bg-dark);
+    color: var(--nier-bg-light);
+
+    svg {
+      color: var(--nier-bg-light);
+    }
+  }
+
+  svg {
     color: var(--nier-bg-dark);
-    font-weight: 700 !important;
-    font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif !important;
-    letter-spacing: 0.5px;
+  }
 
-    &.lg {
-        height: 56px;
-        min-width: 56px;
+  &:is(button[data-focus-visible="true"]) {
+    background: var(--nier-bg-dark);
+    color: var(--nier-bg-light);
+    outline-color: var(--nier-bg-light);
 
-        span {
-            flex: 1;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
+    svg {
+      color: var(--nier-bg-light);
     }
 
     .icon-box {
-        background: var(--nier-bg-dark);
-        color: var(--nier-bg-light);
+      background: var(--nier-bg-light);
+      color: var(--nier-bg-dark);
 
-        svg {
-            color: var(--nier-bg-light);
-        }
+      svg {
+        color: var(--nier-bg-dark);
+      }
+    }
+  }
+
+  &:is(button):hover {
+    background: var(--nier-bg-dark);
+    color: var(--nier-bg-light);
+
+    .icon-box {
+      background: var(--nier-bg-light);
+      color: var(--nier-bg-dark);
+
+      svg {
+        color: var(--nier-bg-dark);
+      }
     }
 
     svg {
-        color: var(--nier-bg-dark);
+      color: var(--nier-bg-light);
     }
 
-    &:is(button[data-focus-visible="true"]) {
-        background: var(--nier-bg-dark);
-        color: var(--nier-bg-light);
-        outline-color: var(--nier-bg-light);
-
-        svg {
-            color: var(--nier-bg-light);
-        }
-
-        .icon-box {
-            background: var(--nier-bg-light);
-            color: var(--nier-bg-dark);
-
-            svg {
-                color: var(--nier-bg-dark);
-            }
-        }
+    div.chip {
+      background: var(--nier-bg-light);
+      color: var(--nier-bg-dark);
     }
+  }
 
-    &:is(button):hover {
-        background: var(--nier-bg-dark);
-        color: var(--nier-bg-light);
+  &.active {
+    background: var(--nier-bg-dark);
+    color: var(--nier-bg-light);
 
-        .icon-box {
-            background: var(--nier-bg-light);
-            color: var(--nier-bg-dark);
-
-            svg {
-                color: var(--nier-bg-dark);
-            }
-        }
-
-        svg {
-            color: var(--nier-bg-light);
-        }
-
-        div.chip {
-            background: var(--nier-bg-light);
-            color: var(--nier-bg-dark);
-        }
+    svg {
+      color: var(--nier-bg-light);
     }
-
-    &.active {
-        background: var(--nier-bg-dark);
-        color: var(--nier-bg-light);
-
-        svg {
-            color: var(--nier-bg-light);
-        }
-    }
+  }
 }
 
 .tab-button-dark {
-    background: var(--nier-bg-dark);
-    color: var(--nier-bg-light);
-    font-weight: 700 !important;
-    font-family: 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif !important;
-    letter-spacing: 0.5px;
+  background: var(--nier-bg-dark);
+  color: var(--nier-bg-light);
+  font-weight: 700 !important;
+  font-family:
+    "Open Sans",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    Oxygen,
+    Ubuntu,
+    Cantarell,
+    "Helvetica Neue",
+    sans-serif !important;
+  letter-spacing: 0.5px;
 
-    &.lg {
-        height: 56px;
-        min-width: 56px;
+  &.lg {
+    height: 56px;
+    min-width: 56px;
 
-        span {
-            flex: 1;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
+    span {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
     }
+  }
 
-    &.outlined {
-        border: 2px solid var(--nier-bg-light);
-    }
+  &.outlined {
+    border: 2px solid var(--nier-bg-light);
+  }
 
-    .icon-box {
-        background: var(--nier-bg-light);
-        color: var(--nier-bg-dark);
-
-        svg {
-            color: var(--nier-bg-dark);
-        }
-    }
+  .icon-box {
+    background: var(--nier-bg-light);
+    color: var(--nier-bg-dark);
 
     svg {
-        color: var(--nier-bg-light);
+      color: var(--nier-bg-dark);
     }
+  }
 
-    &:is(button[data-focus-visible="true"]) {
-        background: rgb(var(--nier-bg-dark-rgb) / 0.9);
-        outline-color: var(--nier-bg-dark);
+  svg {
+    color: var(--nier-bg-light);
+  }
+
+  &:is(button[data-focus-visible="true"]) {
+    background: rgb(var(--nier-bg-dark-rgb) / 0.9);
+    outline-color: var(--nier-bg-dark);
+  }
+
+  &:is(button):hover {
+    background: rgb(var(--nier-bg-dark-rgb) / 0.9);
+  }
+
+  &.active {
+    background: var(--nier-bg-light);
+    color: var(--nier-bg-dark);
+
+    svg {
+      color: var(--nier-bg-dark);
     }
-
-    &:is(button):hover {
-        background: rgb(var(--nier-bg-dark-rgb) / 0.9);
-    }
-
-    &.active {
-        background: var(--nier-bg-light);
-        color: var(--nier-bg-dark);
-
-        svg {
-            color: var(--nier-bg-dark);
-        }
-    }
+  }
 }
 
 .bg-dark {
-    background: var(--nier-bg-dark) !important;
+  background: var(--nier-bg-dark) !important;
 }
 
 .border-dark {
-    border-color: var(--nier-bg-dark) !important;
+  border-color: var(--nier-bg-dark) !important;
 }
 
 .bg-light {
-    background: var(--nier-bg-light) !important;
+  background: var(--nier-bg-light) !important;
 }
 
 .border-light {
-    border-color: var(--nier-bg-light) !important;
+  border-color: var(--nier-bg-light) !important;
 }
 
 .before\:border-light::before {
-    border-color: var(--nier-bg-light) !important;
+  border-color: var(--nier-bg-light) !important;
 }
 
 .text-dark {
-    color: var(--nier-bg-dark) !important;
+  color: var(--nier-bg-dark) !important;
 }
 
 .text-light {
-    color: var(--nier-bg-light) !important;
+  color: var(--nier-bg-light) !important;
 }
 
 .nier-card {
-    background: var(--nier-bg-light);
-    color: var(--nier-bg-dark);
+  background: var(--nier-bg-light);
+  color: var(--nier-bg-dark);
 }
 
 .text-nier-light {
-    color: var(--nier-bg-light);
+  color: var(--nier-bg-light);
 }
 
 .text-nier-dark {
-    color: var(--nier-bg-dark) !important;
+  color: var(--nier-bg-dark) !important;
 }
 
 .row {
-    display: flex;
-    flex-direction: row;
+  display: flex;
+  flex-direction: row;
 }

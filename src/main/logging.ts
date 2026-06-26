@@ -12,20 +12,21 @@ const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
 const FRONTEND_LOG_FILE = "yorha-continuum-frontend.log";
 const RENDERER_LOG_CHANNEL = "__yorha-renderer-log";
-const FORMATTED_LOG_LINE_PATTERN = /^(?:%c)?(\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]\s+)(?:%c)?(\[(?:DEBUG|INFO|WARN|ERROR)\])(?:%c)?([\s\S]*)$/;
+const FORMATTED_LOG_LINE_PATTERN =
+  /^(?:%c)?(\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]\s+)(?:%c)?(\[(?:DEBUG|INFO|WARN|ERROR)\])(?:%c)?([\s\S]*)$/;
 const RENDERER_CONSOLE_FORMATTER_STYLES = [
   "color: inherit; font-weight: inherit;",
   "color: #8b949e; font-weight: 700;",
   "color: #2f81f7; font-weight: 700;",
   "color: #d29922; font-weight: 700;",
-  "color: #f85149; font-weight: 700;"
+  "color: #f85149; font-weight: 700;",
 ];
 const ANSI_RESET = "\x1b[0m";
 const ANSI_LEVEL_COLORS: Record<LogLevel, string> = {
   debug: "\x1b[90m",
   info: "\x1b[36m",
   warn: "\x1b[33m",
-  error: "\x1b[31m"
+  error: "\x1b[31m",
 };
 
 type LogLevel = "debug" | "info" | "warn" | "error";
@@ -56,7 +57,7 @@ const consoleLevels: Record<ConsoleMethod, LogLevel> = {
   log: "info",
   info: "info",
   warn: "warn",
-  error: "error"
+  error: "error",
 };
 
 const originalConsole: Record<ConsoleMethod, (...data: unknown[]) => void> = {
@@ -64,7 +65,7 @@ const originalConsole: Record<ConsoleMethod, (...data: unknown[]) => void> = {
   log: console.log.bind(console),
   info: console.info.bind(console),
   warn: console.warn.bind(console),
-  error: console.error.bind(console)
+  error: console.error.bind(console),
 };
 
 let consoleLoggerInstalled = false;
@@ -86,14 +87,12 @@ export function initializeLogging(): Logging {
   return {
     backendLogPath,
     frontendLogPath,
-    attachRendererLogger: (win, label) => attachRendererLogger(win, label, frontendLogPath)
+    attachRendererLogger: (win, label) => attachRendererLogger(win, label, frontendLogPath),
   };
 }
 
 function getLogsPath(): string {
-  const appDataRoot = process.platform === "win32"
-    ? app.getPath("appData")
-    : os.homedir();
+  const appDataRoot = process.platform === "win32" ? app.getPath("appData") : os.homedir();
 
   return path.join(appDataRoot, APP_DATA_FOLDER, LOGS_FOLDER);
 }
@@ -129,11 +128,9 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
     const metadata: LogMetadata = {
       window: label,
       file: typeof payload.file === "string" ? normalizeSourcePath(payload.file) : undefined,
-      line: typeof payload.line === "number" ? payload.line : undefined
+      line: typeof payload.line === "number" ? payload.line : undefined,
     };
-    const data = Array.isArray(payload.data)
-      ? payload.data.map(reviveRendererLogValue)
-      : [];
+    const data = Array.isArray(payload.data) ? payload.data.map(reviveRendererLogValue) : [];
 
     writeLogLine(logPath, normalizeRendererPayloadLevel(payload.level), data, metadata);
   };
@@ -141,26 +138,29 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
   ipcMain.on(RENDERER_LOG_CHANNEL, handleRendererLog);
   win.once("closed", () => ipcMain.removeListener(RENDERER_LOG_CHANNEL, handleRendererLog));
 
-  win.webContents.on("console-message", (details, legacyLevel, legacyMessage, legacyLine, legacySourceId) => {
-    const level = normalizeRendererLevel(details.level ?? legacyLevel);
-    const message = details.message ?? legacyMessage;
-    const lineNumber = details.lineNumber ?? legacyLine;
-    const sourceId = details.sourceId ?? legacySourceId;
+  win.webContents.on(
+    "console-message",
+    (details, legacyLevel, legacyMessage, legacyLine, legacySourceId) => {
+      const level = normalizeRendererLevel(details.level ?? legacyLevel);
+      const message = details.message ?? legacyMessage;
+      const lineNumber = details.lineNumber ?? legacyLine;
+      const sourceId = details.sourceId ?? legacySourceId;
 
-    if (normalizeFormattedLogLine(message)) {
-      return;
+      if (normalizeFormattedLogLine(message)) {
+        return;
+      }
+
+      writeRendererLogLine(logPath, level, message, {
+        window: label,
+        file: normalizeSourcePath(sourceId),
+        line: lineNumber,
+      });
     }
-
-    writeRendererLogLine(logPath, level, message, {
-      window: label,
-      file: normalizeSourcePath(sourceId),
-      line: lineNumber
-    });
-  });
+  );
 
   win.webContents.on("render-process-gone", (_event, details) => {
     writeLogLine(logPath, "error", ["Renderer process exited", details], {
-      window: label
+      window: label,
     });
   });
 }
@@ -200,7 +200,9 @@ function resetLogFile(logPath: string): void {
   }
 }
 
-function normalizeRendererLevel(level: Electron.WebContentsConsoleMessageEventParams["level"] | number | undefined): LogLevel {
+function normalizeRendererLevel(
+  level: Electron.WebContentsConsoleMessageEventParams["level"] | number | undefined
+): LogLevel {
   if (level === "error" || level === 3) {
     return "error";
   }
@@ -276,11 +278,13 @@ function reviveRendererLogValue(value: unknown): unknown {
   }
 
   if (type === "map" && Array.isArray(record.entries)) {
-    return new Map(record.entries.map((entry): [unknown, unknown] => (
-      Array.isArray(entry)
-        ? [reviveRendererLogValue(entry[0]), reviveRendererLogValue(entry[1])]
-        : [entry, undefined]
-    )));
+    return new Map(
+      record.entries.map((entry): [unknown, unknown] =>
+        Array.isArray(entry)
+          ? [reviveRendererLogValue(entry[0]), reviveRendererLogValue(entry[1])]
+          : [entry, undefined]
+      )
+    );
   }
 
   if (type === "set" && Array.isArray(record.values)) {
@@ -325,22 +329,17 @@ function reportLogWriteError(error: unknown): void {
   }
 }
 
-function formatLogLine(
-  level: LogLevel,
-  data: unknown[],
-  metadata: LogMetadata
-): string {
+function formatLogLine(level: LogLevel, data: unknown[], metadata: LogMetadata): string {
   const timestamp = new Date().toISOString();
   const metadataText = formatMetadata(metadata);
-  const message = formatWithOptions({ colors: false, depth: 6 }, ...data)
-    .replace(/\r?\n/g, "\n    ");
+  const message = formatWithOptions({ colors: false, depth: 6 }, ...data).replace(
+    /\r?\n/g,
+    "\n    "
+  );
 
-  return [
-    `[${timestamp}]`,
-    `[${level.toUpperCase()}]`,
-    metadataText,
-    message
-  ].filter(Boolean).join(" ");
+  return [`[${timestamp}]`, `[${level.toUpperCase()}]`, metadataText, message]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function formatConsoleLogLine(line: string, level: LogLevel): string {
@@ -352,14 +351,19 @@ function formatConsoleLogLine(line: string, level: LogLevel): string {
 function formatMetadata(metadata: LogMetadata): string {
   const location = formatLocation(metadata.file, metadata.line);
   const metadataText = Object.entries(metadata)
-    .filter(([key, value]) => key !== "file" && key !== "line" && value !== undefined && value !== "")
+    .filter(
+      ([key, value]) => key !== "file" && key !== "line" && value !== undefined && value !== ""
+    )
     .map(([key, value]) => `[${key}=${JSON.stringify(String(value))}]`)
     .join(" ");
 
   return [location, metadataText].filter(Boolean).join(" ");
 }
 
-function formatLocation(file: string | number | undefined, line: string | number | undefined): string | null {
+function formatLocation(
+  file: string | number | undefined,
+  line: string | number | undefined
+): string | null {
   if (file === undefined || file === "") {
     return null;
   }
@@ -390,7 +394,7 @@ function getBackendLogMetadata(): LogMetadata {
 
       return {
         file: toProjectPath(sourceCallSite.file),
-        line: sourceCallSite.line
+        line: sourceCallSite.line,
       };
     }
   }
@@ -405,12 +409,14 @@ function isInternalLogStackLine(line: string): boolean {
     "parseStackCallSite",
     "formatConsoleLogLine",
     "writeLogLine",
-    "console."
+    "console.",
   ].some((marker) => line.includes(marker));
 }
 
 function parseStackCallSite(line: string): StackCallSite | null {
-  const match = line.match(/\(?((?:[A-Za-z]:\\|\/|file:\/\/|https?:\/\/|app:\/\/|webpack:\/\/).+?):(\d+):(\d+)\)?$/);
+  const match = line.match(
+    /\(?((?:[A-Za-z]:\\|\/|file:\/\/|https?:\/\/|app:\/\/|webpack:\/\/).+?):(\d+):(\d+)\)?$/
+  );
 
   if (!match) {
     return null;
@@ -419,7 +425,7 @@ function parseStackCallSite(line: string): StackCallSite | null {
   return {
     file: match[1],
     line: Number(match[2]),
-    column: Number(match[3])
+    column: Number(match[3]),
   };
 }
 
@@ -435,7 +441,12 @@ function normalizeSourcePath(source: string | undefined): string | undefined {
       return normalizeWindowsPath(decodeURIComponent(url.pathname));
     }
 
-    if (url.protocol === "http:" || url.protocol === "https:" || url.protocol === "app:" || url.protocol === "webpack:") {
+    if (
+      url.protocol === "http:" ||
+      url.protocol === "https:" ||
+      url.protocol === "app:" ||
+      url.protocol === "webpack:"
+    ) {
       return decodeURIComponent(url.pathname).replace(/^\/+/, "");
     }
   } catch {
@@ -458,7 +469,7 @@ function mapCompiledCallSite(callSite: StackCallSite): StackCallSite {
 
   const originalPosition = sourceMap.originalPositionFor({
     line: callSite.line,
-    column: Math.max(callSite.column - 1, 0)
+    column: Math.max(callSite.column - 1, 0),
   });
 
   if (!originalPosition.source || !originalPosition.line) {
@@ -468,7 +479,7 @@ function mapCompiledCallSite(callSite: StackCallSite): StackCallSite {
   return {
     file: originalPosition.source,
     line: originalPosition.line,
-    column: originalPosition.column + 1
+    column: originalPosition.column + 1,
   };
 }
 

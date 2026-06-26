@@ -9,12 +9,17 @@
   "author": "YoRHa: Continuum",
   "homepage": "https://discord.com/invite/ybrNMCRT5G",
   "scripts": {
+    "lint": "eslint . --ext .ts,.tsx",
+    "lint:fix": "eslint . --ext .ts,.tsx --fix",
+    "prettier": "prettier . --check",
+    "prettier:fix": "prettier . --write",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "dist": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "dist:mac": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --mac --publish never && npm run sparkle:appcast",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "dist:linux:flatpak": "npm run build && electron-builder --linux flatpak --publish never",
     "prepare:sparkle": "node scripts/prepare-sparkle.mjs",
     "build:sparkle": "node scripts/build-sparkle-bridge.mjs",
     "sparkle:keys": "npm run prepare:sparkle && node scripts/generate-sparkle-keys.mjs",
@@ -44,6 +49,10 @@
     "tailwind-merge": "^1.14.0"
   },
   "devDependencies": {
+    "@electron-toolkit/eslint-config": "^2.1.0",
+    "@electron-toolkit/eslint-config-ts": "^3.1.0",
+    "@electron-toolkit/tsconfig": "^2.0.0",
+    "@rushstack/eslint-patch": "^1.16.1",
     "@types/adm-zip": "^0.5.8",
     "@types/node": "^22.5.4",
     "@types/react": "^18.2.15",
@@ -55,7 +64,13 @@
     "electron": "^41.2.1",
     "electron-builder": "^26.8.1",
     "electron-vite": "^5.0.0",
+    "eslint": "^9.39.4",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.3",
     "postcss": "^8.4.40",
+    "prettier": "^3.8.4",
     "tailwindcss": "^3.4.7",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3",
@@ -63,7 +78,7 @@
     "wait-on": "^9.0.5"
   },
   "build": {
-    "appId": "yorha.continuum",
+    "appId": "yorha.continuum.app",
     "productName": "YoRHa Continuum",
     "forceCodeSigning": false,
     "files": [
@@ -122,28 +137,46 @@
       ]
     },
     "linux": {
+      "electronLanguages": [
+        "en",
+        "enGB"
+      ],
       "icon": "build/icons/png",
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "rpm",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "snap",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "flatpak",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "category": "Game",
       "executableName": "yorha-continuum",
-      "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "artifactName": "yorha-continuum_${version}_${arch}.${ext}",
       "maintainer": "RutsuKun"
     },
     "nsis": {
@@ -160,6 +193,20 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false
+    },
+    "flatpak": {
+      "runtime": "org.freedesktop.Platform",
+      "runtimeVersion": "24.08",
+      "sdk": "org.freedesktop.Sdk",
+      "finishArgs": [
+        "--share=network",
+        "--socket=x11",
+        "--socket=wayland",
+        "--socket=pulseaudio",
+        "--share=ipc",
+        "--device=dri",
+        "--filesystem=home"
+      ]
     },
     "publish": [
       {

@@ -6,95 +6,95 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 const fetch = core.isElectron() ? electronFetch : window.fetch;
 
 export interface CheckDiscordUser {
-    user: {
-        id: string;
-        name: string;
-        username: string;
-        avatar: string;
-    },
-    hasPatreonRole: boolean;
-    hasDeveloperRole: boolean;
+  user: {
+    id: string;
+    name: string;
+    username: string;
+    avatar: string;
+  };
+  hasPatreonRole: boolean;
+  hasDeveloperRole: boolean;
 }
 
 export default function useApi() {
-    const { isAuthenticated, getAccessToken, fetchUserInfo } = useLogto();
-    const [user, setUser] = useState<UserInfoResponse>();
+  const { isAuthenticated, getAccessToken, fetchUserInfo } = useLogto();
+  const [user, setUser] = useState<UserInfoResponse>();
 
-    const fetchUser = useCallback(async () => {
-        const data = await fetchUserInfo();
+  const fetchUser = useCallback(async () => {
+    const data = await fetchUserInfo();
 
-        setUser(data);
+    setUser(data);
 
-        console.log("[API] fetchUser: ", data);
-    }, [fetchUserInfo]);
+    console.log("[API] fetchUser: ", data);
+  }, [fetchUserInfo]);
 
-    useEffect(() => {
-        if (isAuthenticated && !user) {
-            void fetchUser();
-        }
+  useEffect(() => {
+    if (isAuthenticated && !user) {
+      void fetchUser();
+    }
 
-        if (!isAuthenticated) {
-            setUser(null);
-        }
-    }, [fetchUser, isAuthenticated, user]);
+    if (!isAuthenticated) {
+      setUser(null);
+    }
+  }, [fetchUser, isAuthenticated, user]);
 
-    const updateUser = useCallback(async ({
-        name,
-        username
-    }: {
-        name?: string,
-        username: string
-    }) => {
-        const token = await getAccessToken();
+  const updateUser = useCallback(
+    async ({ name, username }: { name?: string; username: string }) => {
+      const token = await getAccessToken();
 
-        const response = await fetch(`${import.meta.env.VITE_LOGTO_ENDPOINT}/api/my-account`, {
-            method: "PATCH",
-            headers: {
-                "Authorization": `Bearer ${token}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                name,
-                username
-            })
-        });
+      const response = await fetch(`${import.meta.env.VITE_LOGTO_ENDPOINT}/api/my-account`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name,
+          username,
+        }),
+      });
 
-        const data = await response.json();
+      const data = await response.json();
 
-        console.log("[API] updateUser: ", data);
-        await fetchUser();
-    }, [fetchUser, getAccessToken]);
+      console.log("[API] updateUser: ", data);
+      await fetchUser();
+    },
+    [fetchUser, getAccessToken]
+  );
 
-    const checkDiscordUserById = useCallback(async (id: string): Promise<CheckDiscordUser> => {
-        const response = await fetch("https://gitlab.yasupa.de/api-graphql", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                query: `
+  const checkDiscordUserById = useCallback(async (id: string): Promise<CheckDiscordUser> => {
+    const response = await fetch("https://gitlab.yasupa.de/api-graphql", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: `
                 {
                     checkDiscordUser(userId: "${id}") { user { id name username avatar } hasPatreonRole hasDeveloperRole }
                 }
-                `
-            })
-        });
+                `,
+      }),
+    });
 
-        const data = await response.json();
+    const data = await response.json();
 
-        console.log("[API] fetchDiscordUserById: ", data);
+    console.log("[API] fetchDiscordUserById: ", data);
 
-        if (data.errors) {
-            return null;
-        }
+    if (data.errors) {
+      return null;
+    }
 
-        return data.data.checkDiscordUser;
-    }, []);
+    return data.data.checkDiscordUser;
+  }, []);
 
-    return useMemo(() => ({
-        fetchUser,
-        updateUser,
-        checkDiscordUserById,
-        user
-    }), [checkDiscordUserById, fetchUser, updateUser, user]);
+  return useMemo(
+    () => ({
+      fetchUser,
+      updateUser,
+      checkDiscordUserById,
+      user,
+    }),
+    [checkDiscordUserById, fetchUser, updateUser, user]
+  );
 }

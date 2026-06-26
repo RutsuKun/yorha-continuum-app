@@ -329,7 +329,7 @@ const rendererConsoleFormatter = `
 `;
 
 contextBridge.exposeInMainWorld("__yorhaRendererLogger", {
-  send: (payload: unknown) => ipcRenderer.send(RENDERER_LOG_CHANNEL, payload)
+  send: (payload: unknown) => ipcRenderer.send(RENDERER_LOG_CHANNEL, payload),
 });
 
 void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
@@ -339,7 +339,8 @@ void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
 contextBridge.exposeInMainWorld("electronAPI", {
   currentWindowLabel,
   openAuthWindow: (flow?: "sign-in" | "sign-out") => ipcRenderer.invoke("window:open-auth", flow),
-  invoke: (command: string, payload?: Record<string, unknown>) => ipcRenderer.invoke("invoke", command, payload ?? {}),
+  invoke: (command: string, payload?: Record<string, unknown>) =>
+    ipcRenderer.invoke("invoke", command, payload ?? {}),
   on: (channel: string, listener: (payload: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown) => listener(payload);
     ipcRenderer.on(`${channel}`, handler);
@@ -361,23 +362,28 @@ contextBridge.exposeInMainWorld("electronAPI", {
   fsExists: (target: string) => ipcRenderer.invoke("fs:exists", target),
   fsRename: (oldPath: string, newPath: string) => ipcRenderer.invoke("fs:rename", oldPath, newPath),
   fsReadText: (target: string) => ipcRenderer.invoke("fs:readTextFile", target),
-  fsWriteText: (target: string, data: string) => ipcRenderer.invoke("fs:writeTextFile", target, data),
-  fsWriteBinary: (target: string, data: number[]) => ipcRenderer.invoke("fs:writeFile", target, data),
+  fsWriteText: (target: string, data: string) =>
+    ipcRenderer.invoke("fs:writeTextFile", target, data),
+  fsWriteBinary: (target: string, data: number[]) =>
+    ipcRenderer.invoke("fs:writeFile", target, data),
   fsMkdir: (target: string) => ipcRenderer.invoke("fs:mkdir", target),
   fsRemove: (target: string) => ipcRenderer.invoke("fs:remove", target),
-  fsExtractZip: (zipPath: string, target: string) => ipcRenderer.invoke("fs:extractZip", zipPath, target),
+  fsExtractZip: (zipPath: string, target: string) =>
+    ipcRenderer.invoke("fs:extractZip", zipPath, target),
   fsDownloadFile: (
     downloadId: string,
     url: string,
     target: string,
     init?: { cache?: string; headers?: Record<string, string>; method?: string }
   ) => ipcRenderer.invoke("fs:downloadFile", downloadId, url, target, init),
-  createWindow: (label: string, options?: { url?: string }) => ipcRenderer.invoke("window:create", label, options ?? {}),
+  createWindow: (label: string, options?: { url?: string }) =>
+    ipcRenderer.invoke("window:create", label, options ?? {}),
   getAllWindowLabels: () => ipcRenderer.invoke("window:getAll"),
-  windowAction: (label: string, action: string, ...args: unknown[]) => ipcRenderer.invoke(`window:${action}`, label, ...args)
+  windowAction: (label: string, action: string, ...args: unknown[]) =>
+    ipcRenderer.invoke(`window:${action}`, label, ...args),
 });
 
-contextBridge.exposeInMainWorld('updater', {
+contextBridge.exposeInMainWorld("updater", {
   onStatus: (cb: (status: UpdateStatus, data?: any) => void) => {
     const handler = (_event: unknown, status: UpdateStatus, data?: any) => cb(status, data);
     ipcRenderer.on("updater:update-status", handler);
@@ -388,7 +394,7 @@ contextBridge.exposeInMainWorld('updater', {
     ipcRenderer.on("updater:update-progress", handler);
     return () => ipcRenderer.removeListener("updater:update-progress", handler);
   },
-  checkUpdate: () => ipcRenderer.send('updater:check-update'),
-  download: () => ipcRenderer.send('updater:start-update-download'),
-  install: () => ipcRenderer.send('updater:install-update'),
+  checkUpdate: () => ipcRenderer.send("updater:check-update"),
+  download: () => ipcRenderer.send("updater:start-update-download"),
+  install: () => ipcRenderer.send("updater:install-update"),
 });

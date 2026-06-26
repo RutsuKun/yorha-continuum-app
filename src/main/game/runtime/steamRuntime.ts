@@ -25,31 +25,42 @@ export function inferSteamContext(gamePath: string): SteamContext | null {
   return {
     steamRoot,
     libraryRoot,
-    compatDataPath: path.join(libraryRoot, "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID)
+    compatDataPath: path.join(libraryRoot, "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID),
   };
 }
 
 export function getProtonCompatDataPath(gamePath: string | null): string {
   const steamContext = gamePath ? inferSteamContext(gamePath) : null;
 
-  return process.env.STEAM_COMPAT_DATA_PATH
-    ?? steamContext?.compatDataPath
-    ?? path.join(os.homedir(), ".steam", "steam", "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID);
+  return (
+    process.env.STEAM_COMPAT_DATA_PATH ??
+    steamContext?.compatDataPath ??
+    path.join(
+      os.homedir(),
+      ".steam",
+      "steam",
+      "steamapps",
+      "compatdata",
+      NIER_AUTOMATA_STEAM_APP_ID
+    )
+  );
 }
 
 export function getProtonSteamRoot(gamePath: string | null): string {
   const steamContext = gamePath ? inferSteamContext(gamePath) : null;
 
-  return process.env.STEAM_COMPAT_CLIENT_INSTALL_PATH
-    ?? steamContext?.steamRoot
-    ?? path.join(os.homedir(), ".steam", "steam");
+  return (
+    process.env.STEAM_COMPAT_CLIENT_INSTALL_PATH ??
+    steamContext?.steamRoot ??
+    path.join(os.homedir(), ".steam", "steam")
+  );
 }
 
 export function findProtonPath(steamRoot: string, libraryRoot: string): string | null {
   const candidates = [
     ...findProtonCandidates(path.join(steamRoot, "compatibilitytools.d")),
     ...findProtonCandidates(path.join(steamRoot, "steamapps", "common")),
-    ...findProtonCandidates(path.join(libraryRoot, "steamapps", "common"))
+    ...findProtonCandidates(path.join(libraryRoot, "steamapps", "common")),
   ];
 
   return candidates[0] ?? null;
@@ -93,7 +104,7 @@ function findProtonCandidates(parentDir: string): string[] {
       .filter((entryPath) => path.basename(entryPath).toLowerCase().includes("proton"))
       .map((entryPath) => ({
         protonPath: path.join(entryPath, "proton"),
-        mtimeMs: statSync(entryPath).mtimeMs
+        mtimeMs: statSync(entryPath).mtimeMs,
       }))
       .filter((candidate) => existsSync(candidate.protonPath))
       .sort((a, b) => b.mtimeMs - a.mtimeMs)

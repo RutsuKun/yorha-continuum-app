@@ -37,7 +37,7 @@ export class IpcConnection {
     this.socket.on("message", (message, remote) => {
       this.receiverAddress = {
         address: remote.address,
-        port: remote.port
+        port: remote.port,
       };
 
       const command = this.parseCommand(message, remote);

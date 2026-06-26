@@ -13,7 +13,7 @@ const enum DiscordIpcOpcode {
   Frame = 1,
   Close = 2,
   Ping = 3,
-  Pong = 4
+  Pong = 4,
 }
 
 export interface DiscordUser {
@@ -36,9 +36,12 @@ export interface DiscordIpcConnection {
 
 interface DiscordRpcMessage {
   evt?: string | null;
-  data?: {
-    user?: DiscordRpcUser;
-  } | DiscordRpcUser | null;
+  data?:
+    | {
+        user?: DiscordRpcUser;
+      }
+    | DiscordRpcUser
+    | null;
 }
 
 interface DiscordRpcUser {
@@ -51,7 +54,9 @@ export function startDiscordIpcListener(onUser: (user: DiscordUser | null) => vo
   return startDiscordIpcClient(onUser).stop;
 }
 
-export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void): DiscordIpcConnection {
+export function startDiscordIpcClient(
+  onUser: (user: DiscordUser | null) => void
+): DiscordIpcConnection {
   let socket: net.Socket | null = null;
   let reconnectTimeoutRef: NodeJS.Timeout | null = null;
   let bufferedData = Buffer.alloc(0);
@@ -167,10 +172,12 @@ export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void
         scheduleReconnect();
       });
 
-      socket.write(createDiscordIpcJsonFrame(DiscordIpcOpcode.Handshake, {
-        v: 1,
-        client_id: DISCORD_CLIENT_ID
-      }));
+      socket.write(
+        createDiscordIpcJsonFrame(DiscordIpcOpcode.Handshake, {
+          v: 1,
+          client_id: DISCORD_CLIENT_ID,
+        })
+      );
     } catch (err) {
       console.warn("[Discord IPC] Unable to connect", err);
       emitUser(null);
@@ -185,11 +192,13 @@ export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void
       return;
     }
 
-    socket.write(createDiscordIpcJsonFrame(DiscordIpcOpcode.Frame, {
-      cmd: command,
-      args,
-      nonce: randomUUID()
-    }));
+    socket.write(
+      createDiscordIpcJsonFrame(DiscordIpcOpcode.Frame, {
+        cmd: command,
+        args,
+        nonce: randomUUID(),
+      })
+    );
   };
 
   const sendLatestActivity = () => {
@@ -200,7 +209,7 @@ export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void
     if (pendingActivity === null) {
       sendRpcCommand("SET_ACTIVITY", {
         pid: process.pid,
-        activity: null
+        activity: null,
       });
       return;
     }
@@ -216,19 +225,19 @@ export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void
     } = {
       state: pendingActivity.state,
       assets: {
-        large_image: pendingActivity.largeImageKey ?? "logo"
-      }
+        large_image: pendingActivity.largeImageKey ?? "logo",
+      },
     };
 
     if (pendingActivity.startTimestamp) {
       activity.timestamps = {
-        start: pendingActivity.startTimestamp
+        start: pendingActivity.startTimestamp,
       };
     }
 
     sendRpcCommand("SET_ACTIVITY", {
       pid: process.pid,
-      activity
+      activity,
     });
   };
 
@@ -256,7 +265,7 @@ export function startDiscordIpcClient(onUser: (user: DiscordUser | null) => void
       pendingActivity = null;
       sendLatestActivity();
     },
-    stop
+    stop,
   };
 }
 
@@ -309,7 +318,7 @@ function getDiscordIpcPaths(): string[] {
   if (process.platform === "win32") {
     return indexes.flatMap((index) => [
       `\\\\?\\pipe\\discord-ipc-${index}`,
-      `\\\\.\\pipe\\discord-ipc-${index}`
+      `\\\\.\\pipe\\discord-ipc-${index}`,
     ]);
   }
 
@@ -319,7 +328,7 @@ function getDiscordIpcPaths(): string[] {
     process.env.TMP,
     process.env.TEMP,
     os.tmpdir(),
-    "/tmp"
+    "/tmp",
   ].filter((runtimePath): runtimePath is string => Boolean(runtimePath));
 
   return runtimePaths.flatMap((runtimePath) =>
@@ -349,7 +358,7 @@ function normalizeDiscordUser(data: DiscordRpcMessage["data"]): DiscordUser | nu
   return {
     id: user.id,
     avatar: normalizeDiscordAvatar(user.id, user.avatar),
-    username: user.username
+    username: user.username,
   };
 }
 

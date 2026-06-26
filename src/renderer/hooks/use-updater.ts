@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import type { UpdateStatus, UpdateProgress, UpdateInfo } from '@shared/updater';
+import { useEffect, useState } from "react";
+import type { UpdateStatus, UpdateProgress, UpdateInfo } from "@shared/updater";
 
 export function useUpdater() {
-  const [status, setStatus] = useState<UpdateStatus>('checking');
+  const [status, setStatus] = useState<UpdateStatus>("checking");
   const [progress, setProgress] = useState<number>(0);
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -12,11 +12,11 @@ export function useUpdater() {
       console.log("onStatus", state, data);
       setStatus(state);
 
-      if (state === 'available') {
+      if (state === "available") {
         setInfo(data as UpdateInfo);
       }
 
-      if (state === 'error') {
+      if (state === "error") {
         setError(data as string);
       }
     });
@@ -28,7 +28,7 @@ export function useUpdater() {
     return () => {
       onStatusRef();
       onProgressRef();
-    }
+    };
   }, []);
 
   return {

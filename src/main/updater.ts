@@ -6,7 +6,8 @@ import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
 
-const ELECTRON_UPDATER_FEED_URL = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
+const ELECTRON_UPDATER_FEED_URL =
+  "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
 
 interface SparkleBridge {
   start: (options: {
@@ -27,7 +28,7 @@ const nativeRequire = createRequire(__filename);
 let windowsRef: WindowRegistry | null = null;
 let sparkleBridge: SparkleBridge | null = null;
 let sparkleInitError: string | null = null;
-let sparkleStatus: SparkleStatusState | null = null;
+let _sparkleStatus: SparkleStatusState | null = null;
 
 function getUnpackedPath(target: string): string {
   return target.includes("app.asar") ? target.replace("app.asar", "app.asar.unpacked") : target;
@@ -41,7 +42,11 @@ function getSparkleFrameworkPath(): string {
   return path.join(process.resourcesPath, "..", "Frameworks", "Sparkle.framework");
 }
 
-function emitUpdateStatus(windows: WindowRegistry, status: UpdateStatus, data?: UpdateInfo | string): void {
+function emitUpdateStatus(
+  windows: WindowRegistry,
+  status: UpdateStatus,
+  data?: UpdateInfo | string
+): void {
   emitToAll(windows, "updater:update-status", status, data);
 }
 
@@ -61,14 +66,19 @@ function rememberSparkleStatus(
   data?: UpdateInfo | string,
   windows: WindowRegistry | null = windowsRef
 ): void {
-  sparkleStatus = { status, data };
+  _sparkleStatus = { status, data };
 
   if (windows) {
     emitUpdateStatus(windows, status, data);
   }
 }
 
-function handleSparkleStatus(app: App, windows: WindowRegistry, status: UpdateStatus, data?: UpdateInfo | string): void {
+function handleSparkleStatus(
+  app: App,
+  windows: WindowRegistry,
+  status: UpdateStatus,
+  data?: UpdateInfo | string
+): void {
   console.log("[SPARKLE] handleSparkleStatus: ", status, data);
 
   if (!isUpdateStatus(status)) {
@@ -81,11 +91,11 @@ function handleSparkleStatus(app: App, windows: WindowRegistry, status: UpdateSt
   }
 
   if (status === "available") {
-    const main = windows.get("splash");
+    const main = windows.get("main");
     const splash = windows.get("splash");
 
     if (main) {
-      splash.hide();
+      main.hide();
     }
 
     if (splash) {
@@ -102,14 +112,15 @@ function handleSparkleStatus(app: App, windows: WindowRegistry, status: UpdateSt
   rememberSparkleStatus(status);
 }
 
-// function emitStoredSparkleStatus(windows: WindowRegistry): boolean {
-//   if (!sparkleStatus) {
-//     return false;
-//   }
+// @ts-ignore
+function _emitStoredSparkleStatus(windows: WindowRegistry): boolean {
+  if (!_sparkleStatus) {
+    return false;
+  }
 
-//   emitUpdateStatus(windows, sparkleStatus.status, sparkleStatus.data);
-//   return true;
-// }
+  emitUpdateStatus(windows, _sparkleStatus.status, _sparkleStatus.data);
+  return true;
+}
 
 function emitSparkleError(windows: WindowRegistry, error: unknown): void {
   rememberSparkleStatus("error", error instanceof Error ? error.message : String(error), windows);
@@ -144,7 +155,7 @@ function initSparkleUpdater(app: App, windows: WindowRegistry): boolean {
     const bridge = nativeRequire(getSparkleBridgePath()) as SparkleBridge;
     bridge.start({
       frameworkPath: getSparkleFrameworkPath(),
-      onStatus: (status, data) => handleSparkleStatus(app, windows, status, data)
+      onStatus: (status, data) => handleSparkleStatus(app, windows, status, data),
     });
 
     sparkleBridge = bridge;
@@ -163,7 +174,7 @@ function initElectronUpdater(app: App, windows: WindowRegistry): void {
   if (app.isPackaged) {
     autoUpdater.setFeedURL({
       provider: "generic",
-      url: ELECTRON_UPDATER_FEED_URL
+      url: ELECTRON_UPDATER_FEED_URL,
     });
     autoUpdater.autoDownload = false;
     autoUpdater.fullChangelog = false;

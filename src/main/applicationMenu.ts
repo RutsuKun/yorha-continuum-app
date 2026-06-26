@@ -11,15 +11,15 @@ function buildDarwinApplicationMenu(windows: WindowRegistry): Menu {
         { type: "separator" },
         {
           label: "Check for updates",
-          click: () => checkForUpdates(app, windows, false)
+          click: () => checkForUpdates(app, windows, false),
         },
         { type: "separator" },
         { role: "hide" },
         { role: "hideOthers" },
         { role: "unhide" },
         { type: "separator" },
-        { role: "quit" }
-      ]
+        { role: "quit" },
+      ],
     },
     {
       label: "View",
@@ -33,7 +33,7 @@ function buildDarwinApplicationMenu(windows: WindowRegistry): Menu {
         // { role: "zoomOut" },
         // { type: "separator" },
         // { role: "togglefullscreen" }
-      ]
+      ],
     },
     {
       label: "Window",
@@ -41,9 +41,9 @@ function buildDarwinApplicationMenu(windows: WindowRegistry): Menu {
         { role: "minimize" },
         // { role: "zoom" },
         // { type: "separator" },
-        { role: "front" }
-      ]
-    }
+        { role: "front" },
+      ],
+    },
   ];
 
   return Menu.buildFromTemplate(template);

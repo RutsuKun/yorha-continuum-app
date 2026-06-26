@@ -1,0 +1,9 @@
+node_modules
+dist
+app-dist
+out
+build
+coverage
+*.log
+native
+scripts

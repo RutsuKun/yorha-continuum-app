@@ -5,12 +5,12 @@ import { StrictMode } from "react";
 
 import "./styles/app.css";
 import "./styles/variables.css";
-import './styles/legacy.css';
+import "./styles/legacy.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <StrictMode>
-        <NextUIProvider>
-            <SplashScreen />
-        </NextUIProvider>
-    </StrictMode>,
+  <StrictMode>
+    <NextUIProvider>
+      <SplashScreen />
+    </NextUIProvider>
+  </StrictMode>
 );

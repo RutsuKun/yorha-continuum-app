@@ -2,7 +2,10 @@ import { isElectron } from "./runtime";
 
 export type UnlistenFn = () => void;
 
-export async function listen<T>(event: string, callback: (payload: { payload: T }) => void): Promise<UnlistenFn> {
+export async function listen<T>(
+  event: string,
+  callback: (payload: { payload: T }) => void
+): Promise<UnlistenFn> {
   if (!isElectron()) {
     return () => undefined;
   }

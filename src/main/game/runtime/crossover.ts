@@ -14,11 +14,14 @@ export function findCrossOverWine(): string | null {
     "/opt/cxoffice/bin/wine64",
     "/opt/cxoffice/bin/wine",
     "/opt/crossover/bin/wine64",
-    "/opt/crossover/bin/wine"
+    "/opt/crossover/bin/wine",
   ]);
 }
 
-export function resolveCrossOverBottle(gamePath: string, options: { searchContainingGame?: boolean } = {}): CrossOverBottle | null {
+export function resolveCrossOverBottle(
+  gamePath: string,
+  options: { searchContainingGame?: boolean } = {}
+): CrossOverBottle | null {
   const bottleFromGamePath = createCrossOverBottleFromGamePath(gamePath);
   if (bottleFromGamePath) {
     return bottleFromGamePath;
@@ -54,27 +57,33 @@ function createCrossOverBottleFromPrefix(prefix: string, gamePath?: string): Cro
   return {
     name: path.basename(resolvedPrefix),
     path: resolvedPrefix,
-    gamePath
+    gamePath,
   };
 }
 
 function findCrossOverBottleByName(name: string): CrossOverBottle | null {
   const normalizedName = name.toLowerCase();
-  return listCrossOverBottles().find((bottle) => bottle.name.toLowerCase() === normalizedName) ?? null;
+  return (
+    listCrossOverBottles().find((bottle) => bottle.name.toLowerCase() === normalizedName) ?? null
+  );
 }
 
 function findCrossOverBottleContainingGame(gamePath: string): CrossOverBottle | null {
   const normalizedGamePath = path.resolve(gamePath);
-  const bottleFromSelectedPath = listCrossOverBottles().find((bottle) => isPathInside(normalizedGamePath, bottle.path));
+  const bottleFromSelectedPath = listCrossOverBottles().find((bottle) =>
+    isPathInside(normalizedGamePath, bottle.path)
+  );
   if (bottleFromSelectedPath) {
     return {
       ...bottleFromSelectedPath,
-      gamePath
+      gamePath,
     };
   }
 
   const matches = listCrossOverBottles().filter((bottle) => {
-    return getCrossOverNierGamePathCandidates(bottle.path).some((candidate) => existsSync(candidate));
+    return getCrossOverNierGamePathCandidates(bottle.path).some((candidate) =>
+      existsSync(candidate)
+    );
   });
 
   return matches.length === 1 ? withCrossOverGamePath(matches[0], gamePath) : null;
@@ -84,14 +93,16 @@ function withCrossOverGamePath(bottle: CrossOverBottle, selectedGamePath: string
   if (isPathInside(selectedGamePath, bottle.path)) {
     return {
       ...bottle,
-      gamePath: selectedGamePath
+      gamePath: selectedGamePath,
     };
   }
 
-  const installedGamePath = getCrossOverNierGamePathCandidates(bottle.path).find((candidate) => existsSync(candidate));
+  const installedGamePath = getCrossOverNierGamePathCandidates(bottle.path).find((candidate) =>
+    existsSync(candidate)
+  );
   return {
     ...bottle,
-    ...(installedGamePath ? { gamePath: installedGamePath } : {})
+    ...(installedGamePath ? { gamePath: installedGamePath } : {}),
   };
 }
 
@@ -109,7 +120,7 @@ function listCrossOverBottles(): CrossOverBottle[] {
         })
         .map((entryPath) => ({
           name: path.basename(entryPath),
-          path: entryPath
+          path: entryPath,
         }));
     } catch {
       return [];
@@ -119,27 +130,56 @@ function listCrossOverBottles(): CrossOverBottle[] {
 
 function getCrossOverBottleRoots(): string[] {
   const home = os.homedir();
-  const candidates = process.platform === "darwin"
-    ? [
-      path.join(home, "Library", "Application Support", "CrossOver", "Bottles"),
-      path.join(home, "Library", "Application Support", "CrossOver Preview", "Bottles")
-    ]
-    : [
-      path.join(home, ".cxoffice"),
-      path.join(home, ".var", "app", "com.codeweavers.CrossOver", "data", "crossover", "bottles")
-    ];
+  const candidates =
+    process.platform === "darwin"
+      ? [
+          path.join(home, "Library", "Application Support", "CrossOver", "Bottles"),
+          path.join(home, "Library", "Application Support", "CrossOver Preview", "Bottles"),
+        ]
+      : [
+          path.join(home, ".cxoffice"),
+          path.join(
+            home,
+            ".var",
+            "app",
+            "com.codeweavers.CrossOver",
+            "data",
+            "crossover",
+            "bottles"
+          ),
+        ];
 
   return candidates.filter((candidate) => existsSync(candidate));
 }
 
 function getCrossOverNierGamePathCandidates(bottlePath: string): string[] {
   return [
-    path.join(bottlePath, "drive_c", "Program Files (x86)", "Steam", "steamapps", "common", "NieRAutomata", "NieRAutomata.exe"),
-    path.join(bottlePath, "drive_c", "Program Files", "Steam", "steamapps", "common", "NieRAutomata", "NieRAutomata.exe")
+    path.join(
+      bottlePath,
+      "drive_c",
+      "Program Files (x86)",
+      "Steam",
+      "steamapps",
+      "common",
+      "NieRAutomata",
+      "NieRAutomata.exe"
+    ),
+    path.join(
+      bottlePath,
+      "drive_c",
+      "Program Files",
+      "Steam",
+      "steamapps",
+      "common",
+      "NieRAutomata",
+      "NieRAutomata.exe"
+    ),
   ];
 }
 
 function isPathInside(targetPath: string, parentPath: string): boolean {
   const relative = path.relative(path.resolve(parentPath), path.resolve(targetPath));
-  return relative === "" || (!!relative && !relative.startsWith("..") && !path.isAbsolute(relative));
+  return (
+    relative === "" || (!!relative && !relative.startsWith("..") && !path.isAbsolute(relative))
+  );
 }

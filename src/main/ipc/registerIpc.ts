@@ -14,7 +14,7 @@ import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
 import type { GameStatusMonitor } from "../game/statusMonitor";
 import { initIpcServer, type IpcCommand } from "./udpIpc";
 import type { WindowManager } from "../windows/windowManager";
-import { EnvironmentInfo } from "@/types/environment";
+import { EnvironmentInfo } from "@shared/environment";
 import AdmZip from "adm-zip";
 
 export interface RegisterIpcOptions {
@@ -47,8 +47,8 @@ function getEnvironmentInfo(): EnvironmentInfo {
       chrome: process.versions.chrome,
       electron: process.versions.electron,
       node: process.versions.node,
-      v8: process.versions.v8
-    }
+      v8: process.versions.v8,
+    },
   };
 }
 
@@ -63,7 +63,10 @@ interface DownloadFileRequestInit {
   method?: string;
 }
 
-function withFreshReleaseRequest(url: string, init: DownloadFileRequestInit = {}): [string, DownloadFileRequestInit] {
+function withFreshReleaseRequest(
+  url: string,
+  init: DownloadFileRequestInit = {}
+): [string, DownloadFileRequestInit] {
   let requestUrl: URL;
 
   try {
@@ -72,7 +75,10 @@ function withFreshReleaseRequest(url: string, init: DownloadFileRequestInit = {}
     return [url, init];
   }
 
-  if (requestUrl.hostname !== NO_CACHE_RELEASES_HOST && requestUrl.toString() !== NO_CACHE_MANIFESTS_URL) {
+  if (
+    requestUrl.hostname !== NO_CACHE_RELEASES_HOST &&
+    requestUrl.toString() !== NO_CACHE_MANIFESTS_URL
+  ) {
     return [url, init];
   }
 
@@ -82,8 +88,8 @@ function withFreshReleaseRequest(url: string, init: DownloadFileRequestInit = {}
     requestUrl.toString(),
     {
       ...init,
-      cache: "no-store"
-    }
+      cache: "no-store",
+    },
   ];
 }
 
@@ -111,12 +117,14 @@ function getSingleRootFolderToStrip(zip: AdmZip, targetRoot: string): string | n
   const [rootFolder] = [...rootFolders];
   const targetFolder = path.basename(targetRoot);
 
-  return rootFolder && rootFolder.toLowerCase() === targetFolder.toLowerCase()
-    ? rootFolder
-    : null;
+  return rootFolder && rootFolder.toLowerCase() === targetFolder.toLowerCase() ? rootFolder : null;
 }
 
-function getZipEntryTarget(targetRoot: string, entryName: string, rootFolderToStrip: string | null): string | null {
+function getZipEntryTarget(
+  targetRoot: string,
+  entryName: string,
+  rootFolderToStrip: string | null
+): string | null {
   const normalizedEntryName = entryName.replace(/\\/g, "/");
 
   if (path.posix.isAbsolute(normalizedEntryName) || path.win32.isAbsolute(normalizedEntryName)) {
@@ -124,9 +132,10 @@ function getZipEntryTarget(targetRoot: string, entryName: string, rootFolderToSt
   }
 
   const parts = getZipEntryPathParts(normalizedEntryName);
-  const targetParts = rootFolderToStrip && parts[0]?.toLowerCase() === rootFolderToStrip.toLowerCase()
-    ? parts.slice(1)
-    : parts;
+  const targetParts =
+    rootFolderToStrip && parts[0]?.toLowerCase() === rootFolderToStrip.toLowerCase()
+      ? parts.slice(1)
+      : parts;
 
   if (!targetParts.length) {
     return null;
@@ -166,7 +175,11 @@ async function extractZip(zipPath: string, targetDirectory: string): Promise<voi
   }
 }
 
-export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutLaunchMod }: RegisterIpcOptions): void {
+export function registerIpc({
+  windowManager,
+  gameStatusMonitor,
+  consumeShortcutLaunchMod,
+}: RegisterIpcOptions): void {
   const { windows } = windowManager;
   const ipcConnection = initIpcServer((command) => {
     emitToAll(windows, "IpcCommand", command);
@@ -201,7 +214,9 @@ export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutL
       (options ?? {}) as Electron.OpenDialogOptions
     );
 
-    if ((options as Electron.OpenDialogOptions | undefined)?.properties?.includes("multiSelections")) {
+    if (
+      (options as Electron.OpenDialogOptions | undefined)?.properties?.includes("multiSelections")
+    ) {
       return result.filePaths;
     }
 
@@ -224,8 +239,12 @@ export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutL
   ipcMain.handle("window:show", (_event, label: string) => windowManager.show(label));
   ipcMain.handle("window:hide", (_event, label: string) => windowManager.hide(label));
   ipcMain.handle("window:isVisible", (_event, label: string) => windowManager.isVisible(label));
-  ipcMain.handle("window:setTitle", (_event, label: string, title: string) => windowManager.setTitle(label, title));
-  ipcMain.handle("window:setResizable", (_event, label: string, value: boolean) => windowManager.setResizable(label, value));
+  ipcMain.handle("window:setTitle", (_event, label: string, title: string) =>
+    windowManager.setTitle(label, title)
+  );
+  ipcMain.handle("window:setResizable", (_event, label: string, value: boolean) =>
+    windowManager.setResizable(label, value)
+  );
   ipcMain.handle("window:setSize", (_event, label: string, width: number, height: number) => {
     windowManager.setSize(label, width, height);
   });
@@ -244,100 +263,122 @@ export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutL
   });
 
   ipcMain.handle("fs:exists", async (_event, target: string) => existsSync(target));
-  ipcMain.handle("fs:rename", async (_event, oldPath: string, newPath: string) => fs.rename(oldPath, newPath));
-  ipcMain.handle("fs:mkdir", async (_event, target: string) => fs.mkdir(target, { recursive: true }));
+  ipcMain.handle("fs:rename", async (_event, oldPath: string, newPath: string) =>
+    fs.rename(oldPath, newPath)
+  );
+  ipcMain.handle("fs:mkdir", async (_event, target: string) =>
+    fs.mkdir(target, { recursive: true })
+  );
   ipcMain.handle("fs:readTextFile", async (_event, target: string) => fs.readFile(target, "utf8"));
-  ipcMain.handle("fs:writeTextFile", async (_event, target: string, data: string) => fs.writeFile(target, data, "utf8"));
-  ipcMain.handle("fs:writeFile", async (_event, target: string, data: number[]) => fs.writeFile(target, Buffer.from(data)));
-  ipcMain.handle("fs:remove", async (_event, target: string) => fs.rm(target, { recursive: true, force: true }));
-  ipcMain.handle("fs:extractZip", async (_event, zipPath: string, target: string) => extractZip(zipPath, target));
-  ipcMain.handle("fs:downloadFile", async (
-    event,
-    downloadId: string,
-    url: string,
-    target: string,
-    init?: DownloadFileRequestInit
-  ) => {
-    const [requestUrl, requestInit] = withFreshReleaseRequest(url, init);
-    const response = await fetch(requestUrl, requestInit as RequestInit);
+  ipcMain.handle("fs:writeTextFile", async (_event, target: string, data: string) =>
+    fs.writeFile(target, data, "utf8")
+  );
+  ipcMain.handle("fs:writeFile", async (_event, target: string, data: number[]) =>
+    fs.writeFile(target, Buffer.from(data))
+  );
+  ipcMain.handle("fs:remove", async (_event, target: string) =>
+    fs.rm(target, { recursive: true, force: true })
+  );
+  ipcMain.handle("fs:extractZip", async (_event, zipPath: string, target: string) =>
+    extractZip(zipPath, target)
+  );
+  ipcMain.handle(
+    "fs:downloadFile",
+    async (
+      event,
+      downloadId: string,
+      url: string,
+      target: string,
+      init?: DownloadFileRequestInit
+    ) => {
+      const [requestUrl, requestInit] = withFreshReleaseRequest(url, init);
+      const response = await fetch(requestUrl, requestInit as RequestInit);
 
-    if (!response.ok) {
-      throw new Error(`Download error: ${response.status} ${response.statusText}`);
-    }
-
-    if (!response.body) {
-      throw new Error("Download error: response body is empty");
-    }
-
-    const contentLength = response.headers.get("Content-Length");
-    const total = contentLength ? parseInt(contentLength, 10) : null;
-    const tempTarget = path.join(path.dirname(target), `.${path.basename(target)}.${downloadId}.download`);
-
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.rm(tempTarget, { force: true });
-
-    let loaded = 0;
-    let lastUpdate = 0;
-
-    const sendProgress = (force = false) => {
-      const now = Date.now();
-
-      if (!force && now - lastUpdate < DOWNLOAD_PROGRESS_INTERVAL) {
-        return;
+      if (!response.ok) {
+        throw new Error(`Download error: ${response.status} ${response.statusText}`);
       }
 
-      lastUpdate = now;
-
-      if (!event.sender.isDestroyed()) {
-        event.sender.send("fs:downloadFile:progress", {
-          id: downloadId,
-          loaded,
-          total
-        });
+      if (!response.body) {
+        throw new Error("Download error: response body is empty");
       }
-    };
 
-    const progress = new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        loaded += chunk.length;
-        sendProgress();
-        callback(null, chunk);
-      }
-    });
-
-    sendProgress(true);
-
-    try {
-      await pipeline(
-        Readable.fromWeb(response.body as unknown as Parameters<typeof Readable.fromWeb>[0]),
-        progress,
-        createWriteStream(tempTarget)
+      const contentLength = response.headers.get("Content-Length");
+      const total = contentLength ? parseInt(contentLength, 10) : null;
+      const tempTarget = path.join(
+        path.dirname(target),
+        `.${path.basename(target)}.${downloadId}.download`
       );
-      await fs.rename(tempTarget, target);
-      sendProgress(true);
-    } catch (error) {
+
+      await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.rm(tempTarget, { force: true });
-      throw error;
+
+      let loaded = 0;
+      let lastUpdate = 0;
+
+      const sendProgress = (force = false) => {
+        const now = Date.now();
+
+        if (!force && now - lastUpdate < DOWNLOAD_PROGRESS_INTERVAL) {
+          return;
+        }
+
+        lastUpdate = now;
+
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("fs:downloadFile:progress", {
+            id: downloadId,
+            loaded,
+            total,
+          });
+        }
+      };
+
+      const progress = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          loaded += chunk.length;
+          sendProgress();
+          callback(null, chunk);
+        },
+      });
+
+      sendProgress(true);
+
+      try {
+        await pipeline(
+          Readable.fromWeb(response.body as unknown as Parameters<typeof Readable.fromWeb>[0]),
+          progress,
+          createWriteStream(tempTarget)
+        );
+        await fs.rename(tempTarget, target);
+        sendProgress(true);
+      } catch (error) {
+        await fs.rm(tempTarget, { force: true });
+        throw error;
+      }
     }
-  });
+  );
 
   ipcMain.handle("invoke", async (_event, command: string, payload: Record<string, unknown>) => {
     const gameExePath = typeof payload.gameExePath === "string" ? payload.gameExePath : null;
     const winePath = typeof payload.winePath === "string" ? payload.winePath : null;
-  
+
     switch (command) {
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game": {
-        gameStatusMonitor.setGameExePath(
-          String(payload.gameExePath ?? "") || null,
-          winePath
-        );
+        gameStatusMonitor.setGameExePath(String(payload.gameExePath ?? "") || null, winePath);
         const extraLauncherArgs = Array.isArray(payload.extraLauncherArgs)
-          ? payload.extraLauncherArgs.filter((argument): argument is string => typeof argument === "string")
+          ? payload.extraLauncherArgs.filter(
+              (argument): argument is string => typeof argument === "string"
+            )
           : [];
 
-        await runGame(String(payload.launcherExePath ?? ""), String(payload.gameExePath ?? ""), winePath, extraLauncherArgs);
+        await runGame(
+          String(payload.launcherExePath ?? ""),
+          String(payload.gameExePath ?? ""),
+          winePath,
+          extraLauncherArgs
+        );
         return null;
       }
       case "detect_wine_runtime":
@@ -347,13 +388,13 @@ export function registerIpc({ windowManager, gameStatusMonitor, consumeShortcutL
       case "create_desktop_shortcut": {
         return createDesktopShortcut({
           modId: String(payload.modId ?? ""),
-          shortcutName: String(payload.shortcutName ?? "")
+          shortcutName: String(payload.shortcutName ?? ""),
         });
       }
       case "delete_desktop_shortcut": {
         return deleteDesktopShortcut({
           modId: String(payload.modId ?? ""),
-          shortcutName: String(payload.shortcutName ?? "")
+          shortcutName: String(payload.shortcutName ?? ""),
         });
       }
       case "consume_launch_mod_request":

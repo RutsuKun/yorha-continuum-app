@@ -6,72 +6,64 @@ import { emit } from "../electron/event";
 import { useEffect, useRef } from "react";
 
 function getSignInRedirectUri(): string {
-    return new URL("/auth.html", window.location.origin).toString();
+  return new URL("/auth.html", window.location.origin).toString();
 }
 
 function isLogtoCallbackUrl(): boolean {
-    const searchParams = new URLSearchParams(window.location.search);
+  const searchParams = new URLSearchParams(window.location.search);
 
-    return searchParams.has("error") || (searchParams.has("code") && searchParams.has("state"));
+  return searchParams.has("error") || (searchParams.has("code") && searchParams.has("state"));
 }
 
 export default function AuthScreen() {
-    const { signIn, signOut } = useLogto();
-    const signInStartedRef = useRef(false);
-    const signOutStartedRef = useRef(false);
-    const isSignOutFlow = new URLSearchParams(window.location.search).get("flow") === "sign-out";
+  const { signIn, signOut } = useLogto();
+  const signInStartedRef = useRef(false);
+  const signOutStartedRef = useRef(false);
+  const isSignOutFlow = new URLSearchParams(window.location.search).get("flow") === "sign-out";
 
-    const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
-        const current = windows.getByLabel("auth");
-        await emit("authenticated");
-        current.close();
-    });
+  const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
+    const current = windows.getByLabel("auth");
+    await emit("authenticated");
+    current.close();
+  });
 
-    useEffect(() => {
-        const isAuthWindow = windows.getCurrentWindow().label === "auth";
-        const isAuthPage = window.location.pathname.includes("/auth");
+  useEffect(() => {
+    const isAuthWindow = windows.getCurrentWindow().label === "auth";
+    const isAuthPage = window.location.pathname.includes("/auth");
 
-        if (
-            !isAuthWindow &&
-            !isAuthPage
-        ) {
-            return;
-        }
+    if (!isAuthWindow && !isAuthPage) {
+      return;
+    }
 
-        if (isSignOutFlow) {
-            if (isLoading || error || signOutStartedRef.current) {
-                return;
-            }
+    if (isSignOutFlow) {
+      if (isLoading || error || signOutStartedRef.current) {
+        return;
+      }
 
-            signOutStartedRef.current = true;
-            void signOut(window.location.origin);
-            return;
-        }
+      signOutStartedRef.current = true;
+      void signOut(window.location.origin);
+      return;
+    }
 
-        if (
-            isLogtoCallbackUrl() ||
-            isAuthenticated ||
-            isLoading ||
-            error
-        ) {
-            return;
-        }
+    if (isLogtoCallbackUrl() || isAuthenticated || isLoading || error) {
+      return;
+    }
 
-        const signInTimeout = window.setTimeout(() => {
-            if (signInStartedRef.current) {
-                return;
-            }
+    const signInTimeout = window.setTimeout(() => {
+      if (signInStartedRef.current) {
+        return;
+      }
 
-            signInStartedRef.current = true;
-            void signIn(getSignInRedirectUri());
-        }, 1000);
+      signInStartedRef.current = true;
+      void signIn(getSignInRedirectUri());
+    }, 1000);
 
-        return () => window.clearTimeout(signInTimeout);
-    }, [error, isAuthenticated, isLoading, isSignOutFlow, signIn, signOut]);
+    return () => window.clearTimeout(signInTimeout);
+  }, [error, isAuthenticated, isLoading, isSignOutFlow, signIn, signOut]);
 
-    return (
-        <div className="flex justify-center items-center bg-light w-screen h-screen text-dark nier-automata">
-            <Spinner color="current" size="lg" />
-        </div>
-    )
+  return (
+    <div className="flex justify-center items-center bg-light w-screen h-screen text-dark nier-automata">
+      <Spinner color="current" size="lg" />
+    </div>
+  );
 }

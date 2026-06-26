@@ -1,0 +1,26 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
+  "include": ["src/renderer/**/*", "src/types/**/*"],
+  "compilerOptions": {
+    "composite": true,
+    "baseUrl": ".",
+    "jsx": "react-jsx",
+    "strict": false,
+    "noImplicitReturns": false,
+    "types": ["vite/client"],
+    "paths": {
+      "@/*": ["src/*"],
+      "@renderer/*": ["src/renderer/*"],
+      "@assets/*": ["src/renderer/assets/*"],
+      "@components/*": ["src/renderer/components/*"],
+      "@config": ["src/renderer/config.ts"],
+      "@electron/*": ["src/renderer/electron/*"],
+      "@hooks/*": ["src/renderer/hooks/*"],
+      "@screens/*": ["src/renderer/screens/*"],
+      "@services/*": ["src/renderer/services/*"],
+      "@shared/*": ["src/types/*"],
+      "@styles/*": ["src/renderer/styles/*"],
+      "@utils/*": ["src/renderer/utils/*"]
+    }
+  }
+}

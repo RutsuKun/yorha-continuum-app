@@ -60,7 +60,7 @@ export function parseLaunchModArgument(argv: string[]): string | null {
 
 async function createWindowsDesktopShortcut({
   modId,
-  shortcutName
+  shortcutName,
 }: {
   modId: string;
   shortcutName: string;
@@ -68,7 +68,7 @@ async function createWindowsDesktopShortcut({
   const shortcutPath = getDesktopShortcutPath(shortcutName);
   const target = app.getPath("exe");
   const icon = getWindowsShortcutIconPath();
- 
+
   if (!icon) {
     throw new Error("NAMS shortcut icon was not found");
   }
@@ -80,7 +80,7 @@ async function createWindowsDesktopShortcut({
     args: formatWindowsShortcutArgs(getElectronLaunchArguments(modId)),
     cwd: path.dirname(target),
     icon,
-    iconIndex: 0
+    iconIndex: 0,
   });
 
   if (!created) {
@@ -92,7 +92,7 @@ async function createWindowsDesktopShortcut({
 
 async function createMacDesktopShortcut({
   modId,
-  shortcutName
+  shortcutName,
 }: {
   modId: string;
   shortcutName: string;
@@ -114,7 +114,7 @@ async function createMacDesktopShortcut({
   );
   await writeFile(executablePath, createMacLauncherScript(modId), {
     encoding: "utf8",
-    mode: 0o755
+    mode: 0o755,
   });
   await chmod(executablePath, 0o755);
 
@@ -162,13 +162,7 @@ function createMacLauncherScript(modId: string): string {
     .map(quoteShellArg)
     .join(" ");
 
-  return [
-    "#!/bin/sh",
-    "set -e",
-    "",
-    `(${command}) >/dev/null 2>&1 &`,
-    "exit 0"
-  ].join("\n") + "\n";
+  return ["#!/bin/sh", "set -e", "", `(${command}) >/dev/null 2>&1 &`, "exit 0"].join("\n") + "\n";
 }
 
 function quoteShellArg(value: string): string {
@@ -178,40 +172,42 @@ function quoteShellArg(value: string): string {
 function createMacInfoPlist(shortcutName: string, hasIcon: boolean): string {
   const iconEntry = hasIcon
     ? [
-      "  <key>CFBundleIconFile</key>",
-      `  <string>${escapeXml(path.parse(MAC_APP_ICON_NAME).name)}</string>`
-    ]
+        "  <key>CFBundleIconFile</key>",
+        `  <string>${escapeXml(path.parse(MAC_APP_ICON_NAME).name)}</string>`,
+      ]
     : [];
 
-  return [
-    `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
-    `<plist version="1.0">`,
-    `<dict>`,
-    `  <key>CFBundleDevelopmentRegion</key>`,
-    `  <string>en</string>`,
-    `  <key>CFBundleDisplayName</key>`,
-    `  <string>${escapeXml(shortcutName)}</string>`,
-    `  <key>CFBundleExecutable</key>`,
-    `  <string>${MAC_APP_EXECUTABLE_NAME}</string>`,
-    `  <key>CFBundleIdentifier</key>`,
-    `  <string>${createMacBundleIdentifier(shortcutName)}</string>`,
-    ...iconEntry,
-    `  <key>CFBundleInfoDictionaryVersion</key>`,
-    `  <string>6.0</string>`,
-    `  <key>CFBundleName</key>`,
-    `  <string>${escapeXml(shortcutName)}</string>`,
-    `  <key>CFBundlePackageType</key>`,
-    `  <string>APPL</string>`,
-    `  <key>CFBundleShortVersionString</key>`,
-    `  <string>1.0</string>`,
-    `  <key>CFBundleVersion</key>`,
-    `  <string>1</string>`,
-    `  <key>NSHighResolutionCapable</key>`,
-    `  <true/>`,
-    `</dict>`,
-    `</plist>`
-  ].join("\n") + "\n";
+  return (
+    [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
+      `<plist version="1.0">`,
+      `<dict>`,
+      `  <key>CFBundleDevelopmentRegion</key>`,
+      `  <string>en</string>`,
+      `  <key>CFBundleDisplayName</key>`,
+      `  <string>${escapeXml(shortcutName)}</string>`,
+      `  <key>CFBundleExecutable</key>`,
+      `  <string>${MAC_APP_EXECUTABLE_NAME}</string>`,
+      `  <key>CFBundleIdentifier</key>`,
+      `  <string>${createMacBundleIdentifier(shortcutName)}</string>`,
+      ...iconEntry,
+      `  <key>CFBundleInfoDictionaryVersion</key>`,
+      `  <string>6.0</string>`,
+      `  <key>CFBundleName</key>`,
+      `  <string>${escapeXml(shortcutName)}</string>`,
+      `  <key>CFBundlePackageType</key>`,
+      `  <string>APPL</string>`,
+      `  <key>CFBundleShortVersionString</key>`,
+      `  <string>1.0</string>`,
+      `  <key>CFBundleVersion</key>`,
+      `  <string>1</string>`,
+      `  <key>NSHighResolutionCapable</key>`,
+      `  <true/>`,
+      `</dict>`,
+      `</plist>`,
+    ].join("\n") + "\n"
+  );
 }
 
 function createMacBundleIdentifier(shortcutName: string): string {
@@ -237,7 +233,7 @@ function getWindowsShortcutIconPath(): string | null {
   const candidates = [
     path.join(process.resourcesPath, "nams-icons", "win", "icon.ico"),
     path.join(app.getAppPath(), "build", "nams-icons", "win", "icon.ico"),
-    path.join(process.cwd(), "build", "nams-icons", "win", "icon.ico")
+    path.join(process.cwd(), "build", "nams-icons", "win", "icon.ico"),
   ];
 
   return candidates.find((candidate) => existsSync(candidate)) ?? null;
@@ -247,7 +243,7 @@ function getMacShortcutIconPath(): string | null {
   const candidates = [
     path.join(process.resourcesPath, "nams-icons", "mac", "icon.icns"),
     path.join(app.getAppPath(), "build", "nams-icons", "mac", "icon.icns"),
-    path.join(process.cwd(), "build", "nams-icons", "mac", "icon.icns")
+    path.join(process.cwd(), "build", "nams-icons", "mac", "icon.icns"),
   ];
 
   return candidates.find((candidate) => existsSync(candidate)) ?? null;

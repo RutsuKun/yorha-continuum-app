@@ -1,43 +1,11 @@
 {
-  "compilerOptions": {
-    "target": "ES2020",
-    "useDefineForClassFields": true,
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "skipLibCheck": true,
-
-    /* Bundler mode */
-    "moduleResolution": "bundler",
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["src/*"],
-      "@main/*": ["src/main/*"],
-      "@preload/*": ["src/preload/*"],
-      "@renderer/*": ["src/renderer/*"],
-      "@assets/*": ["src/renderer/assets/*"],
-      "@components/*": ["src/renderer/components/*"],
-      "@config": ["src/renderer/config.ts"],
-      "@electron/*": ["src/renderer/electron/*"],
-      "@hooks/*": ["src/renderer/hooks/*"],
-      "@screens/*": ["src/renderer/screens/*"],
-      "@services/*": ["src/renderer/services/*"],
-      "@shared/*": ["src/types/*"],
-      "@styles/*": ["src/renderer/styles/*"],
-      "@utils/*": ["src/renderer/utils/*"]
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
     },
-    "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "noEmit": true,
-    "jsx": "react-jsx",
-
-    /* Linting */
-    "strict": true,
-    "strictNullChecks": false,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
-  },
-  "include": ["src"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+    {
+      "path": "./tsconfig.web.json"
+    }
+  ]
 }

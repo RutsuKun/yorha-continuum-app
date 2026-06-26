@@ -4,7 +4,12 @@ import { CURRENT_APP_FOLDER, NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
 import { createCrossOverBottleFromGamePath } from "./crossover";
 import { getProtonCompatDataPath, getProtonSteamRoot } from "./steamRuntime";
 import type { CrossOverBottle, LaunchCommand } from "./types";
-import { createWineEnv, getWineRoamingPath, inferWinePrefixFromPath, toWinePath } from "./winePaths";
+import {
+  createWineEnv,
+  getWineRoamingPath,
+  inferWinePrefixFromPath,
+  toWinePath,
+} from "./winePaths";
 
 export function createWindowsLaunchCommand(
   launcherPath: string,
@@ -16,7 +21,7 @@ export function createWindowsLaunchCommand(
     command: launcherPath,
     args: ["--nier-path", gameDir, ...extraLauncherArgs],
     cwd: launcherDir,
-    label: "Windows"
+    label: "Windows",
   };
 }
 
@@ -33,7 +38,9 @@ export function createWineLaunchCommand(
   const configuredWineRuntimePath = normalizeConfiguredWineRuntimePath(wineRuntimePath);
 
   if (!configuredWineRuntimePath) {
-    throw new Error("No configured Windows compatibility runtime was provided. Detect or configure Wine/Proton/CrossOver before launching.");
+    throw new Error(
+      "No configured Windows compatibility runtime was provided. Detect or configure Wine/Proton/CrossOver before launching."
+    );
   }
 
   if (isProtonRuntimePath(configuredWineRuntimePath)) {
@@ -84,7 +91,9 @@ export function createWineLaunchCommand(
 
 function normalizeConfiguredWineRuntimePath(wineRuntimePath?: string | null): string | null {
   return wineRuntimePath
-    ? path.isAbsolute(wineRuntimePath) ? path.resolve(wineRuntimePath) : wineRuntimePath
+    ? path.isAbsolute(wineRuntimePath)
+      ? path.resolve(wineRuntimePath)
+      : wineRuntimePath
     : null;
 }
 
@@ -109,7 +118,7 @@ function createPlainWineLaunchCommand(
   const winePrefix = inferWinePrefixFromPath(gamePath) ?? process.env.WINEPREFIX;
   const env = {
     ...baseEnv,
-    ...(winePrefix ? { WINEPREFIX: winePrefix } : {})
+    ...(winePrefix ? { WINEPREFIX: winePrefix } : {}),
   };
 
   return {
@@ -117,7 +126,7 @@ function createPlainWineLaunchCommand(
     args: [launcherPath, ...launcherArgs],
     cwd: launcherDir,
     env,
-    label
+    label,
   };
 }
 
@@ -134,7 +143,11 @@ function createCrossOverLaunchCommand(
   const gamePathForBottle = bottle.gamePath ?? gamePath;
   const bottleLauncherDir = path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
   const bottleLauncherPath = path.join(bottleLauncherDir, path.basename(launcherPath));
-  const launcherArgs = ["--nier-path", toWinePath(path.dirname(gamePathForBottle)), ...extraLauncherArgs];
+  const launcherArgs = [
+    "--nier-path",
+    toWinePath(path.dirname(gamePathForBottle)),
+    ...extraLauncherArgs,
+  ];
   // const safeBottleLogName = bottle.name.replace(/[^a-z0-9._-]/gi, "_");
   // const crossOverLogPath = path.join(launcherDir, `crossover-${safeBottleLogName}-launch.log`);
 
@@ -152,7 +165,7 @@ function createCrossOverLaunchCommand(
   const env = {
     ...baseEnv,
     CX_BOTTLE: bottle.name,
-    WINEPREFIX: winePrefix
+    WINEPREFIX: winePrefix,
   };
 
   return {
@@ -160,7 +173,7 @@ function createCrossOverLaunchCommand(
     args,
     cwd: bottleLauncherDir,
     env,
-    label: `CrossOver Wine (${bottle.name})`
+    label: `CrossOver Wine (${bottle.name})`,
   };
 }
 
@@ -194,8 +207,8 @@ function createProtonLaunchCommand(
       STEAM_COMPAT_CLIENT_INSTALL_PATH: steamRoot,
       STEAM_COMPAT_DATA_PATH: compatDataPath,
       SteamAppId: NIER_AUTOMATA_STEAM_APP_ID,
-      SteamGameId: NIER_AUTOMATA_STEAM_APP_ID
+      SteamGameId: NIER_AUTOMATA_STEAM_APP_ID,
     },
-    label: "Proton"
+    label: "Proton",
   };
 }

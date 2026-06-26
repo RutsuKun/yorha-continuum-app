@@ -58,14 +58,14 @@ export class GameStatusMonitor {
       if (process.platform === "win32") {
         const { stdout } = await execFileAsync("tasklist", [], {
           timeout: PROCESS_LIST_TIMEOUT_MS,
-          windowsHide: true
+          windowsHide: true,
         });
         return this.hasGameProcess(stdout);
       }
 
       const { stdout } = await execFileAsync("ps", ["-axo", "comm=,args="], {
         timeout: PROCESS_LIST_TIMEOUT_MS,
-        windowsHide: true
+        windowsHide: true,
       });
 
       return this.hasGameProcess(stdout);
@@ -76,12 +76,20 @@ export class GameStatusMonitor {
 
   private hasGameProcess(output: string | Buffer): boolean {
     const lowerStdout = output.toString().toLowerCase();
-    return this.getGameProcessNames().some((processName) => lowerStdout.includes(processName.toLowerCase()));
+    return this.getGameProcessNames().some((processName) =>
+      lowerStdout.includes(processName.toLowerCase())
+    );
   }
 
   private getGameProcessNames(): string[] {
     const configuredProcessName = this.gameExePath ? path.basename(this.gameExePath) : null;
-    return [...new Set([...GAME_PROCESS_NAMES, configuredProcessName].filter((name): name is string => Boolean(name)))];
+    return [
+      ...new Set(
+        [...GAME_PROCESS_NAMES, configuredProcessName].filter((name): name is string =>
+          Boolean(name)
+        )
+      ),
+    ];
   }
 
   private async check(): Promise<void> {

@@ -1,17 +1,17 @@
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { LogtoProvider } from '@logto/react';
+import { LogtoProvider } from "@logto/react";
 import { NextUIProvider } from "@nextui-org/react";
 import AppContextProvider from "./context";
 import { Toaster } from "sonner";
-import { init } from '@noriginmedia/norigin-spatial-navigation';
+import { init } from "@noriginmedia/norigin-spatial-navigation";
 import { logtoConfig } from "./logto";
 
 init({
   debug: false,
   visualDebug: false,
   shouldFocusDOMNode: true,
-  shouldUseNativeEvents: false
+  shouldUseNativeEvents: false,
 });
 
 // Sentry.init({
@@ -36,7 +36,6 @@ init({
 //   replaysOnErrorSampleRate: 1.0, // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.
 // });
 
-
 const root = document.getElementById("root");
 
 if (!root) {
@@ -47,9 +46,9 @@ ReactDOM.createRoot(root).render(
   <LogtoProvider config={logtoConfig}>
     <NextUIProvider>
       <AppContextProvider>
-        <Toaster position='top-center' richColors />
+        <Toaster position="top-center" richColors />
         <App />
       </AppContextProvider>
     </NextUIProvider>
-  </LogtoProvider>,
+  </LogtoProvider>
 );

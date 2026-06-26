@@ -7,7 +7,7 @@ export const core = {
   invoke: (command: string, payload?: Record<string, unknown>) => {
     if (!isElectron()) return Promise.resolve(null);
     return window.electronAPI.invoke(command, payload);
-  }
+  },
 };
 
 export const app = {
@@ -18,23 +18,23 @@ export const app = {
   getEnvironmentInfo: async (): Promise<EnvironmentInfo | null> => {
     if (!isElectron()) return null;
     return window.electronAPI.getEnvironmentInfo();
-  }
+  },
 };
 
 export const appWindow = {
   openAuthWindow: async (flow?: "sign-in" | "sign-out"): Promise<unknown> => {
     if (!isElectron()) return null;
     return window.electronAPI.openAuthWindow(flow);
-  }
+  },
 };
 
 export const windows = {
   getCurrentWindow: () => new ElectronWindow(getCurrentWindowLabel()),
-  getByLabel: (label: string) =>  new ElectronWindow(label),
+  getByLabel: (label: string) => new ElectronWindow(label),
   getAllWindows: async () => {
     if (!isElectron()) return [];
     const labels = await window.electronAPI.getAllWindowLabels();
     return labels.map((label) => new ElectronWindow(label));
   },
-  ElectronWindow
+  ElectronWindow,
 };

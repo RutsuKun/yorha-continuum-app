@@ -7,7 +7,10 @@ import { formatError } from "./fileSystem";
 import type { LaunchCommand } from "./types";
 import { getWineRoamingPath } from "./winePaths";
 
-export function detectWineAppDataPath(gameExePath?: string | null, winePath?: string | null): string | null {
+export function detectWineAppDataPath(
+  gameExePath?: string | null,
+  winePath?: string | null
+): string | null {
   const winePrefix = detectWinePrefix(gameExePath, winePath);
 
   if (!winePrefix) {
@@ -17,7 +20,10 @@ export function detectWineAppDataPath(gameExePath?: string | null, winePath?: st
   return path.join(getWineRoamingPath(winePrefix), CURRENT_APP_FOLDER);
 }
 
-export function syncAppDataToWinePrefix(sourceAppFolder: string, launchCommand: LaunchCommand): void {
+export function syncAppDataToWinePrefix(
+  sourceAppFolder: string,
+  launchCommand: LaunchCommand
+): void {
   const targetAppFolder = getWineAppDataPathForLaunch(launchCommand);
   if (!targetAppFolder) {
     return;
@@ -33,11 +39,13 @@ export function syncAppDataToWinePrefix(sourceAppFolder: string, launchCommand: 
     cpSync(sourceAppFolder, targetAppFolder, {
       recursive: true,
       force: true,
-      errorOnExist: false
+      errorOnExist: false,
     });
     console.log(`[RUN GAME] Copied app data to Wine prefix: ${targetAppFolder}`);
   } catch (error) {
-    throw new Error(`[RUN GAME] Failed to copy app data to Wine prefix (${targetAppFolder}): ${formatError(error)}`);
+    throw new Error(
+      `[RUN GAME] Failed to copy app data to Wine prefix (${targetAppFolder}): ${formatError(error)}`
+    );
   }
 }
 

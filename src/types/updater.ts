@@ -1,18 +1,18 @@
 export type UpdateStatus =
-    | 'checking'
-    | 'available'
-    | 'not-available'
-    | 'downloaded'
-    | 'error'
-    | 'exit';
+  | "checking"
+  | "available"
+  | "not-available"
+  | "downloaded"
+  | "error"
+  | "exit";
 
 export interface UpdateInfo {
-    version: string;
-    notes?: string;
-    // downloadURL?: string;
+  version: string;
+  notes?: string;
+  // downloadURL?: string;
 }
 
 export interface UpdateProgress {
-    percent: number;
-    bytesPerSecond: number;
+  percent: number;
+  bytesPerSecond: number;
 }

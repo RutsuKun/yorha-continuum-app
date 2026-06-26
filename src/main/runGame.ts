@@ -35,22 +35,33 @@ export async function runGame(
     throw new Error(`Game executable not found at: ${gameExePath}`);
   }
 
-  const launchCommand = process.platform === "win32"
-    ? createWindowsLaunchCommand(launcherPath, gameDir, launcherDir, extraLauncherArgs)
-    : createWineLaunchCommand(launcherPath, gamePath, gameDir, launcherDir, winePath, extraLauncherArgs);
+  const launchCommand =
+    process.platform === "win32"
+      ? createWindowsLaunchCommand(launcherPath, gameDir, launcherDir, extraLauncherArgs)
+      : createWineLaunchCommand(
+          launcherPath,
+          gamePath,
+          gameDir,
+          launcherDir,
+          winePath,
+          extraLauncherArgs
+        );
 
   if (process.platform !== "win32") {
     syncAppDataToWinePrefix(launcherDir, launchCommand);
   }
 
-  console.log(`[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with cwd: ${launchCommand.cwd} with args:`, launchCommand.args);
+  console.log(
+    `[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with cwd: ${launchCommand.cwd} with args:`,
+    launchCommand.args
+  );
 
   const child = spawn(launchCommand.command, launchCommand.args, {
     cwd: launchCommand.cwd,
     env: launchCommand.env,
     windowsHide: true,
     detached: true,
-    stdio: "ignore"
+    stdio: "ignore",
   });
 
   child.on("spawn", () => {

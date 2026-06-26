@@ -5,7 +5,7 @@ import { listDirectories } from "./fileSystem";
 export function createWineEnv(): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    WINEDEBUG: process.env.WINEDEBUG ?? "-all"
+    WINEDEBUG: process.env.WINEDEBUG ?? "-all",
   };
 }
 
@@ -23,8 +23,10 @@ export function inferWinePrefixFromPath(targetPath: string): string | null {
 
 export function isCrossOverPrefix(prefix: string): boolean {
   const normalized = prefix.toLowerCase();
-  return normalized.includes(`${path.sep}crossover${path.sep}bottles${path.sep}`)
-    || normalized.includes(`${path.sep}.cxoffice${path.sep}`);
+  return (
+    normalized.includes(`${path.sep}crossover${path.sep}bottles${path.sep}`) ||
+    normalized.includes(`${path.sep}.cxoffice${path.sep}`)
+  );
 }
 
 export function toWinePath(targetPath: string): string {
@@ -52,7 +54,7 @@ function getWineUserName(usersPath: string): string {
     process.env.USERNAME,
     safeOsUserName(),
     "steamuser",
-    "crossover"
+    "crossover",
   ]
     .filter((name): name is string => Boolean(name))
     .map((name) => name.toLowerCase());
@@ -61,12 +63,16 @@ function getWineUserName(usersPath: string): string {
     .map((entryPath) => path.basename(entryPath))
     .filter((name) => name.toLowerCase() !== "public");
 
-  const preferredExistingUser = existingUsers.find((name) => preferredNames.includes(name.toLowerCase()));
+  const preferredExistingUser = existingUsers.find((name) =>
+    preferredNames.includes(name.toLowerCase())
+  );
   if (preferredExistingUser) {
     return preferredExistingUser;
   }
 
-  return existingUsers[0] ?? process.env.USER ?? process.env.USERNAME ?? safeOsUserName() ?? "steamuser";
+  return (
+    existingUsers[0] ?? process.env.USER ?? process.env.USERNAME ?? safeOsUserName() ?? "steamuser"
+  );
 }
 
 function safeOsUserName(): string | null {

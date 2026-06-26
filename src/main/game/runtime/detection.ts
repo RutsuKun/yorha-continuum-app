@@ -1,18 +1,25 @@
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createCrossOverBottleFromGamePath, findCrossOverWine, resolveCrossOverBottle } from "./crossover";
+import {
+  createCrossOverBottleFromGamePath,
+  findCrossOverWine,
+  resolveCrossOverBottle,
+} from "./crossover";
 import { findOnPath } from "./fileSystem";
 import { findProtonPath, getProtonCompatDataPath, inferSteamContext } from "./steamRuntime";
 import type { WineRuntimeInfo } from "./types";
 import { inferWinePrefixFromPath, isCrossOverPrefix } from "./winePaths";
 
-export function detectWineRuntime(gameExePath?: string | null, winePath?: string | null): WineRuntimeInfo {
+export function detectWineRuntime(
+  gameExePath?: string | null,
+  winePath?: string | null
+): WineRuntimeInfo {
   if (process.platform === "win32") {
     return {
       path: null,
       label: "Windows",
-      source: "native"
+      source: "native",
     };
   }
 
@@ -22,7 +29,7 @@ export function detectWineRuntime(gameExePath?: string | null, winePath?: string
     return {
       path: envProtonPath,
       label: "Proton",
-      source: "NAO_PROTON_PATH"
+      source: "NAO_PROTON_PATH",
     };
   }
 
@@ -31,7 +38,7 @@ export function detectWineRuntime(gameExePath?: string | null, winePath?: string
     return {
       path: envWineCommand,
       label: "Wine",
-      source: "NAO_WINE_COMMAND"
+      source: "NAO_WINE_COMMAND",
     };
   }
 
@@ -46,18 +53,20 @@ export function detectWineRuntime(gameExePath?: string | null, winePath?: string
         return {
           path: crossoverWine,
           label: `CrossOver Wine (${crossoverBottle.name})`,
-          source: "CrossOver"
+          source: "CrossOver",
         };
       }
     }
 
     const steamContext = inferSteamContext(gamePath);
-    const protonPath = steamContext ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot) : null;
+    const protonPath = steamContext
+      ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot)
+      : null;
     if (protonPath) {
       return {
         path: protonPath,
         label: "Proton",
-        source: "Steam"
+        source: "Steam",
       };
     }
   }
@@ -68,7 +77,7 @@ export function detectWineRuntime(gameExePath?: string | null, winePath?: string
     return {
       path: crossoverWine,
       label: `CrossOver Wine (${crossoverBottle.name})`,
-      source: "CrossOver"
+      source: "CrossOver",
     };
   }
 
@@ -77,18 +86,21 @@ export function detectWineRuntime(gameExePath?: string | null, winePath?: string
     return {
       path: wine,
       label: "Wine",
-      source: "PATH"
+      source: "PATH",
     };
   }
 
   return {
     path: null,
     label: null,
-    source: null
+    source: null,
   };
 }
 
-export function detectWinePrefix(gameExePath?: string | null, winePath?: string | null): string | null {
+export function detectWinePrefix(
+  gameExePath?: string | null,
+  winePath?: string | null
+): string | null {
   if (process.platform === "win32") {
     return null;
   }
@@ -116,15 +128,22 @@ export function detectWinePrefix(gameExePath?: string | null, winePath?: string 
     }
 
     const steamContext = inferSteamContext(gamePath);
-    const protonPath = steamContext ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot) : null;
+    const protonPath = steamContext
+      ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot)
+      : null;
     if (protonPath) {
       return path.join(getProtonCompatDataPath(gamePath), "pfx");
     }
   }
 
   const crossoverWine = findCrossOverWine();
-  const crossoverBottle = gamePath && crossoverWine ? resolveCrossOverBottle(gamePath) : null;
-  if (crossoverWine && crossoverBottle) {
+  if (gamePath && crossoverWine) {
+    const crossoverBottle = resolveCrossOverBottle(gamePath);
+
+    if (!crossoverBottle) {
+      return null;
+    }
+
     return inferWinePrefixFromPath(gamePath) ?? crossoverBottle.path;
   }
 
@@ -137,5 +156,9 @@ export function detectWinePrefix(gameExePath?: string | null, winePath?: string 
 }
 
 function getPlainWinePrefix(gamePath: string | null): string {
-  return (gamePath ? inferWinePrefixFromPath(gamePath) : null) ?? process.env.WINEPREFIX ?? path.join(os.homedir(), ".wine");
+  return (
+    (gamePath ? inferWinePrefixFromPath(gamePath) : null) ??
+    process.env.WINEPREFIX ??
+    path.join(os.homedir(), ".wine")
+  );
 }

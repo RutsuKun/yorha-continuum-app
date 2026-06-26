@@ -4,7 +4,6 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const packageJsonPath = path.join(rootDir, "package.json");
 const sparkleFrameworkSource = path.join(rootDir, "native", "sparkle", "vendor", "Sparkle.framework");
 const generateKeysPath = path.join(rootDir, "native", "sparkle", "vendor", "bin", "generate_keys");
 const sparkleAppcastBaseUrl = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";

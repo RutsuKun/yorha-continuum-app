@@ -47,27 +47,30 @@ function bootstrap(): void {
   console.info("[APP] Backend log:", logging.backendLogPath);
   console.info("[APP] Frontend log:", logging.frontendLogPath);
 
-  if (!app.isPackaged && process.platform === 'darwin') {
-    app.dock?.setIcon(path.join(__dirname, '../../build/icons/png/128x128.png'));
+  if (!app.isPackaged && process.platform === "darwin") {
+    app.dock?.setIcon(path.join(__dirname, "../../build/icons/png/128x128.png"));
   }
 
   gameStatusMonitor = new GameStatusMonitor({
     onStatusChange: (status) => {
       emitToAll(windowManager.windows, "game-status", status);
-      discordPresenceService?.setGameActivity(status === "opened", gameStatusMonitor.getStartTime());
-    }
+      discordPresenceService?.setGameActivity(
+        status === "opened",
+        gameStatusMonitor.getStartTime()
+      );
+    },
   });
 
   discordPresenceService = new DiscordPresenceService({
     onUser: (user) => {
       emitToAll(windowManager.windows, "discord-user", user);
-    }
+    },
   });
 
   windowManager = new WindowManager({
     onMainWindowShow: () => gameStatusMonitor.start(),
     getCurrentDiscordUser: () => discordPresenceService.getCurrentUser(),
-    onWindowCreated: (label, win) => logging.attachRendererLogger(win, label)
+    onWindowCreated: (label, win) => logging.attachRendererLogger(win, label),
   });
   configureApplicationMenu(windowManager.windows);
 
@@ -75,7 +78,7 @@ function bootstrap(): void {
   registerIpc({
     windowManager,
     gameStatusMonitor,
-    consumeShortcutLaunchMod
+    consumeShortcutLaunchMod,
   });
   windowManager.createSplashWindow();
   windowManager.createMainWindow();

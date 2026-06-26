@@ -7,14 +7,14 @@ import AuthScreen from "./screens/auth";
 
 import "./styles/app.css";
 import "./styles/variables.css";
-import './styles/legacy.css';
+import "./styles/legacy.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <StrictMode>
-        <LogtoProvider config={logtoConfig}>
-            <NextUIProvider>
-                <AuthScreen />
-            </NextUIProvider>
-        </LogtoProvider>
-    </StrictMode>,
+  <StrictMode>
+    <LogtoProvider config={logtoConfig}>
+      <NextUIProvider>
+        <AuthScreen />
+      </NextUIProvider>
+    </LogtoProvider>
+  </StrictMode>
 );

@@ -27,7 +27,7 @@ export function getSteamRootCandidates(): string[] {
   return uniquePaths([
     ...getSteamRootEnvironmentCandidates(),
     ...getPlatformSteamRootCandidates(),
-    ...discoverSteamRootsInWineBottles()
+    ...discoverSteamRootsInWineBottles(),
   ]);
 }
 
@@ -61,9 +61,7 @@ function getSteamRootEnvironmentCandidates(): string[] {
     process.env.STEAMDIR,
     process.env.STEAM_HOME,
     process.env.SteamPath,
-    process.env.SteamClientLaunch
-      ? path.dirname(process.env.SteamClientLaunch)
-      : undefined
+    process.env.SteamClientLaunch ? path.dirname(process.env.SteamClientLaunch) : undefined,
   ].filter((candidate): candidate is string => !!candidate);
 }
 
@@ -83,15 +81,13 @@ function getPlatformSteamRootCandidates(): string[] {
         path.join(drive, "Steam"),
         path.join(drive, "Program Files", "Steam"),
         path.join(drive, "Program Files (x86)", "Steam"),
-        path.join(drive, "Games", "Steam")
-      ])
+        path.join(drive, "Games", "Steam"),
+      ]),
     ]);
   }
 
   if (process.platform === "darwin") {
-    return [
-      path.join(home, "Library", "Application Support", "Steam")
-    ];
+    return [path.join(home, "Library", "Application Support", "Steam")];
   }
 
   const xdgDataHome = process.env.XDG_DATA_HOME ?? path.join(home, ".local", "share");
@@ -101,7 +97,7 @@ function getPlatformSteamRootCandidates(): string[] {
     path.join(home, ".steam", "root"),
     path.join(xdgDataHome, "Steam"),
     path.join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
-    path.join(home, "snap", "steam", "common", ".local", "share", "Steam")
+    path.join(home, "snap", "steam", "common", ".local", "share", "Steam"),
   ];
 }
 
@@ -127,20 +123,20 @@ function getWineBottleRoots(): string[] {
     return [
       path.join(home, "Library", "Application Support", "CrossOver", "Bottles"),
       path.join(home, "Library", "Application Support", "CrossOver Preview", "Bottles"),
-      path.join(home, "Library", "Containers", "com.isaacmarovitz.Whisky", "Bottles")
+      path.join(home, "Library", "Containers", "com.isaacmarovitz.Whisky", "Bottles"),
     ].filter((candidate) => existsSync(candidate));
   }
 
   return [
     path.join(home, ".cxoffice"),
-    path.join(home, ".var", "app", "com.codeweavers.CrossOver", "data", "crossover", "bottles")
+    path.join(home, ".var", "app", "com.codeweavers.CrossOver", "data", "crossover", "bottles"),
   ].filter((candidate) => existsSync(candidate));
 }
 
 function discoverSteamLibraryCandidates(): string[] {
   const candidates = [
     ...getExplicitLibraryCandidates(),
-    ...scanForSteamLibraries(getSteamLibrarySearchRoots(), 2)
+    ...scanForSteamLibraries(getSteamLibrarySearchRoots(), 2),
   ];
 
   return uniquePaths(candidates).filter(isSteamLibraryRoot);
@@ -154,7 +150,7 @@ function getExplicitLibraryCandidates(): string[] {
       path.join(drive, "SteamLibrary"),
       path.join(drive, "Steam"),
       path.join(drive, "Games", "SteamLibrary"),
-      path.join(drive, "Games", "Steam")
+      path.join(drive, "Games", "Steam"),
     ]);
   }
 
@@ -164,8 +160,8 @@ function getExplicitLibraryCandidates(): string[] {
       path.join(home, "Games", "SteamLibrary"),
       ...listChildDirectories("/Volumes").flatMap((volume) => [
         path.join(volume, "SteamLibrary"),
-        path.join(volume, "Games", "SteamLibrary")
-      ])
+        path.join(volume, "Games", "SteamLibrary"),
+      ]),
     ];
   }
 
@@ -176,7 +172,7 @@ function getExplicitLibraryCandidates(): string[] {
     path.join(home, "Games", "SteamLibrary"),
     ...listChildDirectories("/mnt"),
     ...listChildDirectories("/media", user),
-    ...listChildDirectories("/run/media", user)
+    ...listChildDirectories("/run/media", user),
   ];
 }
 
@@ -184,18 +180,11 @@ function getSteamLibrarySearchRoots(): string[] {
   const home = os.homedir();
 
   if (process.platform === "win32") {
-    return getWindowsDriveRoots().flatMap((drive) => [
-      drive,
-      path.join(drive, "Games")
-    ]);
+    return getWindowsDriveRoots().flatMap((drive) => [drive, path.join(drive, "Games")]);
   }
 
   if (process.platform === "darwin") {
-    return [
-      home,
-      path.join(home, "Games"),
-      "/Volumes"
-    ];
+    return [home, path.join(home, "Games"), "/Volumes"];
   }
 
   const user = os.userInfo().username;
@@ -205,7 +194,7 @@ function getSteamLibrarySearchRoots(): string[] {
     path.join(home, "Games"),
     "/mnt",
     path.join("/media", user),
-    path.join("/run/media", user)
+    path.join("/run/media", user),
   ];
 }
 
@@ -246,18 +235,17 @@ function isSteamLibraryRoot(candidate: string): boolean {
 }
 
 function normalizeSteamLibraryPath(vdfPath: string, steamRoot: string): string {
-  const unescapedPath = vdfPath
-    .replace(/\\"/g, "\"")
-    .replace(/\\\\/g, "\\");
+  const unescapedPath = vdfPath.replace(/\\"/g, '"').replace(/\\\\/g, "\\");
 
   if (/^[a-z]:\\/i.test(unescapedPath)) {
     const winePrefix = inferWinePrefixFromSteamRoot(steamRoot);
     if (winePrefix) {
       const drive = unescapedPath[0].toLowerCase();
       const drivePath = unescapedPath.slice(3).split("\\").filter(Boolean);
-      const driveRoot = drive === "c"
-        ? path.join(winePrefix, "drive_c")
-        : path.join(winePrefix, "dosdevices", `${drive}:`);
+      const driveRoot =
+        drive === "c"
+          ? path.join(winePrefix, "drive_c")
+          : path.join(winePrefix, "dosdevices", `${drive}:`);
 
       return path.join(driveRoot, ...drivePath);
     }

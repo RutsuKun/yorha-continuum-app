@@ -19,11 +19,11 @@ export interface WindowManagerOptions {
 export class WindowManager {
   readonly windows: WindowRegistry = new Map();
 
-  constructor(private readonly options: WindowManagerOptions) { }
+  constructor(private readonly options: WindowManagerOptions) {}
 
-  createSplashWindow(): BrowserWindow {
+  createSplashWindow(): BrowserWindow | null {
     if (!app.isPackaged) {
-      return;
+      return null;
     }
 
     const win = new BrowserWindow({
@@ -37,7 +37,7 @@ export class WindowManager {
       titleBarStyle: "hidden",
       titleBarOverlay: process.platform === "darwin",
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences("splash")
+      webPreferences: this.createWebPreferences("splash"),
     });
 
     this.windows.set("splash", win);
@@ -73,9 +73,10 @@ export class WindowManager {
       title: "YoRHa: Continuum",
       titleBarStyle: "hidden",
       titleBarOverlay: process.platform === "darwin",
-      trafficLightPosition: process.platform === "darwin" ? MACOS_TRAFFIC_LIGHT_POSITION : undefined,
+      trafficLightPosition:
+        process.platform === "darwin" ? MACOS_TRAFFIC_LIGHT_POSITION : undefined,
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences("main")
+      webPreferences: this.createWebPreferences("main"),
     });
 
     this.windows.set("main", win);
@@ -128,7 +129,7 @@ export class WindowManager {
       modal: false,
       parent: this.windows.get("main"),
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences("auth")
+      webPreferences: this.createWebPreferences("auth"),
     });
 
     win.setMenuBarVisibility(false);
@@ -148,7 +149,7 @@ export class WindowManager {
         }
 
         return true;
-      }
+      },
     });
 
     win.once("ready-to-show", () => win.show());
@@ -167,7 +168,7 @@ export class WindowManager {
       title: "YoRHa: Continuum",
       autoHideMenuBar: true,
       icon: getIconPath(),
-      webPreferences: this.createWebPreferences(label)
+      webPreferences: this.createWebPreferences(label),
     });
 
     this.windows.set(label, win);
@@ -291,7 +292,7 @@ export class WindowManager {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      additionalArguments: [`--window-label=${windowLabel}`]
+      additionalArguments: [`--window-label=${windowLabel}`],
     };
   }
 
@@ -330,7 +331,10 @@ export class WindowManager {
       const url = new URL(target);
       const rendererOrigin = new URL(getRendererUrl()).origin;
 
-      return url.origin === rendererOrigin || (url.protocol === "http:" && url.hostname === PRODUCTION_APP_HOST);
+      return (
+        url.origin === rendererOrigin ||
+        (url.protocol === "http:" && url.hostname === PRODUCTION_APP_HOST)
+      );
     } catch {
       return false;
     }
@@ -397,17 +401,20 @@ export class WindowManager {
       reloadCallbackUrl(target);
     });
 
-    win.webContents.on("did-fail-load", (_event, _errorCode, _errorDescription, target, isMainFrame) => {
-      if (!isMainFrame || !isRendererCallbackUrl(target)) {
-        return;
-      }
+    win.webContents.on(
+      "did-fail-load",
+      (_event, _errorCode, _errorDescription, target, isMainFrame) => {
+        if (!isMainFrame || !isRendererCallbackUrl(target)) {
+          return;
+        }
 
-      if (options.onRendererCallbackUrl?.(target)) {
-        return;
-      }
+        if (options.onRendererCallbackUrl?.(target)) {
+          return;
+        }
 
-      reloadCallbackUrl(target);
-    });
+        reloadCallbackUrl(target);
+      }
+    );
   }
 
   private reloadMainWindow(): void {

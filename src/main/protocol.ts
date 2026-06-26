@@ -1,11 +1,7 @@
 import { net, protocol } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  LEGACY_APP_PROTOCOL,
-  PRODUCTION_APP_HOST,
-  RENDERER_PROTOCOL_HOST
-} from "../types/appUrls";
+import { LEGACY_APP_PROTOCOL, PRODUCTION_APP_HOST, RENDERER_PROTOCOL_HOST } from "../types/appUrls";
 
 const RENDERER_ROOT = path.join(__dirname, "..", RENDERER_PROTOCOL_HOST);
 
@@ -16,9 +12,9 @@ export function registerAppProtocolScheme(): void {
       privileges: {
         standard: true,
         secure: true,
-        supportFetchAPI: true
-      }
-    }
+        supportFetchAPI: true,
+      },
+    },
   ]);
 }
 
@@ -68,7 +64,8 @@ function getSafeRendererFilePath(pathname: string): string | null {
   const relativeFilePath = decodedPathname.replace(/^\/+/, "") || "index.html";
   const resolvedFilePath = path.resolve(RENDERER_ROOT, relativeFilePath);
   const relativeToRendererRoot = path.relative(RENDERER_ROOT, resolvedFilePath);
-  const isSafePath = !relativeToRendererRoot.startsWith("..") && !path.isAbsolute(relativeToRendererRoot);
+  const isSafePath =
+    !relativeToRendererRoot.startsWith("..") && !path.isAbsolute(relativeToRendererRoot);
 
   return isSafePath ? resolvedFilePath : null;
 }

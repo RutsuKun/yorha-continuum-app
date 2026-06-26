@@ -1,33 +1,33 @@
-import { AppConfig } from '../config';
+import { AppConfig } from "../config";
 import {
-    exists,
-    readTextFile,
-    remove,
-    writeTextFile,
-    mkdir,
-    rename,
-    downloadFile,
-    extractZip
-} from './../electron/fs';
+  exists,
+  readTextFile,
+  remove,
+  writeTextFile,
+  mkdir,
+  rename,
+  downloadFile,
+  extractZip,
+} from "./../electron/fs";
 import {
-    Manifest,
-    LauncherManifest,
-    ModManifest,
-    ModManifestVariation,
-    PlayableModManifest
-} from '../interfaces';
-import { homeDir, resolve } from '../electron/path';
-import { invoke } from '../electron/core';
-import { toast } from 'sonner';
+  Manifest,
+  LauncherManifest,
+  ModManifest,
+  ModManifestVariation,
+  PlayableModManifest,
+} from "../interfaces";
+import { homeDir, resolve } from "../electron/path";
+import { invoke } from "../electron/core";
+import { toast } from "sonner";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useState
-} from 'react';
-import { fetchRelease, isClassicModManifest, isLauncherManifest, isNamsModManifest } from './use-manifests';
-import { core } from '../electron/api';
-import * as os from '../electron/os';
+  fetchRelease,
+  isClassicModManifest,
+  isLauncherManifest,
+  isNamsModManifest,
+} from "./use-manifests";
+import { core } from "../electron/api";
+import * as os from "../electron/os";
 
 const CONFIG_FILE_NAME = "config.json";
 const CURRENT_APP_FOLDER = "yorha-continuum-app";
@@ -40,824 +40,863 @@ const NAMS_FOLDER = "nams";
 const NAMS_MODS_FOLDER = "mods";
 
 interface Props {
-    init: boolean;
-    manifests: PlayableModManifest[];
-    launchers: LauncherManifest[];
+  init: boolean;
+  manifests: PlayableModManifest[];
+  launchers: LauncherManifest[];
 }
 
-export type OnProgressFn = (percent: number | null, downloaded: string | null, total: string | null) => void;
+export type OnProgressFn = (
+  percent: number | null,
+  downloaded: string | null,
+  total: string | null
+) => void;
 
 type InstallModOptions = {
-    dependencyChain?: Set<string>;
-    showSuccessToast?: boolean;
+  dependencyChain?: Set<string>;
+  showSuccessToast?: boolean;
 };
 
 export type WineRuntimeInfo = {
-    path: string | null;
-    label: string | null;
-    source: string | null;
+  path: string | null;
+  label: string | null;
+  source: string | null;
 };
 
 const createInitialConfig = (gamePath: string | null, winePath: string | null): AppConfig => ({
-    currentTab: "browse",
-    gamePath,
-    winePath,
-    run_all_mods: false,
-    installed: {
-        launchers: [],
-        mods: []
-    }
+  currentTab: "browse",
+  gamePath,
+  winePath,
+  run_all_mods: false,
+  installed: {
+    launchers: [],
+    mods: [],
+  },
 });
 
 const normalizeConfig = (config: Partial<AppConfig>): AppConfig => ({
-    currentTab: config.currentTab ?? "browse",
-    gamePath: config.gamePath ?? null,
-    winePath: config.winePath ?? null,
-    run_all_mods: config.run_all_mods ?? false,
-    installed: {
-        launchers: config.installed?.launchers ?? [],
-        mods: config.installed?.mods ?? []
-    }
+  currentTab: config.currentTab ?? "browse",
+  gamePath: config.gamePath ?? null,
+  winePath: config.winePath ?? null,
+  run_all_mods: config.run_all_mods ?? false,
+  installed: {
+    launchers: config.installed?.launchers ?? [],
+    mods: config.installed?.mods ?? [],
+  },
 });
 
 const cloneConfig = (config: AppConfig): AppConfig => ({
-    ...config,
-    installed: {
-        launchers: [...config.installed.launchers],
-        mods: [...config.installed.mods]
-    }
+  ...config,
+  installed: {
+    launchers: [...config.installed.launchers],
+    mods: [...config.installed.mods],
+  },
 });
 
-const delay = (milliseconds: number) => new Promise((resolveDelay) => {
+const delay = (milliseconds: number) =>
+  new Promise((resolveDelay) => {
     window.setTimeout(resolveDelay, milliseconds);
-});
+  });
 
 const requirePath = (path: string | undefined, label: string) => {
-    if (!path) {
-        throw new Error(`${label} is not initialized`);
-    }
+  if (!path) {
+    throw new Error(`${label} is not initialized`);
+  }
 
-    return path;
+  return path;
 };
 
 const requireVariation = (manifest: ModManifest, variation: ModManifestVariation | null) => {
-    if (!variation) {
-        throw new Error(`Variation is required for ${manifest.id}`);
-    }
+  if (!variation) {
+    throw new Error(`Variation is required for ${manifest.id}`);
+  }
 
-    return variation;
+  return variation;
 };
 
 const requireSafeFolderName = (folder: string) => {
-    const value = folder.trim();
+  const value = folder.trim();
 
-    if (!value || value === "." || value === ".." || /[\\/]/.test(value)) {
-        throw new Error(`Invalid NAMS mod folder: ${folder}`);
-    }
+  if (!value || value === "." || value === ".." || /[\\/]/.test(value)) {
+    throw new Error(`Invalid NAMS mod folder: ${folder}`);
+  }
 
-    return value;
+  return value;
 };
 
 const getParentDirectory = (filePath: string) => {
-    const normalizedPath = filePath.replace(/\\/g, "/");
-    const separatorIndex = normalizedPath.lastIndexOf("/");
+  const normalizedPath = filePath.replace(/\\/g, "/");
+  const separatorIndex = normalizedPath.lastIndexOf("/");
 
-    if (separatorIndex <= 0) {
-        throw new Error(`Invalid game path: ${filePath}`);
-    }
+  if (separatorIndex <= 0) {
+    throw new Error(`Invalid game path: ${filePath}`);
+  }
 
-    if (separatorIndex === 2 && normalizedPath[1] === ":") {
-        return filePath.slice(0, 3);
-    }
+  if (separatorIndex === 2 && normalizedPath[1] === ":") {
+    return filePath.slice(0, 3);
+  }
 
-    return filePath.slice(0, separatorIndex);
+  return filePath.slice(0, separatorIndex);
 };
 
 const getNamsModsPath = async (gamePath: string | null | undefined, folder: string) => {
-    const gameDirectory = getParentDirectory(requirePath(gamePath ?? undefined, "Game path"));
+  const gameDirectory = getParentDirectory(requirePath(gamePath ?? undefined, "Game path"));
 
-    return resolve(
-        gameDirectory,
-        NAMS_FOLDER,
-        NAMS_MODS_FOLDER,
-        requireSafeFolderName(folder)
-    );
+  return resolve(gameDirectory, NAMS_FOLDER, NAMS_MODS_FOLDER, requireSafeFolderName(folder));
 };
 
 const getReleaseUrl = (manifest: Manifest, variation: ModManifestVariation | null) => {
-    if (isClassicModManifest(manifest)) {
-        return requireVariation(manifest, variation).release;
-    }
+  if (isClassicModManifest(manifest)) {
+    return requireVariation(manifest, variation).release;
+  }
 
-    return manifest.release;
+  return manifest.release;
 };
 
 const getDownloadUrl = (manifest: Manifest, variation: ModManifestVariation | null) => {
-    if (isClassicModManifest(manifest)) {
-        return requireVariation(manifest, variation).url;
-    }
+  if (isClassicModManifest(manifest)) {
+    return requireVariation(manifest, variation).url;
+  }
 
-    return manifest.url;
+  return manifest.url;
 };
 
 const hasCurrentLauncherVersion = async (launcher: LauncherManifest, config: AppConfig) => {
-    const installedLauncher = config.installed.launchers.find((item) => item.id === launcher.id);
+  const installedLauncher = config.installed.launchers.find((item) => item.id === launcher.id);
 
-    if (!installedLauncher) {
-        return false;
-    }
+  if (!installedLauncher) {
+    return false;
+  }
 
-    const release = await fetchRelease(launcher.release);
+  const release = await fetchRelease(launcher.release);
 
-    return installedLauncher.version === release.version;
+  return installedLauncher.version === release.version;
 };
 
 export default function useAppData({ init, manifests, launchers }: Props) {
-    const [appDataPath, setAppDataPath] = useState<string>();
-    const [appConfigPath, setAppConfigPath] = useState<string>();
-    const [modsPath, setModsPath] = useState<string>();
-    const [wineAppDataPath, setWineAppDataPath] = useState<string | null>(null);
-    const [wineRuntime, setWineRuntime] = useState<WineRuntimeInfo>({
-        path: null,
-        label: null,
-        source: null
-    });
-    const [appConfig, setAppConfig] = useState<AppConfig>(null);
-    const [initialization, setInitialization] = useState<{ inProgress: boolean, message: string }>({
-        inProgress: false,
-        message: null
-    });
+  const [appDataPath, setAppDataPath] = useState<string>();
+  const [appConfigPath, setAppConfigPath] = useState<string>();
+  const [modsPath, setModsPath] = useState<string>();
+  const [wineAppDataPath, setWineAppDataPath] = useState<string | null>(null);
+  const [wineRuntime, setWineRuntime] = useState<WineRuntimeInfo>({
+    path: null,
+    label: null,
+    source: null,
+  });
+  const [appConfig, setAppConfig] = useState<AppConfig>(null);
+  const [initialization, setInitialization] = useState<{ inProgress: boolean; message: string }>({
+    inProgress: false,
+    message: null,
+  });
 
-    const getLauncherById = useCallback((id: string): LauncherManifest => (
-        launchers.find((launcher) => launcher.id === id) ?? null
-    ), [launchers]);
+  const getLauncherById = useCallback(
+    (id: string): LauncherManifest => launchers.find((launcher) => launcher.id === id) ?? null,
+    [launchers]
+  );
 
-    const getManifestById = useCallback((id: string): PlayableModManifest => (
-        manifests.find((item) => item.id === id) ?? null
-    ), [manifests]);
+  const getManifestById = useCallback(
+    (id: string): PlayableModManifest => manifests.find((item) => item.id === id) ?? null,
+    [manifests]
+  );
 
-    const saveAppConfig = useCallback(async (configPath: string, nextConfig: AppConfig) => {
-        await writeTextFile(configPath, JSON.stringify(nextConfig, null, 2));
+  const saveAppConfig = useCallback(async (configPath: string, nextConfig: AppConfig) => {
+    await writeTextFile(configPath, JSON.stringify(nextConfig, null, 2));
+    setAppConfig(nextConfig);
+  }, []);
+
+  const findGamePath = useCallback(async () => {
+    const gamePath = (await invoke("detect_steam_game_path")) as string;
+
+    return gamePath !== "null" ? gamePath : null;
+  }, []);
+
+  const findWineRuntime = useCallback(
+    async (gamePath?: string | null, winePath?: string | null): Promise<WineRuntimeInfo> => {
+      if (!core.isElectron()) {
+        return {
+          path: null,
+          label: null,
+          source: null,
+        };
+      }
+
+      return (await invoke("detect_wine_runtime", {
+        gameExePath: gamePath,
+        winePath,
+      })) as WineRuntimeInfo;
+    },
+    []
+  );
+
+  const onInit = useCallback(async () => {
+    if (!manifests.length || !core.isElectron()) {
+      return;
+    }
+
+    const homePath = await homeDir();
+    const osType = await os.type();
+    const roamingPath = await resolve(homePath, "AppData", "Roaming");
+    const appDataRootPath = osType === "windows" ? roamingPath : homePath;
+    const nextAppDataPath = await resolve(appDataRootPath, CURRENT_APP_FOLDER);
+    const nextAppConfigPath = await resolve(nextAppDataPath, CONFIG_FILE_NAME);
+    const nextModsPath = await resolve(nextAppDataPath, PLUGINS_FOLDER);
+
+    const legacyAppPaths = [await resolve(appDataRootPath, LEGACY_APP_FOLDER)];
+
+    setAppDataPath(nextAppDataPath);
+    setAppConfigPath(nextAppConfigPath);
+    setModsPath(nextModsPath);
+
+    if (!(await exists(nextAppDataPath))) {
+      setInitialization({
+        inProgress: true,
+        message: "Pre-configuration in progress",
+      });
+      await mkdir(nextAppDataPath);
+    }
+
+    for (const legacyAppPath of legacyAppPaths) {
+      if (await exists(legacyAppPath)) {
+        const legacyAppConfigPath = await resolve(legacyAppPath, LEGACY_CONFIG_FILE_NAME);
+        const legacyModsPath = await resolve(legacyAppPath, LEGACY_MODS_FOLDER);
+        let shouldRemoveLegacyAppPath = true;
+
+        setInitialization({
+          inProgress: true,
+          message: "Migration in progress",
+        });
+
+        if (await exists(legacyAppConfigPath)) {
+          if (await exists(nextAppConfigPath)) {
+            shouldRemoveLegacyAppPath = false;
+          } else {
+            await rename(legacyAppConfigPath, nextAppConfigPath);
+          }
+        }
+
+        if (await exists(legacyModsPath)) {
+          if (await exists(nextModsPath)) {
+            shouldRemoveLegacyAppPath = false;
+          } else {
+            await rename(legacyModsPath, nextModsPath);
+          }
+        }
+
+        if (shouldRemoveLegacyAppPath) {
+          await remove(legacyAppPath);
+        }
+      }
+    }
+
+    if (!(await exists(nextModsPath))) {
+      setInitialization({
+        inProgress: true,
+        message: "Pre-configuration in progress",
+      });
+      await mkdir(nextModsPath);
+    }
+
+    if (await exists(nextAppConfigPath)) {
+      const config = await readTextFile(nextAppConfigPath);
+      const parsedConfig = JSON.parse(config) as Partial<AppConfig>;
+      const nextConfig = normalizeConfig(parsedConfig);
+      const shouldDetectWinePath = Boolean(
+        nextConfig.gamePath && parsedConfig.winePath === undefined
+      );
+      const shouldSaveNormalizedConfig =
+        shouldDetectWinePath || parsedConfig.run_all_mods === undefined;
+
+      if (shouldSaveNormalizedConfig) {
+        const runtime = shouldDetectWinePath ? await findWineRuntime(nextConfig.gamePath) : null;
+
+        await saveAppConfig(nextAppConfigPath, {
+          ...nextConfig,
+          winePath: runtime?.path ?? nextConfig.winePath,
+        });
+      } else {
         setAppConfig(nextConfig);
-    }, []);
+      }
+    } else {
+      setInitialization({
+        inProgress: true,
+        message: "Pre-configuration in progress",
+      });
+      const gamePath = await findGamePath();
+      const runtime = await findWineRuntime(gamePath);
+      await saveAppConfig(nextAppConfigPath, createInitialConfig(gamePath, runtime.path));
+    }
 
-    const findGamePath = useCallback(async () => {
-        const gamePath = await invoke('detect_steam_game_path') as string;
+    window.setTimeout(() => {
+      setInitialization({
+        inProgress: false,
+        message: null,
+      });
+    }, 1500);
+  }, [findGamePath, findWineRuntime, manifests.length, saveAppConfig]);
 
-        return gamePath !== "null" ? gamePath : null;
-    }, []);
+  const setCurrentTab = useCallback(
+    async (tab: string) => {
+      if (!appConfig || !appConfigPath) {
+        return;
+      }
 
-    const findWineRuntime = useCallback(async (gamePath?: string | null, winePath?: string | null): Promise<WineRuntimeInfo> => {
-        if (!core.isElectron()) {
-            return {
-                path: null,
-                label: null,
-                source: null
-            };
-        }
+      await saveAppConfig(appConfigPath, {
+        ...appConfig,
+        currentTab: tab,
+      });
+    },
+    [appConfig, appConfigPath, saveAppConfig]
+  );
 
-        return await invoke("detect_wine_runtime", { gameExePath: gamePath, winePath }) as WineRuntimeInfo;
-    }, []);
+  const setGamePath = useCallback(
+    async (path: string) => {
+      if (!appConfig || !appConfigPath) {
+        return;
+      }
 
-    const onInit = useCallback(async () => {
-        if (!manifests.length || !core.isElectron()) {
-            return;
-        }
+      const runtime = await findWineRuntime(path);
+      await saveAppConfig(appConfigPath, {
+        ...appConfig,
+        gamePath: path,
+        winePath: runtime.path,
+      });
+      setWineRuntime(runtime);
+    },
+    [appConfig, appConfigPath, findWineRuntime, saveAppConfig]
+  );
 
-        const homePath = await homeDir();
-        const osType = await os.type();
-        const roamingPath = await resolve(homePath, 'AppData', 'Roaming');
-        const appDataRootPath = osType === "windows" ? roamingPath : homePath;
-        const nextAppDataPath = await resolve(appDataRootPath, CURRENT_APP_FOLDER);
-        const nextAppConfigPath = await resolve(nextAppDataPath, CONFIG_FILE_NAME);
-        const nextModsPath = await resolve(nextAppDataPath, PLUGINS_FOLDER);
+  const setRunAllMods = useCallback(
+    async (runAllMods: boolean) => {
+      if (!appConfig || !appConfigPath) {
+        return;
+      }
 
-        const legacyAppPaths = [await resolve(appDataRootPath, LEGACY_APP_FOLDER)];
+      await saveAppConfig(appConfigPath, {
+        ...appConfig,
+        run_all_mods: runAllMods,
+      });
+    },
+    [appConfig, appConfigPath, saveAppConfig]
+  );
 
-        setAppDataPath(nextAppDataPath);
-        setAppConfigPath(nextAppConfigPath);
-        setModsPath(nextModsPath);
+  const detectGamePath = useCallback(async () => {
+    const gamePath = await findGamePath();
 
-        if (!(await exists(nextAppDataPath))) {
-            setInitialization({
-                inProgress: true,
-                message: 'Pre-configuration in progress'
-            });
-            await mkdir(nextAppDataPath);
-        }
+    if (gamePath) {
+      await setGamePath(gamePath);
+    }
 
-        for (const legacyAppPath of legacyAppPaths) {
-            if (await exists(legacyAppPath)) {
-                const legacyAppConfigPath = await resolve(legacyAppPath, LEGACY_CONFIG_FILE_NAME);
-                const legacyModsPath = await resolve(legacyAppPath, LEGACY_MODS_FOLDER);
-                let shouldRemoveLegacyAppPath = true;
+    return gamePath;
+  }, [findGamePath, setGamePath]);
 
-                setInitialization({
-                    inProgress: true,
-                    message: 'Migration in progress'
-                });
-
-                if (await exists(legacyAppConfigPath)) {
-                    if (await exists(nextAppConfigPath)) {
-                        shouldRemoveLegacyAppPath = false;
-                    } else {
-                        await rename(legacyAppConfigPath, nextAppConfigPath);
-                    }
-                }
-
-                if (await exists(legacyModsPath)) {
-                    if (await exists(nextModsPath)) {
-                        shouldRemoveLegacyAppPath = false;
-                    } else {
-                        await rename(legacyModsPath, nextModsPath);
-                    }
-                }
-
-                if (shouldRemoveLegacyAppPath) {
-                    await remove(legacyAppPath);
-                }
-            }
-        }
-
-        if (!(await exists(nextModsPath))) {
-            setInitialization({
-                inProgress: true,
-                message: 'Pre-configuration in progress'
-            });
-            await mkdir(nextModsPath);
-        }
-
-        if (await exists(nextAppConfigPath)) {
-            const config = await readTextFile(nextAppConfigPath);
-            const parsedConfig = JSON.parse(config) as Partial<AppConfig>;
-            const nextConfig = normalizeConfig(parsedConfig);
-            const shouldDetectWinePath = Boolean(nextConfig.gamePath && parsedConfig.winePath === undefined);
-            const shouldSaveNormalizedConfig = shouldDetectWinePath || parsedConfig.run_all_mods === undefined;
-
-            if (shouldSaveNormalizedConfig) {
-                const runtime = shouldDetectWinePath
-                    ? await findWineRuntime(nextConfig.gamePath)
-                    : null;
-
-                await saveAppConfig(nextAppConfigPath, {
-                    ...nextConfig,
-                    winePath: runtime?.path ?? nextConfig.winePath
-                });
-            } else {
-                setAppConfig(nextConfig);
-            }
-        } else {
-            setInitialization({
-                inProgress: true,
-                message: 'Pre-configuration in progress'
-            });
-            const gamePath = await findGamePath();
-            const runtime = await findWineRuntime(gamePath);
-            await saveAppConfig(nextAppConfigPath, createInitialConfig(gamePath, runtime.path));
-        }
-
-        window.setTimeout(() => {
-            setInitialization({
-                inProgress: false,
-                message: null
-            });
-        }, 1500);
-    }, [findGamePath, findWineRuntime, manifests.length, saveAppConfig]);
-
-    const setCurrentTab = useCallback(async (tab: string) => {
-        if (!appConfig || !appConfigPath) {
-            return;
-        }
-
-        await saveAppConfig(appConfigPath, {
-            ...appConfig,
-            currentTab: tab
-        });
-    }, [appConfig, appConfigPath, saveAppConfig]);
-
-    const setGamePath = useCallback(async (path: string) => {
-        if (!appConfig || !appConfigPath) {
-            return;
-        }
-
-        const runtime = await findWineRuntime(path);
-        await saveAppConfig(appConfigPath, {
-            ...appConfig,
-            gamePath: path,
-            winePath: runtime.path
-        });
-        setWineRuntime(runtime);
-    }, [appConfig, appConfigPath, findWineRuntime, saveAppConfig]);
-
-    const setRunAllMods = useCallback(async (runAllMods: boolean) => {
-        if (!appConfig || !appConfigPath) {
-            return;
-        }
-
-        await saveAppConfig(appConfigPath, {
-            ...appConfig,
-            run_all_mods: runAllMods
-        });
-    }, [appConfig, appConfigPath, saveAppConfig]);
-
-    const detectGamePath = useCallback(async () => {
-        const gamePath = await findGamePath();
-
-        if (gamePath) {
-            await setGamePath(gamePath);
-        }
-
-        return gamePath;
-    }, [findGamePath, setGamePath]);
-
-    const installMod = useCallback(async (
-        manifest: Manifest,
-        variation: ModManifestVariation | null,
-        sourceConfig: AppConfig,
-        onProgress: OnProgressFn,
-        options: InstallModOptions = {}
+  const installMod = useCallback(
+    async (
+      manifest: Manifest,
+      variation: ModManifestVariation | null,
+      sourceConfig: AppConfig,
+      onProgress: OnProgressFn,
+      options: InstallModOptions = {}
     ): Promise<AppConfig> => {
-        const dependencyChain = options.dependencyChain ?? new Set<string>();
-        const showSuccessToast = options.showSuccessToast ?? true;
-        let nextConfig = cloneConfig(sourceConfig);
+      const dependencyChain = options.dependencyChain ?? new Set<string>();
+      const showSuccessToast = options.showSuccessToast ?? true;
+      let nextConfig = cloneConfig(sourceConfig);
 
-        if (dependencyChain.has(manifest.id)) {
-            throw new Error(`Circular mod dependency detected for ${manifest.id}`);
+      if (dependencyChain.has(manifest.id)) {
+        throw new Error(`Circular mod dependency detected for ${manifest.id}`);
+      }
+
+      dependencyChain.add(manifest.id);
+
+      if (isLauncherManifest(manifest)) {
+        try {
+          if (await hasCurrentLauncherVersion(manifest, nextConfig)) {
+            console.log("[INSTALL MOD] launcher already current: ", manifest.id);
+            dependencyChain.delete(manifest.id);
+            return nextConfig;
+          }
+        } catch (error) {
+          console.log("[INSTALL MOD] launcher version check error", error);
+        }
+      }
+
+      try {
+        if (isNamsModManifest(manifest)) {
+          for (const requiredModId of manifest.required_mods ?? []) {
+            if (
+              nextConfig.installed.mods.some((installedMod) => installedMod.id === requiredModId)
+            ) {
+              continue;
+            }
+
+            const requiredManifest = getManifestById(requiredModId);
+
+            if (!requiredManifest) {
+              throw new Error(`Required mod not found: ${requiredModId}`);
+            }
+
+            const requiredVariation = isClassicModManifest(requiredManifest)
+              ? (requiredManifest.variations.find((item) => item.default) ??
+                requiredManifest.variations[0] ??
+                null)
+              : null;
+
+            nextConfig = await installMod(
+              requiredManifest,
+              requiredVariation,
+              nextConfig,
+              onProgress,
+              {
+                dependencyChain,
+                showSuccessToast: false,
+              }
+            );
+          }
+        }
+      } catch (error) {
+        console.log("[INSTALL MOD] dependency error", error);
+        if (showSuccessToast) {
+          toast.error("Could not install required mods");
+        }
+        dependencyChain.delete(manifest.id);
+        throw error;
+      }
+
+      const targetDirectory = isClassicModManifest(manifest)
+        ? requirePath(modsPath, "Mods path")
+        : requirePath(appDataPath, "App data path");
+      const configPath = requirePath(appConfigPath, "App config path");
+      const selectedVariation = isClassicModManifest(manifest)
+        ? requireVariation(manifest, variation)
+        : null;
+      const releaseUrl = getReleaseUrl(manifest, selectedVariation);
+      const downloadUrl = getDownloadUrl(manifest, selectedVariation);
+      const release = await fetchRelease(releaseUrl);
+      const filePath = isNamsModManifest(manifest)
+        ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
+        : await resolve(targetDirectory, manifest.file);
+      const namsModDirectory = isNamsModManifest(manifest)
+        ? await getNamsModsPath(nextConfig.gamePath, manifest.folder)
+        : null;
+
+      console.log("[INSTALL MOD] manifest: ", manifest);
+      console.log("[INSTALL MOD] config: ", nextConfig);
+      console.log("[INSTALL MOD] type: ", manifest.type);
+      console.log("[INSTALL MOD] release: ", release);
+      console.log("[INSTALL MOD] file path: ", filePath);
+      console.log("[INSTALL MOD] start download: ", downloadUrl);
+
+      onProgress(0, null, null);
+      await delay(500);
+
+      await downloadFile(filePath, downloadUrl, onProgress);
+
+      await delay(500);
+      onProgress(null, null, null);
+
+      try {
+        console.log("[INSTALL MOD] complete download");
+        console.log("[INSTALL MOD] start install");
+
+        if (namsModDirectory) {
+          await remove(namsModDirectory);
+          await extractZip(filePath, namsModDirectory);
+          await remove(filePath);
         }
 
-        dependencyChain.add(manifest.id);
+        if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
+          nextConfig = {
+            ...nextConfig,
+            installed: {
+              launchers: nextConfig.installed.launchers,
+              mods: [
+                ...nextConfig.installed.mods.filter(
+                  (installedMod) => installedMod.id !== manifest.id
+                ),
+                {
+                  id: manifest.id,
+                  variation: selectedVariation?.id ?? null,
+                  version: release.version,
+                },
+              ],
+            },
+          };
+
+          await saveAppConfig(configPath, nextConfig);
+        }
 
         if (isLauncherManifest(manifest)) {
-            try {
-                if (await hasCurrentLauncherVersion(manifest, nextConfig)) {
-                    console.log('[INSTALL MOD] launcher already current: ', manifest.id);
-                    dependencyChain.delete(manifest.id);
-                    return nextConfig;
-                }
-            } catch (error) {
-                console.log('[INSTALL MOD] launcher version check error', error);
-            }
+          nextConfig = {
+            ...nextConfig,
+            installed: {
+              mods: nextConfig.installed.mods,
+              launchers: [
+                ...nextConfig.installed.launchers.filter(
+                  (installedMod) => installedMod.id !== manifest.id
+                ),
+                {
+                  id: manifest.id,
+                  variation: null,
+                  version: release.version,
+                },
+              ],
+            },
+          };
+
+          await saveAppConfig(configPath, nextConfig);
         }
 
-        try {
-            if (isNamsModManifest(manifest)) {
-                for (const requiredModId of manifest.required_mods ?? []) {
-                    if (nextConfig.installed.mods.some((installedMod) => installedMod.id === requiredModId)) {
-                        continue;
-                    }
+        if (isClassicModManifest(manifest) && selectedVariation?.launcher) {
+          const launcher = getLauncherById(selectedVariation.launcher);
 
-                    const requiredManifest = getManifestById(requiredModId);
-
-                    if (!requiredManifest) {
-                        throw new Error(`Required mod not found: ${requiredModId}`);
-                    }
-
-                    const requiredVariation = isClassicModManifest(requiredManifest)
-                        ? requiredManifest.variations.find((item) => item.default) ?? requiredManifest.variations[0] ?? null
-                        : null;
-
-                    nextConfig = await installMod(requiredManifest, requiredVariation, nextConfig, onProgress, {
-                        dependencyChain,
-                        showSuccessToast: false
-                    });
-                }
-            }
-        } catch (error) {
-            console.log('[INSTALL MOD] dependency error', error);
-            if (showSuccessToast) {
-                toast.error("Could not install required mods");
-            }
-            dependencyChain.delete(manifest.id);
-            throw error;
+          if (launcher) {
+            nextConfig = await installMod(launcher, null, nextConfig, onProgress, {
+              dependencyChain,
+              showSuccessToast: false,
+            });
+          }
         }
 
-        const targetDirectory = isClassicModManifest(manifest)
-            ? requirePath(modsPath, "Mods path")
-            : requirePath(appDataPath, "App data path");
-        const configPath = requirePath(appConfigPath, "App config path");
-        const selectedVariation = isClassicModManifest(manifest) ? requireVariation(manifest, variation) : null;
-        const releaseUrl = getReleaseUrl(manifest, selectedVariation);
-        const downloadUrl = getDownloadUrl(manifest, selectedVariation);
-        const release = await fetchRelease(releaseUrl);
-        const filePath = isNamsModManifest(manifest)
-            ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
-            : await resolve(targetDirectory, manifest.file);
-        const namsModDirectory = isNamsModManifest(manifest)
-            ? await getNamsModsPath(nextConfig.gamePath, manifest.folder)
-            : null;
+        if (isNamsModManifest(manifest) && manifest.launcher) {
+          const launcher = getLauncherById(manifest.launcher);
 
-        console.log('[INSTALL MOD] manifest: ', manifest);
-        console.log('[INSTALL MOD] config: ', nextConfig);
-        console.log('[INSTALL MOD] type: ', manifest.type);
-        console.log('[INSTALL MOD] release: ', release);
-        console.log('[INSTALL MOD] file path: ', filePath);
-        console.log('[INSTALL MOD] start download: ', downloadUrl);
-
-        onProgress(0, null, null);
-        await delay(500);
-
-        await downloadFile(filePath, downloadUrl, onProgress);
-
-        await delay(500);
-        onProgress(null, null, null);
-
-        try {
-            console.log('[INSTALL MOD] complete download');
-            console.log('[INSTALL MOD] start install');
-
-            if (namsModDirectory) {
-                await remove(namsModDirectory);
-                await extractZip(filePath, namsModDirectory);
-                await remove(filePath);
-            }
-
-            if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
-                nextConfig = {
-                    ...nextConfig,
-                    installed: {
-                        launchers: nextConfig.installed.launchers,
-                        mods: [
-                            ...nextConfig.installed.mods.filter((installedMod) => installedMod.id !== manifest.id),
-                            {
-                                id: manifest.id,
-                                variation: selectedVariation?.id ?? null,
-                                version: release.version
-                            }
-                        ]
-                    }
-                };
-
-                await saveAppConfig(configPath, nextConfig);
-            }
-
-            if (isLauncherManifest(manifest)) {
-                nextConfig = {
-                    ...nextConfig,
-                    installed: {
-                        mods: nextConfig.installed.mods,
-                        launchers: [
-                            ...nextConfig.installed.launchers.filter((installedMod) => installedMod.id !== manifest.id),
-                            {
-                                id: manifest.id,
-                                variation: null,
-                                version: release.version
-                            }
-                        ]
-                    }
-                };
-
-                await saveAppConfig(configPath, nextConfig);
-            }
-
-            if (isClassicModManifest(manifest) && selectedVariation?.launcher) {
-                const launcher = getLauncherById(selectedVariation.launcher);
-
-                if (launcher) {
-                    nextConfig = await installMod(launcher, null, nextConfig, onProgress, {
-                        dependencyChain,
-                        showSuccessToast: false
-                    });
-                }
-            }
-
-            if (isNamsModManifest(manifest) && manifest.launcher) {
-                const launcher = getLauncherById(manifest.launcher);
-
-                if (launcher) {
-                    nextConfig = await installMod(launcher, null, nextConfig, onProgress, {
-                        dependencyChain,
-                        showSuccessToast: false
-                    });
-                }
-            }
-
-            if (showSuccessToast && !manifest.id.includes("launcher")) {
-                toast.success("Mod installed successfully");
-            }
-
-            console.log('[INSTALL MOD] complete install');
-        } catch (error) {
-            console.log('[INSTALL MOD] error', error);
-            if (showSuccessToast) {
-                toast.error("Could not install mod");
-            }
-            throw error;
-        } finally {
-            dependencyChain.delete(manifest.id);
+          if (launcher) {
+            nextConfig = await installMod(launcher, null, nextConfig, onProgress, {
+              dependencyChain,
+              showSuccessToast: false,
+            });
+          }
         }
 
-        return nextConfig;
-    }, [
-        appConfigPath,
-        appDataPath,
-        getManifestById,
-        getLauncherById,
-        modsPath,
-        saveAppConfig
-    ]);
+        if (showSuccessToast && !manifest.id.includes("launcher")) {
+          toast.success("Mod installed successfully");
+        }
 
-    const updateMod = useCallback(async (
-        manifest: Manifest,
-        variation: ModManifestVariation | null,
-        shouldUpdateLauncher: boolean,
-        onProgress: OnProgressFn
+        console.log("[INSTALL MOD] complete install");
+      } catch (error) {
+        console.log("[INSTALL MOD] error", error);
+        if (showSuccessToast) {
+          toast.error("Could not install mod");
+        }
+        throw error;
+      } finally {
+        dependencyChain.delete(manifest.id);
+      }
+
+      return nextConfig;
+    },
+    [appConfigPath, appDataPath, getManifestById, getLauncherById, modsPath, saveAppConfig]
+  );
+
+  const updateMod = useCallback(
+    async (
+      manifest: Manifest,
+      variation: ModManifestVariation | null,
+      shouldUpdateLauncher: boolean,
+      onProgress: OnProgressFn
     ) => {
+      if (isLauncherManifest(manifest)) {
+        try {
+          if (await hasCurrentLauncherVersion(manifest, appConfig)) {
+            console.log("[UPDATE MOD] launcher already current: ", manifest.id);
+            return;
+          }
+        } catch (error) {
+          console.log("[UPDATE MOD] launcher version check error", error);
+        }
+      }
+
+      const targetDirectory = isClassicModManifest(manifest)
+        ? requirePath(modsPath, "Mods path")
+        : requirePath(appDataPath, "App data path");
+      const configPath = requirePath(appConfigPath, "App config path");
+      const selectedVariation = isClassicModManifest(manifest)
+        ? requireVariation(manifest, variation)
+        : null;
+      const releaseUrl = getReleaseUrl(manifest, selectedVariation);
+      const downloadUrl = getDownloadUrl(manifest, selectedVariation);
+      const release = await fetchRelease(releaseUrl);
+      const filePath = isNamsModManifest(manifest)
+        ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
+        : await resolve(targetDirectory, manifest.file);
+      const namsModDirectory = isNamsModManifest(manifest)
+        ? await getNamsModsPath(appConfig.gamePath, manifest.folder)
+        : null;
+      let nextConfig = cloneConfig(appConfig);
+
+      console.log("[UPDATE MOD] manifest: ", manifest);
+      console.log("[UPDATE MOD] config: ", appConfig);
+      console.log("[UPDATE MOD] type: ", manifest.type);
+      console.log("[UPDATE MOD] release: ", release);
+      console.log("[UPDATE MOD] file path: ", filePath);
+      console.log("[UPDATE MOD] start download: ", downloadUrl);
+
+      onProgress(0, null, null);
+      await delay(500);
+
+      await downloadFile(filePath, downloadUrl, onProgress);
+
+      await delay(500);
+      onProgress(null, null, null);
+
+      try {
+        console.log("[UPDATE MOD] complete download");
+        console.log("[UPDATE MOD] start install");
+
+        if (namsModDirectory) {
+          await remove(namsModDirectory);
+          await extractZip(filePath, namsModDirectory);
+          await remove(filePath);
+        }
+
+        if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
+          nextConfig = {
+            ...nextConfig,
+            installed: {
+              launchers: appConfig.installed.launchers,
+              mods: appConfig.installed.mods.map((installedMod) =>
+                installedMod.id === manifest.id
+                  ? {
+                      ...installedMod,
+                      version: release.version,
+                      variation: selectedVariation?.id ?? null,
+                    }
+                  : installedMod
+              ),
+            },
+          };
+        }
+
         if (isLauncherManifest(manifest)) {
-            try {
-                if (await hasCurrentLauncherVersion(manifest, appConfig)) {
-                    console.log('[UPDATE MOD] launcher already current: ', manifest.id);
-                    return;
-                }
-            } catch (error) {
-                console.log('[UPDATE MOD] launcher version check error', error);
-            }
+          nextConfig = {
+            ...nextConfig,
+            installed: {
+              launchers: appConfig.installed.launchers.map((installedMod) =>
+                installedMod.id === manifest.id
+                  ? { ...installedMod, version: release.version, variation: null }
+                  : installedMod
+              ),
+              mods: nextConfig.installed.mods,
+            },
+          };
         }
 
-        const targetDirectory = isClassicModManifest(manifest)
-            ? requirePath(modsPath, "Mods path")
-            : requirePath(appDataPath, "App data path");
-        const configPath = requirePath(appConfigPath, "App config path");
-        const selectedVariation = isClassicModManifest(manifest) ? requireVariation(manifest, variation) : null;
-        const releaseUrl = getReleaseUrl(manifest, selectedVariation);
-        const downloadUrl = getDownloadUrl(manifest, selectedVariation);
-        const release = await fetchRelease(releaseUrl);
-        const filePath = isNamsModManifest(manifest)
-            ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
-            : await resolve(targetDirectory, manifest.file);
-        const namsModDirectory = isNamsModManifest(manifest)
-            ? await getNamsModsPath(appConfig.gamePath, manifest.folder)
-            : null;
-        let nextConfig = cloneConfig(appConfig);
+        await saveAppConfig(configPath, nextConfig);
 
-        console.log('[UPDATE MOD] manifest: ', manifest);
-        console.log('[UPDATE MOD] config: ', appConfig);
-        console.log('[UPDATE MOD] type: ', manifest.type);
-        console.log('[UPDATE MOD] release: ', release);
-        console.log('[UPDATE MOD] file path: ', filePath);
-        console.log('[UPDATE MOD] start download: ', downloadUrl);
+        if (isClassicModManifest(manifest) && selectedVariation?.launcher && shouldUpdateLauncher) {
+          const launcher = getLauncherById(selectedVariation.launcher);
 
-        onProgress(0, null, null);
-        await delay(500);
-
-        await downloadFile(filePath, downloadUrl, onProgress);
-
-        await delay(500);
-        onProgress(null, null, null);
-
-        try {
-            console.log('[UPDATE MOD] complete download');
-            console.log('[UPDATE MOD] start install');
-
-            if (namsModDirectory) {
-                await remove(namsModDirectory);
-                await extractZip(filePath, namsModDirectory);
-                await remove(filePath);
-            }
-
-            if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
-                nextConfig = {
-                    ...nextConfig,
-                    installed: {
-                        launchers: appConfig.installed.launchers,
-                        mods: appConfig.installed.mods.map((installedMod) => (
-                            installedMod.id === manifest.id
-                                ? { ...installedMod, version: release.version, variation: selectedVariation?.id ?? null }
-                                : installedMod
-                        ))
-                    }
-                };
-            }
-
-            if (isLauncherManifest(manifest)) {
-                nextConfig = {
-                    ...nextConfig,
-                    installed: {
-                        launchers: appConfig.installed.launchers.map((installedMod) => (
-                            installedMod.id === manifest.id
-                                ? { ...installedMod, version: release.version, variation: null }
-                                : installedMod
-                        )),
-                        mods: nextConfig.installed.mods
-                    }
-                };
-            }
-
-            await saveAppConfig(configPath, nextConfig);
-
-            if (isClassicModManifest(manifest) && selectedVariation?.launcher && shouldUpdateLauncher) {
-                const launcher = getLauncherById(selectedVariation.launcher);
-
-                if (launcher) {
-                    nextConfig = await installMod(launcher, null, nextConfig, onProgress);
-                }
-            }
-
-            if (isNamsModManifest(manifest) && manifest.launcher && shouldUpdateLauncher) {
-                const launcher = getLauncherById(manifest.launcher);
-
-                if (launcher) {
-                    nextConfig = await installMod(launcher, null, nextConfig, onProgress);
-                }
-            }
-
-            if (!manifest.id.includes("launcher")) {
-                toast.success("Mod updated successfully");
-            }
-        } catch (error) {
-            console.log('[UPDATE MOD] error', error);
+          if (launcher) {
+            nextConfig = await installMod(launcher, null, nextConfig, onProgress);
+          }
         }
 
-        console.log('[UPDATE MOD] complete install');
-    }, [
-        appConfig,
-        appConfigPath,
-        appDataPath,
-        getLauncherById,
-        installMod,
-        modsPath,
-        saveAppConfig
-    ]);
+        if (isNamsModManifest(manifest) && manifest.launcher && shouldUpdateLauncher) {
+          const launcher = getLauncherById(manifest.launcher);
 
-    const uninstallMod = useCallback(async (
-        manifest: Manifest,
-        variation: ModManifestVariation | null,
-        sourceConfig: AppConfig
-    ) => {
-        const targetDirectory = isClassicModManifest(manifest)
-            ? requirePath(modsPath, "Mods path")
-            : requirePath(appDataPath, "App data path");
-        const configPath = requirePath(appConfigPath, "App config path");
-        const fileToRemove = isNamsModManifest(manifest)
-            ? await getNamsModsPath(sourceConfig.gamePath, manifest.folder)
-            : await resolve(targetDirectory, manifest.file);
-        const launcherId = isClassicModManifest(manifest)
-            ? variation?.launcher
-            : isNamsModManifest(manifest)
-                ? manifest.launcher
-                : null;
-        let nextConfig = cloneConfig(sourceConfig);
+          if (launcher) {
+            nextConfig = await installMod(launcher, null, nextConfig, onProgress);
+          }
+        }
 
-        console.log('[UNINSTALL MOD] manifest: ', manifest);
-        console.log('[UNINSTALL MOD] config: ', sourceConfig);
-        console.log('[UNINSTALL MOD] type: ', manifest.type);
-        console.log('[UNINSTALL MOD] launcher: ', launcherId);
-        console.log('[UNINSTALL MOD] fileToRemove path: ', fileToRemove);
-        console.log('[UNINSTALL MOD] start uninstall');
+        if (!manifest.id.includes("launcher")) {
+          toast.success("Mod updated successfully");
+        }
+      } catch (error) {
+        console.log("[UPDATE MOD] error", error);
+      }
 
-        try {
-            await remove(fileToRemove);
+      console.log("[UPDATE MOD] complete install");
+    },
+    [appConfig, appConfigPath, appDataPath, getLauncherById, installMod, modsPath, saveAppConfig]
+  );
 
-            if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
-                nextConfig = {
-                    ...nextConfig,
-                    installed: {
-                        launchers: nextConfig.installed.launchers,
-                        mods: nextConfig.installed.mods.filter((installedMod) => installedMod.id !== manifest.id)
-                    }
-                };
+  const uninstallMod = useCallback(
+    async (manifest: Manifest, variation: ModManifestVariation | null, sourceConfig: AppConfig) => {
+      const targetDirectory = isClassicModManifest(manifest)
+        ? requirePath(modsPath, "Mods path")
+        : requirePath(appDataPath, "App data path");
+      const configPath = requirePath(appConfigPath, "App config path");
+      const fileToRemove = isNamsModManifest(manifest)
+        ? await getNamsModsPath(sourceConfig.gamePath, manifest.folder)
+        : await resolve(targetDirectory, manifest.file);
+      const launcherId = isClassicModManifest(manifest)
+        ? variation?.launcher
+        : isNamsModManifest(manifest)
+          ? manifest.launcher
+          : null;
+      let nextConfig = cloneConfig(sourceConfig);
+
+      console.log("[UNINSTALL MOD] manifest: ", manifest);
+      console.log("[UNINSTALL MOD] config: ", sourceConfig);
+      console.log("[UNINSTALL MOD] type: ", manifest.type);
+      console.log("[UNINSTALL MOD] launcher: ", launcherId);
+      console.log("[UNINSTALL MOD] fileToRemove path: ", fileToRemove);
+      console.log("[UNINSTALL MOD] start uninstall");
+
+      try {
+        await remove(fileToRemove);
+
+        if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
+          nextConfig = {
+            ...nextConfig,
+            installed: {
+              launchers: nextConfig.installed.launchers,
+              mods: nextConfig.installed.mods.filter(
+                (installedMod) => installedMod.id !== manifest.id
+              ),
+            },
+          };
+        }
+
+        if (isLauncherManifest(manifest)) {
+          nextConfig = {
+            ...nextConfig,
+            installed: {
+              mods: nextConfig.installed.mods,
+              launchers: nextConfig.installed.launchers.filter(
+                (installedMod) => installedMod.id !== manifest.id
+              ),
+            },
+          };
+        }
+
+        await saveAppConfig(configPath, nextConfig);
+
+        if (launcherId) {
+          const otherInstalledModsWithLauncher = manifests
+            .filter((m) =>
+              sourceConfig.installed.mods.find((installedMod) => installedMod.id === m.id)
+            )
+            .filter(
+              (m) =>
+                m.id !== manifest.id &&
+                (isClassicModManifest(m)
+                  ? m.variations.some(
+                      (manifestVariation) => manifestVariation.launcher === launcherId
+                    )
+                  : m.launcher === launcherId)
+            );
+
+          console.log("otherInstalledModsWithLauncher", otherInstalledModsWithLauncher);
+
+          if (!otherInstalledModsWithLauncher.length) {
+            const launcher = getLauncherById(launcherId);
+
+            if (launcher) {
+              await uninstallMod(launcher, variation, nextConfig);
             }
-
-            if (isLauncherManifest(manifest)) {
-                nextConfig = {
-                    ...nextConfig,
-                    installed: {
-                        mods: nextConfig.installed.mods,
-                        launchers: nextConfig.installed.launchers.filter((installedMod) => installedMod.id !== manifest.id)
-                    }
-                };
-            }
-
-            await saveAppConfig(configPath, nextConfig);
-
-            if (launcherId) {
-                const otherInstalledModsWithLauncher = manifests
-                    .filter((m) => sourceConfig.installed.mods.find((installedMod) => installedMod.id === m.id))
-                    .filter((m) => (
-                        m.id !== manifest.id &&
-                        (
-                            isClassicModManifest(m)
-                                ? m.variations.some((manifestVariation) => manifestVariation.launcher === launcherId)
-                                : m.launcher === launcherId
-                        )
-                    ));
-
-                console.log("otherInstalledModsWithLauncher", otherInstalledModsWithLauncher);
-
-                if (!otherInstalledModsWithLauncher.length) {
-                    const launcher = getLauncherById(launcherId);
-
-                    if (launcher) {
-                        await uninstallMod(launcher, variation, nextConfig);
-                    }
-                }
-            }
-
-            if (!manifest.id.includes("launcher")) {
-                toast.success("Mod uninstalled successfully");
-            }
-        } catch (error) {
-            console.log('[UNINSTALL MOD] error', error);
+          }
         }
 
-        console.log('[UNINSTALL MOD] complete uninstall');
-    }, [
-        appConfigPath,
-        appDataPath,
-        getLauncherById,
-        manifests,
-        modsPath,
-        saveAppConfig
-    ]);
-
-    const checkChecksumMod = useCallback(async (mod: Manifest) => {
-        if (isClassicModManifest(mod)) {
-            const filePath = await resolve(requirePath(modsPath, "Mods path"), mod.file);
-
-            console.log('[CHECK CHECKSUM MOD] file path: ', filePath);
-            console.log('[CHECK CHECKSUM MOD] start');
-            console.log('[CHECK CHECKSUM MOD] complete');
+        if (!manifest.id.includes("launcher")) {
+          toast.success("Mod uninstalled successfully");
         }
+      } catch (error) {
+        console.log("[UNINSTALL MOD] error", error);
+      }
 
-        if (isNamsModManifest(mod)) {
-            const filePath = await getNamsModsPath(appConfig?.gamePath, mod.folder);
+      console.log("[UNINSTALL MOD] complete uninstall");
+    },
+    [appConfigPath, appDataPath, getLauncherById, manifests, modsPath, saveAppConfig]
+  );
 
-            console.log('[CHECK CHECKSUM MOD] file path: ', filePath);
-            console.log('[CHECK CHECKSUM MOD] start');
-            console.log('[CHECK CHECKSUM MOD] complete');
-        }
+  const checkChecksumMod = useCallback(
+    async (mod: Manifest) => {
+      if (isClassicModManifest(mod)) {
+        const filePath = await resolve(requirePath(modsPath, "Mods path"), mod.file);
 
-        return true;
-    }, [appConfig?.gamePath, modsPath]);
+        console.log("[CHECK CHECKSUM MOD] file path: ", filePath);
+        console.log("[CHECK CHECKSUM MOD] start");
+        console.log("[CHECK CHECKSUM MOD] complete");
+      }
 
-    const gamePath = useMemo(() => appConfig ? appConfig.gamePath : null, [appConfig]);
-    const winePath = useMemo(() => appConfig ? appConfig.winePath : null, [appConfig]);
-    const currentTab = appConfig?.currentTab ?? "browse";
-    const [currentSubTab, setCurrentSubTab] = useState("mod");
+      if (isNamsModManifest(mod)) {
+        const filePath = await getNamsModsPath(appConfig?.gamePath, mod.folder);
 
-    useEffect(() => {
-        if (!init) {
-            return;
-        }
+        console.log("[CHECK CHECKSUM MOD] file path: ", filePath);
+        console.log("[CHECK CHECKSUM MOD] start");
+        console.log("[CHECK CHECKSUM MOD] complete");
+      }
 
-        void onInit();
-    }, [init, onInit]);
+      return true;
+    },
+    [appConfig?.gamePath, modsPath]
+  );
 
-    useEffect(() => {
-        if (!init || !core.isElectron() || !gamePath || !winePath) {
-            return;
-        }
+  const gamePath = useMemo(() => (appConfig ? appConfig.gamePath : null), [appConfig]);
+  const winePath = useMemo(() => (appConfig ? appConfig.winePath : null), [appConfig]);
+  const currentTab = appConfig?.currentTab ?? "browse";
+  const [currentSubTab, setCurrentSubTab] = useState("mod");
 
-        void (async () => {
-            const runtime = await findWineRuntime(gamePath, winePath);
-            const nextWineAppDataPath = await invoke("detect_wine_app_data_path", { gameExePath: gamePath, winePath }) as string | null;
+  useEffect(() => {
+    if (!init) {
+      return;
+    }
 
-            setWineRuntime(runtime);
-            setWineAppDataPath(nextWineAppDataPath);
-        })();
-    }, [gamePath, winePath, init]);
+    void onInit();
+  }, [init, onInit]);
 
-    return useMemo(() => ({
-        currentTab,
-        currentSubTab,
-        appDataPath,
-        appConfigPath,
-        appConfig,
-        modsPath,
-        wineAppDataPath,
-        gamePath,
+  useEffect(() => {
+    if (!init || !core.isElectron() || !gamePath || !winePath) {
+      return;
+    }
+
+    void (async () => {
+      const runtime = await findWineRuntime(gamePath, winePath);
+      const nextWineAppDataPath = (await invoke("detect_wine_app_data_path", {
+        gameExePath: gamePath,
         winePath,
-        wineRuntime,
-        initialization,
-        setCurrentTab,
-        setCurrentSubTab,
-        setGamePath,
-        setRunAllMods,
-        detectGamePath,
-        getLauncherById,
-        installMod,
-        updateMod,
-        uninstallMod,
-        checkChecksumMod
-    }), [
-        appConfig,
-        appConfigPath,
-        appDataPath,
-        wineAppDataPath,
-        checkChecksumMod,
-        currentTab,
-        currentSubTab,
-        detectGamePath,
-        gamePath,
-        winePath,
-        getLauncherById,
-        initialization,
-        installMod,
-        modsPath,
-        setCurrentTab,
-        setGamePath,
-        setRunAllMods,
-        uninstallMod,
-        updateMod,
-        wineRuntime
-    ]);
+      })) as string | null;
+
+      setWineRuntime(runtime);
+      setWineAppDataPath(nextWineAppDataPath);
+    })();
+  }, [gamePath, winePath, init, findWineRuntime]);
+
+  return useMemo(
+    () => ({
+      currentTab,
+      currentSubTab,
+      appDataPath,
+      appConfigPath,
+      appConfig,
+      modsPath,
+      wineAppDataPath,
+      gamePath,
+      winePath,
+      wineRuntime,
+      initialization,
+      setCurrentTab,
+      setCurrentSubTab,
+      setGamePath,
+      setRunAllMods,
+      detectGamePath,
+      getLauncherById,
+      installMod,
+      updateMod,
+      uninstallMod,
+      checkChecksumMod,
+    }),
+    [
+      appConfig,
+      appConfigPath,
+      appDataPath,
+      wineAppDataPath,
+      checkChecksumMod,
+      currentTab,
+      currentSubTab,
+      detectGamePath,
+      gamePath,
+      winePath,
+      getLauncherById,
+      initialization,
+      installMod,
+      modsPath,
+      setCurrentTab,
+      setGamePath,
+      setRunAllMods,
+      uninstallMod,
+      updateMod,
+      wineRuntime,
+    ]
+  );
 }

@@ -1,11 +1,11 @@
 :root {
-    overscroll-behavior: none;
+  overscroll-behavior: none;
 
-    --top-navigation-height: 64px;
-    --top-navigation-bg: #4E4B42;
-    --macos-window-controls-safe-area: 84px;
-    --nier-bg-dark: #4E4B42;
-    --nier-bg-dark-rgb: 78 75 66;
-    --nier-bg-light: #CDC8B0;
-    --nier-bg-light-rgb: 205 200 176;
+  --top-navigation-height: 64px;
+  --top-navigation-bg: #4e4b42;
+  --macos-window-controls-safe-area: 84px;
+  --nier-bg-dark: #4e4b42;
+  --nier-bg-dark-rgb: 78 75 66;
+  --nier-bg-light: #cdc8b0;
+  --nier-bg-light-rgb: 205 200 176;
 }

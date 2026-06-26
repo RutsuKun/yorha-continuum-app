@@ -28,21 +28,18 @@ const createDownloadId = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
-const isDownloadProgressPayload = (payload: unknown): payload is DownloadProgressPayload => (
+const isDownloadProgressPayload = (payload: unknown): payload is DownloadProgressPayload =>
   typeof payload === "object" &&
   payload !== null &&
   typeof (payload as DownloadProgressPayload).id === "string" &&
   typeof (payload as DownloadProgressPayload).loaded === "number" &&
-  (
-    (payload as DownloadProgressPayload).total === null ||
-    typeof (payload as DownloadProgressPayload).total === "number"
-  )
-);
+  ((payload as DownloadProgressPayload).total === null ||
+    typeof (payload as DownloadProgressPayload).total === "number");
 
 const serializeRequestInit = (init: RequestInit) => ({
   cache: init.cache,
   headers: init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : undefined,
-  method: init.method
+  method: init.method,
 });
 
 export async function exists(path: string): Promise<boolean> {
@@ -77,7 +74,11 @@ export async function extractZip(zipPath: string, target: string): Promise<void>
   return window.electronAPI.fsExtractZip(zipPath, target);
 }
 
-export async function downloadFile(path: string, url: string, onProgress: DownloadProgressHandler): Promise<void> {
+export async function downloadFile(
+  path: string,
+  url: string,
+  onProgress: DownloadProgressHandler
+): Promise<void> {
   const id = createDownloadId();
   const [requestUrl, requestInit] = withFreshReleaseRequest(url);
   const unsubscribe = window.electronAPI.on("fs:downloadFile:progress", (payload) => {
@@ -93,7 +94,12 @@ export async function downloadFile(path: string, url: string, onProgress: Downlo
   });
 
   try {
-    await window.electronAPI.fsDownloadFile(id, requestUrl, path, serializeRequestInit(requestInit));
+    await window.electronAPI.fsDownloadFile(
+      id,
+      requestUrl,
+      path,
+      serializeRequestInit(requestInit)
+    );
   } finally {
     unsubscribe();
   }
