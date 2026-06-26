@@ -1,5 +1,5 @@
-const { nextui } = require("@nextui-org/react");
-const plugin = require("tailwindcss/plugin");
+import { nextui } from "@nextui-org/react";
+import plugin from "tailwindcss/plugin";
 
 /** @type {import('tailwindcss').Config} */
 export default {

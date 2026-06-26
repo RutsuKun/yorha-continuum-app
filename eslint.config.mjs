@@ -13,6 +13,7 @@ export default defineConfig([
   {
     ignores: [
       "eslint.config.mjs",
+      "tailwind.config.mjs",
       "app-dist/**",
       "build/**",
       "dist/**",

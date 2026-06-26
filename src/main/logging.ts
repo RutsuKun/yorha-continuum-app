@@ -6,7 +6,7 @@ import { formatWithOptions } from "node:util";
 
 import type { BrowserWindow } from "electron";
 import { app, ipcMain, type IpcMainEvent } from "electron";
-import { type RawSourceMap,SourceMapConsumer } from "source-map";
+import { type RawSourceMap, SourceMapConsumer } from "source-map";
 
 const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
@@ -139,25 +139,17 @@ function attachRendererLogger(win: BrowserWindow, label: string, logPath: string
   ipcMain.on(RENDERER_LOG_CHANNEL, handleRendererLog);
   win.once("closed", () => ipcMain.removeListener(RENDERER_LOG_CHANNEL, handleRendererLog));
 
-  win.webContents.on(
-    "console-message",
-    (details, legacyLevel, legacyMessage, legacyLine, legacySourceId) => {
-      const level = normalizeRendererLevel(details.level ?? legacyLevel);
-      const message = details.message ?? legacyMessage;
-      const lineNumber = details.lineNumber ?? legacyLine;
-      const sourceId = details.sourceId ?? legacySourceId;
-
-      if (normalizeFormattedLogLine(message)) {
-        return;
-      }
-
-      writeRendererLogLine(logPath, level, message, {
-        window: label,
-        file: normalizeSourcePath(sourceId),
-        line: lineNumber,
-      });
+  win.webContents.on("console-message", ({ level, message, lineNumber, sourceId }) => {
+    if (normalizeFormattedLogLine(message)) {
+      return;
     }
-  );
+
+    writeRendererLogLine(logPath, normalizeRendererLevel(level), message, {
+      window: label,
+      file: normalizeSourcePath(sourceId),
+      line: lineNumber,
+    });
+  });
 
   win.webContents.on("render-process-gone", (_event, details) => {
     writeLogLine(logPath, "error", ["Renderer process exited", details], {
