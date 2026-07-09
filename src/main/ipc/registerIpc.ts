@@ -9,6 +9,7 @@ import { EnvironmentInfo } from "@shared/environment";
 import AdmZip from "adm-zip";
 import { app, dialog, ipcMain, shell } from "electron";
 
+import { getAppDataRoot } from "../appDataRoot";
 import { createDesktopShortcut, deleteDesktopShortcut } from "../desktopShortcut";
 import { emitToAll } from "../events";
 import type { GameStatusMonitor } from "../game/statusMonitor";
@@ -214,6 +215,7 @@ export function registerIpc({
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle("app:getEnvironmentInfo", () => getEnvironmentInfo());
   ipcMain.handle("os:type", () => getOsType());
+  ipcMain.handle("path:appDataRoot", () => getAppDataRoot());
   ipcMain.handle("path:homeDir", () => os.homedir());
   ipcMain.handle("path:resolve", (_event, ...segments: string[]) => path.resolve(...segments));
   ipcMain.handle("dialog:open", async (_event, options) => {

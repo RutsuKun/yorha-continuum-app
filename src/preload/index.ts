@@ -353,6 +353,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getVersion: () => ipcRenderer.invoke("app:getVersion"),
   getEnvironmentInfo: (): Promise<EnvironmentInfo> => ipcRenderer.invoke("app:getEnvironmentInfo"),
   getOsType: () => ipcRenderer.invoke("os:type"),
+  appDataRoot: () => ipcRenderer.invoke("path:appDataRoot"),
   resolvePath: (...segments: string[]) => ipcRenderer.invoke("path:resolve", ...segments),
   homeDir: () => ipcRenderer.invoke("path:homeDir"),
   openDialog: (options: unknown) => ipcRenderer.invoke("dialog:open", options),

@@ -5,6 +5,11 @@ export async function resolve(...segments: string[]): Promise<string> {
   return window.electronAPI.resolvePath(...segments);
 }
 
+export async function appDataRoot(): Promise<string> {
+  if (!isElectron()) return "";
+  return window.electronAPI.appDataRoot();
+}
+
 export async function homeDir(): Promise<string> {
   if (!isElectron()) return "";
   return window.electronAPI.homeDir();

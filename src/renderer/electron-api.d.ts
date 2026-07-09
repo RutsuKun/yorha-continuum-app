@@ -15,6 +15,7 @@ declare global {
       getVersion: () => Promise<string>;
       getEnvironmentInfo: () => Promise<EnvironmentInfo>;
       getOsType: () => Promise<"windows" | "macos" | "linux">;
+      appDataRoot: () => Promise<string>;
       resolvePath: (...segments: string[]) => Promise<string>;
       homeDir: () => Promise<string>;
       openDialog: (options: unknown) => Promise<string | string[] | null>;

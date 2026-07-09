@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatWithOptions } from "node:util";
@@ -7,6 +6,8 @@ import { formatWithOptions } from "node:util";
 import type { BrowserWindow } from "electron";
 import { app, ipcMain, type IpcMainEvent } from "electron";
 import { type RawSourceMap, SourceMapConsumer } from "source-map";
+
+import { getAppDataRoot } from "./appDataRoot";
 
 const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
@@ -93,9 +94,7 @@ export function initializeLogging(): Logging {
 }
 
 function getLogsPath(): string {
-  const appDataRoot = process.platform === "win32" ? app.getPath("appData") : os.homedir();
-
-  return path.join(appDataRoot, APP_DATA_FOLDER, LOGS_FOLDER);
+  return path.join(getAppDataRoot(), APP_DATA_FOLDER, LOGS_FOLDER);
 }
 
 function installBackendConsoleLogger(logPath: string): void {

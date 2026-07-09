@@ -5,7 +5,7 @@ import { AppConfig } from "../config";
 import { core } from "../electron/api";
 import { invoke } from "../electron/core";
 import * as os from "../electron/os";
-import { homeDir, resolve } from "../electron/path";
+import { appDataRoot, homeDir, resolve } from "../electron/path";
 import {
   LauncherManifest,
   Manifest,
@@ -55,6 +55,12 @@ export type OnProgressFn = (
 type InstallModOptions = {
   dependencyChain?: Set<string>;
   showSuccessToast?: boolean;
+};
+
+type LegacyAppPath = {
+  path: string;
+  configFileName: string;
+  modsFolder: string;
 };
 
 export type WineRuntimeInfo = {
@@ -235,13 +241,26 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
     const homePath = await homeDir();
     const osType = await os.type();
-    const roamingPath = await resolve(homePath, "AppData", "Roaming");
-    const appDataRootPath = osType === "windows" ? roamingPath : homePath;
+    const appDataRootPath = await appDataRoot();
     const nextAppDataPath = await resolve(appDataRootPath, CURRENT_APP_FOLDER);
     const nextAppConfigPath = await resolve(nextAppDataPath, CONFIG_FILE_NAME);
     const nextModsPath = await resolve(nextAppDataPath, PLUGINS_FOLDER);
 
-    const legacyAppPaths = [await resolve(appDataRootPath, LEGACY_APP_FOLDER)];
+    const legacyAppPaths: LegacyAppPath[] = [
+      {
+        path: await resolve(appDataRootPath, LEGACY_APP_FOLDER),
+        configFileName: LEGACY_CONFIG_FILE_NAME,
+        modsFolder: LEGACY_MODS_FOLDER,
+      },
+    ];
+
+    if (osType !== "windows") {
+      legacyAppPaths.unshift({
+        path: await resolve(homePath, CURRENT_APP_FOLDER),
+        configFileName: CONFIG_FILE_NAME,
+        modsFolder: PLUGINS_FOLDER,
+      });
+    }
 
     setAppDataPath(nextAppDataPath);
     setAppConfigPath(nextAppConfigPath);
@@ -256,9 +275,12 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     }
 
     for (const legacyAppPath of legacyAppPaths) {
-      if (await exists(legacyAppPath)) {
-        const legacyAppConfigPath = await resolve(legacyAppPath, LEGACY_CONFIG_FILE_NAME);
-        const legacyModsPath = await resolve(legacyAppPath, LEGACY_MODS_FOLDER);
+      if (await exists(legacyAppPath.path)) {
+        const legacyAppConfigPath = await resolve(
+          legacyAppPath.path,
+          legacyAppPath.configFileName
+        );
+        const legacyModsPath = await resolve(legacyAppPath.path, legacyAppPath.modsFolder);
         let shouldRemoveLegacyAppPath = true;
 
         setInitialization({
@@ -283,7 +305,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         }
 
         if (shouldRemoveLegacyAppPath) {
-          await remove(legacyAppPath);
+          await remove(legacyAppPath.path);
         }
       }
     }
