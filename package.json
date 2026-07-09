@@ -1,6 +1,7 @@
 {
   "name": "yorha-continuum",
   "productName": "YoRHa Continuum",
+  "desktopName": "yorha.continuum.app",
   "private": true,
   "version": "2.2.5",
   "type": "commonjs",
@@ -18,7 +19,7 @@
     "dist": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "dist:mac": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --mac --publish never && npm run sparkle:appcast",
-    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb rpm snap --publish never",
     "dist:linux:flatpak": "npm run build && electron-builder --linux flatpak --publish never",
     "prepare:sparkle": "node scripts/prepare-sparkle.mjs",
     "build:sparkle": "node scripts/build-sparkle-bridge.mjs",
@@ -29,7 +30,7 @@
   },
   "dependencies": {
     "adm-zip": "^0.5.17",
-    "electron-updater": "^6.8.3",
+    "electron-updater": "6.8.9",
     "source-map": "^0.6.1"
   },
   "devDependencies": {
@@ -55,8 +56,8 @@
     "clsx": "^2.1.1",
     "concurrently": "10.0.3",
     "cross-env": "^10.1.0",
-    "electron": "^41.2.1",
-    "electron-builder": "^26.8.1",
+    "electron": "42.5.0",
+    "electron-builder": "26.15.3",
     "electron-vite": "^5.0.0",
     "eslint": "^9.39.4",
     "eslint-config-prettier": "^10.1.8",
@@ -138,6 +139,7 @@
       ],
       "identity": "-",
       "hardenedRuntime": false,
+      "artifactName": "yorha-continuum_macos_${version}_${arch}.${ext}",
       "icon": "build/icons/mac/icon.icns",
       "target": [
         {
@@ -189,11 +191,12 @@
       ],
       "category": "Game",
       "executableName": "yorha-continuum",
-      "artifactName": "yorha-continuum_${version}_${arch}.${ext}",
+      "artifactName": "yorha-continuum_linux_${version}_${arch}.${ext}",
       "maintainer": "RutsuKun"
     },
     "nsis": {
       "include": "build/installer.nsh",
+      "artifactName": "yorha-continuum_win_${version}_${arch}.${ext}",
       "oneClick": false,
       "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
@@ -206,6 +209,25 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false
+    },
+    "snapcraft": {
+      "base": "core24",
+      "core24": {
+        "useMultipass": true,
+        "confinement": "strict",
+        "grade": "stable",
+        "plugs": [
+          "network",
+          "home",
+          "desktop",
+          "desktop-legacy",
+          "wayland",
+          "x11",
+          "browser-support",
+          "audio-playback",
+          "opengl"
+        ]
+      }
     },
     "flatpak": {
       "runtime": "org.freedesktop.Platform",

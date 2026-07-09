@@ -10,12 +10,12 @@ const appcasts = [
   {
     arch: "x64",
     fileName: "appcast.xml",
-    matches: (fileName) => fileName.endsWith(".dmg") && !fileName.endsWith("-arm64.dmg")
+    matches: (fileName) => fileName.endsWith(".dmg") && !fileName.endsWith("_arm64.dmg")
   },
   {
     arch: "arm64",
     fileName: "appcast-arm64.xml",
-    matches: (fileName) => fileName.endsWith("-arm64.dmg")
+    matches: (fileName) => fileName.endsWith("_arm64.dmg")
   }
 ];
 
