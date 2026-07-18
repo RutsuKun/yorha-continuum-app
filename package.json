@@ -14,6 +14,7 @@
     "lint:fix": "eslint . --fix",
     "prettier": "prettier . --check",
     "prettier:fix": "prettier . --write",
+    "init-electron": "npx install-electron",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "dist": "npm run build && npm run prepare:sparkle && npm run build:sparkle && electron-builder --publish never",
