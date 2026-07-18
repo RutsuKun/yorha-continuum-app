@@ -197,7 +197,7 @@
     },
     "nsis": {
       "include": "build/installer.nsh",
-      "artifactName": "yorha-continuum_win_${version}_${arch}.${ext}",
+      "artifactName": "yorha-continuum_win_${version}.${ext}",
       "oneClick": false,
       "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
