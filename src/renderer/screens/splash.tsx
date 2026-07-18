@@ -63,14 +63,9 @@ export default function SplashScreen() {
       clearTimeout(checkUpdateTimeout);
       initVersion.cancel();
       checkUpdate.cancel();
-    };
-  }, [checkUpdate, initVersion]);
-
-  useEffect(() => {
-    return () => {
       updateLauncher.cancel();
     };
-  }, [updateLauncher]);
+  }, []);
 
   const onUpToDate = useMemo(
     () =>
@@ -95,8 +90,6 @@ export default function SplashScreen() {
       updateShowTimeoutRef.current = undefined;
     }
 
-    await currentWindow.hide();
-    await new Promise((resolve) => setTimeout(resolve, 10));
     await currentWindow.setTitle("Update Available - YoRHa: Continuum");
     await currentWindow.setResizable(true);
     await currentWindow.setSize(new LogicalSize(600, 400));
@@ -104,7 +97,6 @@ export default function SplashScreen() {
     await currentWindow.setResizable(false);
 
     updateShowTimeoutRef.current = setTimeout(async () => {
-      await currentWindow.show();
       await currentWindow.setFocus();
 
       if (updateWindowPreparationRef.current === preparationId) {
@@ -144,7 +136,7 @@ export default function SplashScreen() {
         updateShowTimeoutRef.current = undefined;
       }
     };
-  }, [status, info, onUpToDate, onUpdateAvailable, installUpdate]);
+  }, [status, info]);
 
   const shouldShowUpdateInfo = status === "available" && !!info && isUpdateWindowReady;
 

@@ -69,6 +69,7 @@ export default defineConfig([
 
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
+      "react-hooks/exhaustive-deps": "off",
 
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
 

@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { App } from "electron";
+// import { app } from "electron";
 import { autoUpdater } from "electron-updater";
 
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
@@ -10,6 +11,14 @@ import { emitToAll } from "./events";
 
 const ELECTRON_UPDATER_FEED_URL =
   "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
+
+// if (!app.isPackaged) {
+//   Object.defineProperty(app, "isPackaged", {
+//     get() {
+//       return true;
+//     },
+//   });
+// }
 
 interface SparkleBridge {
   start: (options: {
