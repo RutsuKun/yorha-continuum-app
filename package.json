@@ -3,7 +3,7 @@
   "productName": "YoRHa Continuum",
   "desktopName": "yorha.continuum.app",
   "private": true,
-  "version": "2.2.5",
+  "version": "2.2.6",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
@@ -29,7 +29,7 @@
     "generate-nams-icons": "electron-icon-builder --input=nams-icon.png --output=build/nams-icons"
   },
   "dependencies": {
-    "adm-zip": "^0.5.17",
+    "adm-zip": "0.6.0",
     "electron-updater": "6.8.9",
     "source-map": "^0.6.1"
   },
