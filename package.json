@@ -196,6 +196,7 @@
       "maintainer": "RutsuKun"
     },
     "nsis": {
+      "guid": "949ead76-d273-57e3-bbd1-629062e8e363",
       "include": "build/installer.nsh",
       "artifactName": "yorha-continuum_win_${version}.${ext}",
       "oneClick": false,
