@@ -3,7 +3,12 @@ import path from "node:path";
 
 import { CURRENT_APP_FOLDER, NIER_AUTOMATA_STEAM_APP_ID } from "./constants";
 import { createCrossOverBottleFromGamePath } from "./crossover";
-import { getProtonCompatDataPath, getProtonSteamRoot } from "./steamRuntime";
+import {
+  getNotProtonSteamClientPath,
+  getProtonCompatDataPath,
+  getProtonSteamRoot,
+  inferSteamContext,
+} from "./steamRuntime";
 import type { CrossOverBottle, LaunchCommand } from "./types";
 import {
   createWineEnv,
@@ -40,7 +45,7 @@ export function createWineLaunchCommand(
 
   if (!configuredWineRuntimePath) {
     throw new Error(
-      "No configured Windows compatibility runtime was provided. Detect or configure Wine/Proton/CrossOver before launching."
+      "No configured Windows compatibility runtime was provided. Detect or configure Wine, Proton, NotProton, or CrossOver before launching."
     );
   }
 
@@ -58,6 +63,17 @@ export function createWineLaunchCommand(
     }
 
     return proton;
+  }
+
+  if (isNotProtonRuntimePath(configuredWineRuntimePath)) {
+    return createNotProtonLaunchCommand(
+      configuredWineRuntimePath,
+      launcherPath,
+      launcherArgs,
+      launcherDir,
+      gamePath,
+      env
+    );
   }
 
   if (isCrossOverRuntimePath(configuredWineRuntimePath)) {
@@ -105,6 +121,18 @@ function isProtonRuntimePath(runtimePath: string): boolean {
 function isCrossOverRuntimePath(runtimePath: string): boolean {
   const normalized = runtimePath.toLowerCase();
   return normalized.includes("crossover") || normalized.includes(`${path.sep}cxoffice${path.sep}`);
+}
+
+function isNotProtonRuntimePath(runtimePath: string): boolean {
+  const normalized = runtimePath.toLowerCase();
+  const toolDirectory = path.dirname(normalized);
+  return (
+    path.basename(normalized) === "run" &&
+    (normalized.includes(`${path.sep}compatibilitytools.d${path.sep}notproton`) ||
+      (path.basename(toolDirectory).startsWith("notproton") &&
+        existsSync(path.join(toolDirectory, "build")) &&
+        existsSync(path.join(toolDirectory, "flavor"))))
+  );
 }
 
 function createPlainWineLaunchCommand(
@@ -211,5 +239,50 @@ function createProtonLaunchCommand(
       SteamGameId: NIER_AUTOMATA_STEAM_APP_ID,
     },
     label: "Proton",
+  };
+}
+
+function createNotProtonLaunchCommand(
+  notProtonPath: string,
+  launcherPath: string,
+  launcherArgs: string[],
+  launcherDir: string,
+  gamePath: string,
+  baseEnv: NodeJS.ProcessEnv
+): LaunchCommand {
+  if (!existsSync(notProtonPath)) {
+    throw new Error(`Configured NotProton runtime not found at: ${notProtonPath}`);
+  }
+
+  const steamContext = inferSteamContext(gamePath);
+  if (!steamContext) {
+    throw new Error(
+      "NotProton can only launch games installed in a Steam library. Select the game executable from Steam's steamapps/common folder."
+    );
+  }
+
+  const compatDataPath = steamContext.compatDataPath;
+
+  try {
+    mkdirSync(compatDataPath, { recursive: true });
+  } catch {
+    // The NotProton shim will report a more specific error if it cannot prepare the prefix.
+  }
+
+  return {
+    command: notProtonPath,
+    args: ["waitforexitandrun", launcherPath, ...launcherArgs],
+    cwd: launcherDir,
+    env: {
+      ...baseEnv,
+      STEAM_COMPAT_CLIENT_INSTALL_PATH: getNotProtonSteamClientPath(gamePath),
+      STEAM_COMPAT_DATA_PATH: compatDataPath,
+      STEAM_COMPAT_INSTALL_PATH: path.dirname(gamePath),
+      STEAM_COMPAT_LIBRARY_PATHS: steamContext.libraryRoot,
+      STEAM_COMPAT_APP_ID: NIER_AUTOMATA_STEAM_APP_ID,
+      SteamAppId: NIER_AUTOMATA_STEAM_APP_ID,
+      SteamGameId: NIER_AUTOMATA_STEAM_APP_ID,
+    },
+    label: "NotProton",
   };
 }
