@@ -8,7 +8,12 @@ import {
   resolveCrossOverBottle,
 } from "./crossover";
 import { findOnPath } from "./fileSystem";
-import { findProtonPath, getProtonCompatDataPath, inferSteamContext } from "./steamRuntime";
+import {
+  findNotProtonPath,
+  findProtonPath,
+  getProtonCompatDataPath,
+  inferSteamContext,
+} from "./steamRuntime";
 import type { WineRuntimeInfo } from "./types";
 import { inferWinePrefixFromPath, isCrossOverPrefix } from "./winePaths";
 
@@ -31,6 +36,15 @@ export function detectWineRuntime(
       path: envProtonPath,
       label: "Proton",
       source: "NAO_PROTON_PATH",
+    };
+  }
+
+  const envNotProtonPath = process.env.NAO_NOTPROTON_PATH;
+  if (envNotProtonPath && existsSync(envNotProtonPath)) {
+    return {
+      path: envNotProtonPath,
+      label: "NotProton",
+      source: "NAO_NOTPROTON_PATH",
     };
   }
 
@@ -60,6 +74,17 @@ export function detectWineRuntime(
     }
 
     const steamContext = inferSteamContext(gamePath);
+    const notProtonPath = steamContext
+      ? findNotProtonPath(steamContext.steamRoot, steamContext.compatDataPath)
+      : null;
+    if (notProtonPath) {
+      return {
+        path: notProtonPath,
+        label: "NotProton",
+        source: "NotProton",
+      };
+    }
+
     const protonPath = steamContext
       ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot)
       : null;
@@ -112,6 +137,11 @@ export function detectWinePrefix(
     return path.join(getProtonCompatDataPath(gamePath), "pfx");
   }
 
+  const envNotProtonPath = process.env.NAO_NOTPROTON_PATH;
+  if (envNotProtonPath && existsSync(envNotProtonPath)) {
+    return path.join(getProtonCompatDataPath(gamePath), "pfx");
+  }
+
   const envWineCommand = process.env.NAO_WINE_COMMAND;
   if (envWineCommand) {
     return getPlainWinePrefix(gamePath);
@@ -129,6 +159,13 @@ export function detectWinePrefix(
     }
 
     const steamContext = inferSteamContext(gamePath);
+    const notProtonPath = steamContext
+      ? findNotProtonPath(steamContext.steamRoot, steamContext.compatDataPath)
+      : null;
+    if (notProtonPath) {
+      return path.join(steamContext.compatDataPath, "pfx");
+    }
+
     const protonPath = steamContext
       ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot)
       : null;

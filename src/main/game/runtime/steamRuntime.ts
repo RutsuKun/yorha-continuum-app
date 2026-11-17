@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -67,6 +67,37 @@ export function findProtonPath(steamRoot: string, libraryRoot: string): string |
   return candidates[0] ?? null;
 }
 
+export function findNotProtonPath(
+  steamRoot: string,
+  compatDataPath?: string | null
+): string | null {
+  if (process.platform !== "darwin") {
+    return null;
+  }
+
+  const toolRoots = [
+    path.join(steamRoot, "compatibilitytools.d"),
+    path.join(os.homedir(), "Library", "Application Support", "Steam", "compatibilitytools.d"),
+  ];
+  const candidates = [...new Set(toolRoots.map((toolRoot) => path.resolve(toolRoot)))].flatMap(
+    findNotProtonCandidates
+  );
+
+  const recordedBuild = compatDataPath ? readNotProtonBuild(compatDataPath) : null;
+  const matchingCandidate = recordedBuild
+    ? candidates.find((candidate) => candidate.build === recordedBuild)
+    : null;
+
+  return matchingCandidate?.runPath ?? candidates[0]?.runPath ?? null;
+}
+
+export function getNotProtonSteamClientPath(gamePath: string | null): string {
+  const steamRoot = getProtonSteamRoot(gamePath);
+  const macosClientPath = path.join(steamRoot, "Steam.AppBundle", "Steam", "Contents", "MacOS");
+
+  return existsSync(macosClientPath) ? macosClientPath : steamRoot;
+}
+
 function findSteamRootForLibrary(libraryRoot: string): string | null {
   const candidates = getSteamRootCandidates();
   for (const candidate of candidates) {
@@ -112,5 +143,51 @@ function findProtonCandidates(parentDir: string): string[] {
       .map((candidate) => candidate.protonPath);
   } catch {
     return [];
+  }
+}
+
+function findNotProtonCandidates(parentDir: string): { runPath: string; build: string | null }[] {
+  if (!existsSync(parentDir)) {
+    return [];
+  }
+
+  try {
+    return readdirSync(parentDir)
+      .map((entry) => path.join(parentDir, entry))
+      .filter((entryPath) => path.basename(entryPath).toLowerCase().startsWith("notproton"))
+      .map((entryPath) => ({
+        runPath: path.join(entryPath, "run"),
+        build: readNotProtonToolBuild(entryPath),
+      }))
+      .filter((candidate) => existsSync(candidate.runPath));
+  } catch {
+    return [];
+  }
+}
+
+function readNotProtonBuild(compatDataPath: string): string | null {
+  const buildPath = path.join(compatDataPath, "notproton-build");
+  if (!existsSync(buildPath)) {
+    return null;
+  }
+
+  try {
+    const [build] = readFileSync(buildPath, "utf8").split(/\r?\n/, 1);
+    return build || null;
+  } catch {
+    return null;
+  }
+}
+
+function readNotProtonToolBuild(toolPath: string): string | null {
+  const buildPath = path.join(toolPath, "build");
+  if (!existsSync(buildPath)) {
+    return null;
+  }
+
+  try {
+    return readFileSync(buildPath, "utf8").trim() || null;
+  } catch {
+    return null;
   }
 }
