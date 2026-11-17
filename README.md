@@ -15,6 +15,28 @@
 - `npm run dist:mac` for macOS x64 and arm64 DMGs with Sparkle
 - `npm run dist` for all configured Electron Builder targets
 
+## Parallel release channels
+
+Release-channel packages have their own application identifier, installer identity, Electron data
+directory, game-data directory, and update feed. Consequently, they install and run beside the
+stable application without replacing it or sharing its state.
+
+The beta release branches are `release/beta/win`, `release/beta/mac`, and `release/beta/linux`.
+Build their corresponding platform package with:
+
+```sh
+npm run dist:beta:win
+npm run dist:beta:mac
+npm run dist:beta:linux
+```
+
+Beta update artifacts must be uploaded to `launcher-updates/beta/<platform>/`. To introduce a
+future channel, create matching `release/<channel>/<platform>` branches and run:
+
+```sh
+npm run dist:release -- <channel> <win|mac|linux>
+```
+
 ## macOS Sparkle release tutorial
 
 This app uses Sparkle for macOS updates and `electron-updater` for Windows updates. The macOS build publishes two DMGs:

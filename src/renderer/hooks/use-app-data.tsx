@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { releaseProfile } from "@/release";
+
 import { AppConfig } from "../config";
 import { core } from "../electron/api";
 import { invoke } from "../electron/core";
@@ -31,7 +33,7 @@ import {
 } from "./use-manifests";
 
 const CONFIG_FILE_NAME = "config.json";
-const CURRENT_APP_FOLDER = "yorha-continuum-app";
+const CURRENT_APP_FOLDER = releaseProfile.appDataDirectory;
 const LEGACY_APP_FOLDER = "nao-app";
 const LEGACY_CONFIG_FILE_NAME = "nier-automata-config.json";
 const LEGACY_MODS_FOLDER = "mods";
@@ -276,10 +278,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
     for (const legacyAppPath of legacyAppPaths) {
       if (await exists(legacyAppPath.path)) {
-        const legacyAppConfigPath = await resolve(
-          legacyAppPath.path,
-          legacyAppPath.configFileName
-        );
+        const legacyAppConfigPath = await resolve(legacyAppPath.path, legacyAppPath.configFileName);
         const legacyModsPath = await resolve(legacyAppPath.path, legacyAppPath.modsFolder);
         let shouldRemoveLegacyAppPath = true;
 

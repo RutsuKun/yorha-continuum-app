@@ -3,10 +3,16 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { resolveReleaseProfile } from "./release-profile.mjs";
+
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sparkleFrameworkSource = path.join(rootDir, "native", "sparkle", "vendor", "Sparkle.framework");
 const generateKeysPath = path.join(rootDir, "native", "sparkle", "vendor", "bin", "generate_keys");
-const sparkleAppcastBaseUrl = "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
+const releaseProfile = resolveReleaseProfile({
+  channel: process.env.NAO_RELEASE_CHANNEL ?? "stable",
+  platform: process.env.NAO_RELEASE_PLATFORM ?? process.platform,
+});
+const sparkleAppcastBaseUrl = releaseProfile.updateUrl;
 const archNames = new Map([
   [0, "ia32"],
   [1, "x64"],

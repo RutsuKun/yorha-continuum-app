@@ -5,12 +5,12 @@ import type { App } from "electron";
 // import { app } from "electron";
 import { autoUpdater } from "electron-updater";
 
+import { releaseProfile } from "../release";
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
 
-const ELECTRON_UPDATER_FEED_URL =
-  "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/";
+const ELECTRON_UPDATER_FEED_URL = releaseProfile.updateUrl;
 
 // if (!app.isPackaged) {
 //   Object.defineProperty(app, "isPackaged", {

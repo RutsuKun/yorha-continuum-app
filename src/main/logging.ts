@@ -7,9 +7,9 @@ import type { BrowserWindow } from "electron";
 import { app, ipcMain, type IpcMainEvent } from "electron";
 import { type RawSourceMap, SourceMapConsumer } from "source-map";
 
+import { releaseProfile } from "../release";
 import { getAppDataRoot } from "./appDataRoot";
 
-const APP_DATA_FOLDER = "yorha-continuum-app";
 const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
 const FRONTEND_LOG_FILE = "yorha-continuum-frontend.log";
@@ -94,7 +94,7 @@ export function initializeLogging(): Logging {
 }
 
 function getLogsPath(): string {
-  return path.join(getAppDataRoot(), APP_DATA_FOLDER, LOGS_FOLDER);
+  return path.join(getAppDataRoot(), releaseProfile.appDataDirectory, LOGS_FOLDER);
 }
 
 function installBackendConsoleLogger(logPath: string): void {
