@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+
 import { getAppPlatform, getReleaseProfileByChannel } from "../src/release-profiles";
 
 const [channel] = process.argv.slice(2);
@@ -33,6 +34,7 @@ const targets =
       ? ["--mac"]
       : ["--linux", "AppImage", "flatpak", "deb", "rpm", "snap"];
 const artifactName = `${releaseProfile.artifactPrefix}_\${version}_\${arch}.\${ext}`;
+const iconDirectory = `build/${releaseProfile.iconDirectory}`;
 const platformArtifactOption =
   platform === "win"
     ? `--config.nsis.artifactName=${artifactName}`
@@ -49,6 +51,7 @@ run(process.execPath, [
   `--config.productName=${releaseProfile.productName}`,
   `--config.artifactName=${artifactName}`,
   platformArtifactOption,
+  ...iconConfiguration(platform, iconDirectory),
   ...releaseProfile.channel !== "stable" ? `--config.nsis.guid=${guidFor(releaseProfile.appId)}` : undefined,
 ]);
 
@@ -87,4 +90,24 @@ function guidFor(value) {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function iconConfiguration(platform, iconDirectory) {
+  if (platform === "win") {
+    const icon = `${iconDirectory}/win/icon.ico`;
+
+    return [
+      `--config.win.icon=${icon}`,
+      `--config.nsis.installerIcon=${icon}`,
+      `--config.nsis.uninstallerIcon=${icon}`,
+      `--config.nsis.installerSidebar=${iconDirectory}/installer-sidebar-image.bmp`,
+      `--config.nsis.uninstallerSidebar=${iconDirectory}/installer-sidebar-image.bmp`,
+    ];
+  }
+
+  if (platform === "mac") {
+    return [`--config.mac.icon=${iconDirectory}/mac/icon.icns`];
+  }
+
+  return [`--config.linux.icon=${iconDirectory}/png`];
 }

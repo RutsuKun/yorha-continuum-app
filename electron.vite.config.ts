@@ -1,8 +1,9 @@
-import { getReleaseProfileByChannel } from "@/release-profiles";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { resolve } from "path";
 import { PluginOption } from "vite";
+
+import { getReleaseProfileByChannel } from "./src/release-profiles";
 
 const alias = {
   "@": resolve(__dirname, "src"),
@@ -24,7 +25,7 @@ const alias = {
 export default defineConfig(({ command, mode }) => {
   const isServe = command === "serve";
   // The profile module is plain Node ESM so it can also be used by release scripts.
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+
   const releaseProfile = getReleaseProfileByChannel(process.env.APP_RELEASE_CHANNEL ?? "stable");
 
   console.log("CHANNEL: ", releaseProfile?.channel);

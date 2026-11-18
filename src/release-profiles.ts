@@ -7,11 +7,12 @@ export interface ReleaseProfile {
   electronAppDataDirectory: string;
   updateUrl: string;
   artifactPrefix: string;
+  iconDirectory: string;
 }
 
 export const getAppPlatform = () => {
   return process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux";
-}
+};
 
 const profiles: ReleaseProfile[] = [
   {
@@ -23,6 +24,7 @@ const profiles: ReleaseProfile[] = [
     electronAppDataDirectory: "yorha-continuum-app-core",
     updateUrl: "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/",
     artifactPrefix: "yorha-continuum",
+    iconDirectory: "icons",
   },
   {
     channel: "beta",
@@ -33,9 +35,13 @@ const profiles: ReleaseProfile[] = [
     electronAppDataDirectory: "yorha-continuum-app-beta-core",
     updateUrl: "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates-beta/",
     artifactPrefix: "yorha-continuum-beta",
-  }
-]
+    iconDirectory: "icons-beta",
+  },
+];
 
-export const getReleaseProfileByChannel = (channel: string) => profiles.find((p) => p.channel === channel);
+export const getReleaseProfileByChannel = (channel: string) =>
+  profiles.find((p) => p.channel === channel);
 
-export const currentReleaseProfile: ReleaseProfile = process.env.APP_RELEASE_PROFILE ? JSON.parse(process.env.APP_RELEASE_PROFILE) : profiles[0];
+export const currentReleaseProfile: ReleaseProfile = process.env.APP_RELEASE_PROFILE
+  ? JSON.parse(process.env.APP_RELEASE_PROFILE)
+  : profiles[0];

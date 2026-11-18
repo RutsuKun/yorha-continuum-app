@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { app } from "electron";
+
 import { currentReleaseProfile } from "@/release-profiles";
 
 type Platform = "win32" | "darwin" | "linux";
@@ -18,9 +19,5 @@ export function getIconPath(): string {
   const iconPath = PATHS[platform] ?? PATHS.linux;
   const basePath = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), "build");
 
-  if (releaseProfile.channel === "beta") {
-    return path.join(basePath, "icons-beta", iconPath);
-  }
-
-  return path.join(basePath, "icons", iconPath);
+  return path.join(basePath, releaseProfile.iconDirectory, iconPath);
 }
