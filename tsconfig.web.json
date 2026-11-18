@@ -1,6 +1,6 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
-  "include": ["src/renderer/**/*", "src/release.ts", "src/types/**/*"],
+  "include": ["src/renderer/**/*", "src/release-profiles.ts", "src/types/**/*"],
   "compilerOptions": {
     "composite": true,
     "baseUrl": ".",
@@ -21,6 +21,7 @@
       "@shared/*": ["src/types/*"],
       "@styles/*": ["src/renderer/styles/*"],
       "@utils/*": ["src/renderer/utils/*"]
-    }
+    },
+    "ignoreDeprecations": "6.0"
   }
 }

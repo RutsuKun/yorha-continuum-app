@@ -1,9 +1,8 @@
+import { getReleaseProfileByChannel } from "@/release-profiles";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { resolve } from "path";
 import { PluginOption } from "vite";
-
-import { resolveReleaseProfile } from "./scripts/release-profile.mjs";
 
 const alias = {
   "@": resolve(__dirname, "src"),
@@ -26,11 +25,9 @@ export default defineConfig(({ command, mode }) => {
   const isServe = command === "serve";
   // The profile module is plain Node ESM so it can also be used by release scripts.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-  const releaseProfile = resolveReleaseProfile({
-    channel: process.env.NAO_RELEASE_CHANNEL ?? "stable",
-    platform: process.env.NAO_RELEASE_PLATFORM ?? process.platform,
-  });
+  const releaseProfile = getReleaseProfileByChannel(process.env.APP_RELEASE_CHANNEL ?? "stable");
 
+  console.log("CHANNEL: ", releaseProfile?.channel);
   console.log("MODE: ", mode);
   console.log("COMMAND: ", command);
 
@@ -54,7 +51,9 @@ export default defineConfig(({ command, mode }) => {
   return {
     main: {
       define: {
-        "process.env.NAO_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
+        "process.env.APP_RELEASE_CHANNEL": releaseProfile?.channel,
+        "process.env.APP_RELEASE_PLATFORM": releaseProfile?.platform,
+        "process.env.APP_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
       },
       resolve: {
         alias,
@@ -67,7 +66,9 @@ export default defineConfig(({ command, mode }) => {
     },
     preload: {
       define: {
-        "process.env.NAO_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
+        "process.env.APP_RELEASE_CHANNEL": releaseProfile?.channel,
+        "process.env.APP_RELEASE_PLATFORM": releaseProfile?.platform,
+        "process.env.APP_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
       },
       resolve: {
         alias,
@@ -78,7 +79,9 @@ export default defineConfig(({ command, mode }) => {
     },
     renderer: {
       define: {
-        "process.env.NAO_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
+        "process.env.APP_RELEASE_CHANNEL": releaseProfile?.channel,
+        "process.env.APP_RELEASE_PLATFORM": releaseProfile?.platform,
+        "process.env.APP_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
       },
       resolve: {
         alias,

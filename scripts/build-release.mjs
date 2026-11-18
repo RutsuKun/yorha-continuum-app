@@ -1,22 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { getAppPlatform, getReleaseProfileByChannel } from "../src/release-profiles";
 
-import { resolveReleaseProfile } from "./release-profile.mjs";
+const [channel] = process.argv.slice(2);
+const platform = getAppPlatform();
 
-const [channel, platform] = process.argv.slice(2);
-
-if (!channel || !platform || !["win", "mac", "linux"].includes(platform)) {
-  throw new Error("Usage: npm run dist:release -- <channel> <win|mac|linux>");
+if (!channel) {
+  throw new Error("Usage: npm run dist:release -- <channel>");
 }
 
-const profile = resolveReleaseProfile({ channel, platform });
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+const releaseProfile = getReleaseProfileByChannel(channel);
+const npmCommand = platform === "win" ? "npm.cmd" : "npm";
+const electronBuilderCli = "node_modules/electron-builder/out/cli/cli.js";
 const environment = {
   ...process.env,
-  NAO_RELEASE_CHANNEL: profile.channel,
-  NAO_RELEASE_PLATFORM: profile.platform,
-  NAO_RELEASE_PROFILE: JSON.stringify(profile),
+  APP_RELEASE_CHANNEL: releaseProfile.channel,
+  APP_RELEASE_PLATFORM: releaseProfile.platform,
+  APP_RELEASE_PROFILE: JSON.stringify(releaseProfile),
 };
 
 run(npmCommand, ["run", "build"]);
@@ -31,17 +31,25 @@ const targets =
     ? ["--win", "nsis"]
     : platform === "mac"
       ? ["--mac"]
-      : ["--linux", "AppImage", "deb", "rpm", "snap"];
+      : ["--linux", "AppImage", "flatpak", "deb", "rpm", "snap"];
+const artifactName = `${releaseProfile.artifactPrefix}_\${version}_\${arch}.\${ext}`;
+const platformArtifactOption =
+  platform === "win"
+    ? `--config.nsis.artifactName=${artifactName}`
+    : platform === "mac"
+      ? `--config.mac.artifactName=${artifactName}`
+      : `--config.linux.artifactName=${artifactName}`;
 
-run(npxCommand, [
-  "electron-builder",
+run(process.execPath, [
+  electronBuilderCli,
   ...targets,
   "--publish",
   "never",
-  `--config.appId=${profile.appId}`,
-  `--config.productName=${profile.productName}`,
-  `--config.artifactName=${profile.artifactPrefix}_\${version}_\${arch}.\${ext}`,
-  `--config.nsis.guid=${guidFor(profile.appId)}`,
+  `--config.appId=${releaseProfile.appId}`,
+  `--config.productName=${releaseProfile.productName}`,
+  `--config.artifactName=${artifactName}`,
+  platformArtifactOption,
+  ...releaseProfile.channel !== "stable" ? `--config.nsis.guid=${guidFor(releaseProfile.appId)}` : undefined,
 ]);
 
 if (platform === "mac") {
@@ -49,11 +57,28 @@ if (platform === "mac") {
 }
 
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: process.cwd(), env: environment, stdio: "inherit" });
+  const options = {
+    cwd: process.cwd(),
+    env: environment,
+    stdio: "inherit",
+  };
+
+  // npm.cmd is a Windows command shim. Node 26 no longer permits spawning it
+  // directly, so invoke cmd.exe explicitly and quote every argument.
+  const result =
+    platform === "win" && command !== process.execPath
+      ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", formatWindowsCommand(command, args)], options)
+      : spawnSync(command, args, options);
 
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(" ")} failed.`);
   }
+}
+
+function formatWindowsCommand(command, args) {
+  return [command, ...args]
+    .map((value) => (/\s/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value))
+    .join(" ");
 }
 
 function guidFor(value) {

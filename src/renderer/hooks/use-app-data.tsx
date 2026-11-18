@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { releaseProfile } from "@/release";
+import { currentReleaseProfile } from "@/release-profiles";
 
 import { AppConfig } from "../config";
 import { core } from "../electron/api";
@@ -33,7 +33,7 @@ import {
 } from "./use-manifests";
 
 const CONFIG_FILE_NAME = "config.json";
-const CURRENT_APP_FOLDER = releaseProfile.appDataDirectory;
+const CURRENT_APP_FOLDER = currentReleaseProfile.appDataDirectory;
 const LEGACY_APP_FOLDER = "nao-app";
 const LEGACY_CONFIG_FILE_NAME = "nier-automata-config.json";
 const LEGACY_MODS_FOLDER = "mods";

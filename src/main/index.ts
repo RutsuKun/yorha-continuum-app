@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from "electron";
 import path from "path";
 
-import { releaseProfile } from "../release";
+import { currentReleaseProfile } from "../release-profiles";
 import { configureApplicationMenu } from "./applicationMenu";
 import { parseLaunchModArgument } from "./desktopShortcut";
 import { DiscordPresenceService } from "./discordPresence";
@@ -13,8 +13,10 @@ import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protoco
 import { initAutoUpdater } from "./updater";
 import { WindowManager } from "./windows/windowManager";
 
-app.setName(releaseProfile.productName);
-app.setPath("userData", path.join(app.getPath("appData"), releaseProfile.appDataDirectory));
+app.setName(currentReleaseProfile.productName);
+app.setPath("userData", path.join(app.getPath("appData"), currentReleaseProfile.electronAppDataDirectory));
+app.setPath("sessionData", path.join(app.getPath("appData"), currentReleaseProfile.electronAppDataDirectory, "Session"));
+
 registerAppProtocolScheme();
 
 let windowManager: WindowManager;

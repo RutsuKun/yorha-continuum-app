@@ -5,12 +5,12 @@ import type { App } from "electron";
 // import { app } from "electron";
 import { autoUpdater } from "electron-updater";
 
-import { releaseProfile } from "../release";
+import { currentReleaseProfile } from "../release-profiles";
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
 
-const ELECTRON_UPDATER_FEED_URL = releaseProfile.updateUrl;
+const ELECTRON_UPDATER_FEED_URL = currentReleaseProfile.updateUrl;
 
 // if (!app.isPackaged) {
 //   Object.defineProperty(app, "isPackaged", {
