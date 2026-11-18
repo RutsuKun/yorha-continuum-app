@@ -328,6 +328,13 @@ const rendererConsoleFormatter = `
 })();
 `;
 
+// @ts-ignore
+contextBridge.exposeInMainWorld('APP_RELEASE_PLATFORM', __APP_RELEASE_PLATFORM__);
+// @ts-ignore
+contextBridge.exposeInMainWorld('APP_RELEASE_CHANNEL', __APP_RELEASE_CHANNEL__);
+// @ts-ignore
+contextBridge.exposeInMainWorld('APP_RELEASE_PROFILE', JSON.parse(__APP_RELEASE_PROFILE__));
+
 contextBridge.exposeInMainWorld("__yorhaRendererLogger", {
   send: (payload: unknown) => ipcRenderer.send(RENDERER_LOG_CHANNEL, payload),
 });

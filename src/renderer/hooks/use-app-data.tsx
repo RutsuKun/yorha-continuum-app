@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { currentReleaseProfile } from "@/release-profiles";
+import { currentReleaseProfile } from "@/renderer/release-profiles";
 
 import { AppConfig } from "../config";
 import { core } from "../electron/api";

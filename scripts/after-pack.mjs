@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { getReleaseProfileByChannel } from "../src/release-profiles";
+
+import { getReleaseProfileByChannel } from "./release-profiles.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sparkleFrameworkSource = path.join(rootDir, "native", "sparkle", "vendor", "Sparkle.framework");

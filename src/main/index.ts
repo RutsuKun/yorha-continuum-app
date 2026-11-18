@@ -1,7 +1,6 @@
 import { app, BrowserWindow } from "electron";
 import path from "path";
 
-import { currentReleaseProfile } from "../release-profiles";
 import { configureApplicationMenu } from "./applicationMenu";
 import { parseLaunchModArgument } from "./desktopShortcut";
 import { DiscordPresenceService } from "./discordPresence";
@@ -12,10 +11,11 @@ import { initializeLogging } from "./logging";
 import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { initAutoUpdater } from "./updater";
 import { WindowManager } from "./windows/windowManager";
+import { releaseProfile } from "./utils";
 
-app.setName(currentReleaseProfile.productName);
-app.setPath("userData", path.join(app.getPath("appData"), currentReleaseProfile.electronAppDataDirectory));
-app.setPath("sessionData", path.join(app.getPath("appData"), currentReleaseProfile.electronAppDataDirectory, "Session"));
+app.setName(releaseProfile.productName);
+app.setPath("sessionData", path.join(app.getPath("appData"), releaseProfile.electronAppDataDirectory));
+app.setPath("userData", path.join(app.getPath("appData"), releaseProfile.electronAppDataDirectory, "UserData"));
 
 registerAppProtocolScheme();
 
@@ -52,6 +52,7 @@ function bootstrap(): void {
 
   console.info("[APP] Backend log:", logging.backendLogPath);
   console.info("[APP] Frontend log:", logging.frontendLogPath);
+  console.info("[APP] aaaaaaaaaa:", app.getPath("userData"));
 
   if (!app.isPackaged && process.platform === "darwin") {
     app.dock?.setIcon(path.join(__dirname, "../../build/icons/png/128x128.png"));

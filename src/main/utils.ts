@@ -1,12 +1,12 @@
 import path from "node:path";
 
 import { app } from "electron";
-
-import { currentReleaseProfile } from "@/release-profiles";
+import { ReleaseProfile } from "@/renderer/release-profiles";
 
 type Platform = "win32" | "darwin" | "linux";
 
-const releaseProfile = currentReleaseProfile;
+// @ts-ignore
+export const releaseProfile = JSON.parse(__APP_RELEASE_PROFILE__) as ReleaseProfile;
 
 const PATHS: Record<Platform, string> = {
   win32: "win/icon.ico",

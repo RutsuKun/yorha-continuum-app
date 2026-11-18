@@ -2,8 +2,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { resolve } from "path";
 import { PluginOption } from "vite";
+import profileDefinitions from "./release-profiles.json";
 
-import { getReleaseProfileByChannel } from "./src/release-profiles";
+import { getReleaseProfileByChannel } from "./src/renderer/release-profiles";
 
 const alias = {
   "@": resolve(__dirname, "src"),
@@ -26,7 +27,15 @@ export default defineConfig(({ command, mode }) => {
   const isServe = command === "serve";
   // The profile module is plain Node ESM so it can also be used by release scripts.
 
-  const releaseProfile = getReleaseProfileByChannel(process.env.APP_RELEASE_CHANNEL ?? "stable");
+  const releaseProfile = profileDefinitions.find((p) => p.channel === (process.env.APP_RELEASE_CHANNEL ?? "stable"));
+
+  const releaseDefines = {
+    '__APP_RELEASE_CHANNEL__': JSON.stringify(releaseProfile?.channel),
+    '__APP_RELEASE_PLATFORM__': JSON.stringify(process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux"),
+    '__APP_RELEASE_PROFILE__': JSON.stringify(
+      JSON.stringify(releaseProfile)
+    ),
+  }
 
   console.log("CHANNEL: ", releaseProfile?.channel);
   console.log("MODE: ", mode);
@@ -51,11 +60,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     main: {
-      define: {
-        "process.env.APP_RELEASE_CHANNEL": releaseProfile?.channel,
-        "process.env.APP_RELEASE_PLATFORM": releaseProfile?.platform,
-        "process.env.APP_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
-      },
+      define: releaseDefines,
       resolve: {
         alias,
       },
@@ -66,11 +71,7 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     preload: {
-      define: {
-        "process.env.APP_RELEASE_CHANNEL": releaseProfile?.channel,
-        "process.env.APP_RELEASE_PLATFORM": releaseProfile?.platform,
-        "process.env.APP_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
-      },
+      define: releaseDefines,
       resolve: {
         alias,
       },
@@ -79,11 +80,7 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     renderer: {
-      define: {
-        "process.env.APP_RELEASE_CHANNEL": releaseProfile?.channel,
-        "process.env.APP_RELEASE_PLATFORM": releaseProfile?.platform,
-        "process.env.APP_RELEASE_PROFILE": JSON.stringify(JSON.stringify(releaseProfile)),
-      },
+      define: releaseDefines,
       resolve: {
         alias,
       },

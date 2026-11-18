@@ -1,6 +1,6 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
-  "include": ["src/renderer/**/*", "src/release-profiles.ts", "src/types/**/*"],
+  "include": ["src/renderer/**/*", "src/types/**/*", "src/**/*.d.ts"],
   "compilerOptions": {
     "composite": true,
     "baseUrl": ".",

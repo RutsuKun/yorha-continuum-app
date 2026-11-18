@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
-import { getAppPlatform, getReleaseProfileByChannel } from "../src/release-profiles";
+import { getAppPlatform, getReleaseProfileByChannel } from "./release-profiles.mjs";
 
 const [channel] = process.argv.slice(2);
 const platform = getAppPlatform();
@@ -52,7 +52,7 @@ run(process.execPath, [
   `--config.artifactName=${artifactName}`,
   platformArtifactOption,
   ...iconConfiguration(platform, iconDirectory),
-  ...releaseProfile.channel !== "stable" ? `--config.nsis.guid=${guidFor(releaseProfile.appId)}` : undefined,
+  ...releaseProfile.channel !== "stable" ? [`--config.nsis.guid=${guidFor(releaseProfile.appId)}`] : undefined,
 ]);
 
 if (platform === "mac") {
