@@ -11,6 +11,7 @@ import {
   IconFileSearch,
   IconFolderOpen,
   IconGitBranch,
+  IconGitMerge,
   IconLink,
   IconPackage,
   IconPuzzle,
@@ -612,6 +613,12 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           label="Platform"
           value={APP_RELEASE_PLATFORM}
           title={APP_RELEASE_PLATFORM}
+        />
+        <SettingsInfoRow
+          icon={<IconGitMerge size={20} />}
+          label="Version"
+          value={APP_VERSION}
+          title={APP_VERSION}
         />
       </SettingsSection>
 

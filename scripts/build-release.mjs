@@ -33,7 +33,7 @@ const targets =
     : platform === "mac"
       ? ["--mac"]
       : ["--linux", "AppImage", "flatpak", "deb", "rpm", "snap"];
-const artifactName = `${releaseProfile.artifactPrefix}_\${version}_\${arch}.\${ext}`;
+const artifactName = `${releaseProfile.artifactPrefix}_${platform}_\${version}_\${arch}.\${ext}`; 
 const iconDirectory = `build/${releaseProfile.iconDirectory}`;
 const platformArtifactOption =
   platform === "win"
