@@ -67,6 +67,8 @@ export default defineConfig([
       ...react.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
 
+      "linebreak-style": ["error", "windows"],
+
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
       "react-hooks/exhaustive-deps": "off",
