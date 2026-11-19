@@ -6,7 +6,7 @@ import ModView from "@components/mod-view";
 import Settings from "@components/settings";
 import SpatialButton from "@components/spatial-button";
 import SpatialModal from "@components/spatial-modal";
-import { app, appWindow, core, windows } from "@electron/api";
+import { appWindow, core, windows } from "@electron/api";
 import { invoke } from "@electron/core";
 import { listen, UnlistenFn } from "@electron/event";
 import { exists } from "@electron/fs";
@@ -41,7 +41,7 @@ export default function MainScreen() {
       ? true
       : document.visibilityState === "visible" && document.hasFocus()
   );
-  const [appVersion, setAppVersion] = useState<string>();
+  const appVersion = typeof APP_VERSION !== "undefined" ? APP_VERSION : undefined;
 
   const {
     currentTab,
@@ -409,9 +409,6 @@ export default function MainScreen() {
     if (!core.isElectron()) {
       return;
     }
-
-    const version = await app.getVersion();
-    setAppVersion(version);
 
     await checkAppUpdate();
   }, [checkAppUpdate]);

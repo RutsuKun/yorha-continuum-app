@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { app } from "electron";
+
 import { ReleaseProfile } from "@/renderer/release-profiles";
 
 type Platform = "win32" | "darwin" | "linux";

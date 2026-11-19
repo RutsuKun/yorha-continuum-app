@@ -3,7 +3,7 @@ import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@ta
 import classNames from "classnames";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { app, windows } from "../electron/api";
+import { windows } from "../electron/api";
 import { LogicalSize } from "../electron/geometry";
 import { exit, relaunch } from "../electron/process";
 import { open } from "../electron/shell";
@@ -11,7 +11,7 @@ import { useUpdater } from "../hooks/use-updater";
 import debounce from "../utils/debounce";
 
 export default function SplashScreen() {
-  const [appVersion, setAppVersion] = useState<string>();
+  const appVersion = typeof APP_VERSION !== "undefined" ? APP_VERSION : undefined;
   const [isUpdateWindowReady, setIsUpdateWindowReady] = useState(false);
   const updateShowTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const updateWindowPreparationRef = useRef(0);
@@ -36,23 +36,12 @@ export default function SplashScreen() {
     [download]
   );
 
-  const initVersion = useMemo(
-    () =>
-      debounce(async () => {
-        const version = await app.getVersion();
-        setAppVersion(version);
-      }, 500),
-    []
-  );
-
   useEffect(() => {
     const onDOMContentLoaded = () => {
       windows.getCurrentWindow().setFocus();
     };
 
     document.addEventListener("DOMContentLoaded", onDOMContentLoaded);
-
-    initVersion();
 
     const checkUpdateTimeout = setTimeout(() => {
       checkUpdate();
@@ -61,7 +50,6 @@ export default function SplashScreen() {
     return () => {
       document.removeEventListener("DOMContentLoaded", onDOMContentLoaded);
       clearTimeout(checkUpdateTimeout);
-      initVersion.cancel();
       checkUpdate.cancel();
       updateLauncher.cancel();
     };

@@ -2,9 +2,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { resolve } from "path";
 import { PluginOption } from "vite";
-import profileDefinitions from "./release-profiles.json";
 
-import { getReleaseProfileByChannel } from "./src/renderer/release-profiles";
+import packageJson from "./package.json";
+import profileDefinitions from "./release-profiles.json";
 
 const alias = {
   "@": resolve(__dirname, "src"),
@@ -38,6 +38,7 @@ export default defineConfig(({ command, mode }) => {
     '__APP_RELEASE_PROFILE__': JSON.stringify(
       JSON.stringify(releaseProfile)
     ),
+    '__APP_VERSION__': JSON.stringify(packageJson.version),
   }
 
   console.log("CHANNEL: ", releaseProfile?.channel);

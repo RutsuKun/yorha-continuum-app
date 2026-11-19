@@ -13,6 +13,7 @@ export const core = {
 
 export const app = {
   getVersion: async (): Promise<string> => {
+    if (typeof APP_VERSION !== "undefined") return APP_VERSION;
     if (!isElectron()) return "0.0.0";
     return window.electronAPI.getVersion();
   },

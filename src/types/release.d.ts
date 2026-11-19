@@ -34,6 +34,16 @@ declare global {
    */
   const APP_RELEASE_PROFILE: ReleaseProfile;
 
+  /**
+   * App version defined at compile time by electron-vite.
+   */
+  const __APP_VERSION__: string;
+
+  /**
+   * App version exposed at runtime to renderer via preload contextBridge.
+   */
+  const APP_VERSION: string;
+
   interface Window {
     __APP_RELEASE_PLATFORM__: AppReleasePlatform;
     APP_RELEASE_PLATFORM: AppReleasePlatform;
@@ -41,6 +51,8 @@ declare global {
     APP_RELEASE_CHANNEL: AppReleaseChannel;
     __APP_RELEASE_PROFILE__: string;
     APP_RELEASE_PROFILE: ReleaseProfile;
+    __APP_VERSION__: string;
+    APP_VERSION: string;
   }
 }
 

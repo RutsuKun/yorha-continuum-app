@@ -7,7 +7,6 @@ import type { BrowserWindow } from "electron";
 import { app, ipcMain, type IpcMainEvent } from "electron";
 import { type RawSourceMap, SourceMapConsumer } from "source-map";
 
-
 import { getAppDataRoot } from "./appDataRoot";
 import { runtimeReleaseProfile } from "./utils";
 

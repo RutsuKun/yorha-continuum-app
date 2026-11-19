@@ -10,8 +10,8 @@ import { registerIpc } from "./ipc/registerIpc";
 import { initializeLogging } from "./logging";
 import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { initAutoUpdater } from "./updater";
-import { WindowManager } from "./windows/windowManager";
 import { runtimeReleaseProfile } from "./utils";
+import { WindowManager } from "./windows/windowManager";
 
 app.setName(runtimeReleaseProfile.productName);
 app.setPath("sessionData", path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory));

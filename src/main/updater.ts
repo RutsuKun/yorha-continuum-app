@@ -1,8 +1,10 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+
 import type { App } from "electron";
 // import { app } from "electron";
 import { autoUpdater } from "electron-updater";
+
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
