@@ -438,10 +438,8 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           />
           <SettingsInfoRow
             label="Release channel"
-            // @ts-ignore
             value={APP_RELEASE_CHANNEL}
             icon={<IconTerminal2 size={20} />}
-            // @ts-ignore
             title={APP_RELEASE_CHANNEL}
           />
           <SettingsInfoRow

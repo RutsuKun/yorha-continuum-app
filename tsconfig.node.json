@@ -1,6 +1,13 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
-  "include": ["electron.vite.config.*", "src/main/**/*", "src/preload/**/*", "src/renderer/release-profiles.ts", "src/types/**/*"],
+  "include": [
+    "electron.vite.config.*",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/renderer/release-profiles.ts",
+    "src/types/**/*",
+    "src/**/*.d.ts"
+  ],
   "compilerOptions": {
     "composite": true,
     "baseUrl": ".",
@@ -12,5 +19,5 @@
       "@shared/*": ["src/types/*"]
     },
     "ignoreDeprecations": "6.0"
-  },
+  }
 }

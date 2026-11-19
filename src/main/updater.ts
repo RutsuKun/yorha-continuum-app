@@ -6,9 +6,9 @@ import { autoUpdater } from "electron-updater";
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
-import { releaseProfile } from "./utils";
+import { runtimeReleaseProfile } from "./utils";
 
-const ELECTRON_UPDATER_FEED_URL = releaseProfile.updateUrl;
+const ELECTRON_UPDATER_FEED_URL = runtimeReleaseProfile.updateUrl;
 
 // if (!app.isPackaged) {
 //   Object.defineProperty(app, "isPackaged", {

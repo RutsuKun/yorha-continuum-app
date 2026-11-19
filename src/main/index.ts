@@ -11,11 +11,11 @@ import { initializeLogging } from "./logging";
 import { registerAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { initAutoUpdater } from "./updater";
 import { WindowManager } from "./windows/windowManager";
-import { releaseProfile } from "./utils";
+import { runtimeReleaseProfile } from "./utils";
 
-app.setName(releaseProfile.productName);
-app.setPath("sessionData", path.join(app.getPath("appData"), releaseProfile.electronAppDataDirectory));
-app.setPath("userData", path.join(app.getPath("appData"), releaseProfile.electronAppDataDirectory, "UserData"));
+app.setName(runtimeReleaseProfile.productName);
+app.setPath("sessionData", path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory));
+app.setPath("userData", path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory, "UserData"));
 
 registerAppProtocolScheme();
 

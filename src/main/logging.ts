@@ -9,7 +9,7 @@ import { type RawSourceMap, SourceMapConsumer } from "source-map";
 
 
 import { getAppDataRoot } from "./appDataRoot";
-import { releaseProfile } from "./utils";
+import { runtimeReleaseProfile } from "./utils";
 
 const LOGS_FOLDER = "logs";
 const BACKEND_LOG_FILE = "yorha-continuum-backend.log";
@@ -95,7 +95,7 @@ export function initializeLogging(): Logging {
 }
 
 function getLogsPath(): string {
-  return path.join(getAppDataRoot(), releaseProfile.appDataDirectory, LOGS_FOLDER);
+  return path.join(getAppDataRoot(), runtimeReleaseProfile.appDataDirectory, LOGS_FOLDER);
 }
 
 function installBackendConsoleLogger(logPath: string): void {
