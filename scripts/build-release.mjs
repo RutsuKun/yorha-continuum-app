@@ -47,12 +47,13 @@ run(process.execPath, [
   ...targets,
   "--publish",
   "never",
+  `--config.directories.output=releases/${releaseProfile.channel}`, 
   `--config.appId=${releaseProfile.appId}`,
-  `--config.productName=${releaseProfile.productName}`,
+  `--config.productName=${releaseProfile.productName}`, 
   `--config.artifactName=${artifactName}`,
   platformArtifactOption,
   ...iconConfiguration(platform, iconDirectory),
-  ...releaseProfile.channel !== "stable" ? [`--config.nsis.guid=${guidFor(releaseProfile.appId)}`] : undefined,
+  ...releaseProfile.channel !== "stable" ? [`--config.nsis.guid=${guidFor(releaseProfile.appId)}`] : [],
 ]);
 
 if (platform === "mac") {
