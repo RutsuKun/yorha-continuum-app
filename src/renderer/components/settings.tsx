@@ -1,12 +1,16 @@
 import { Button, Card, CardBody, CardHeader } from "@nextui-org/react";
 import type { EnvironmentInfo } from "@shared/environment";
 import {
+  IconAppWindow,
+  IconBrandApple,
+  IconBrandWindows,
   IconCode,
   IconDeviceGamepad2,
   IconEyeFilled,
   IconFilePencil,
   IconFileSearch,
   IconFolderOpen,
+  IconGitBranch,
   IconLink,
   IconPackage,
   IconPuzzle,
@@ -246,11 +250,11 @@ export default function Settings({ isEasterEggActive }: ISettings) {
       : "Not available";
   const cpuLabel = environmentInfo
     ? [
-        environmentInfo.cpuModel ?? "Unknown processor",
-        environmentInfo.cpuCount ? `${environmentInfo.cpuCount} logical cores` : null,
-      ]
-        .filter(Boolean)
-        .join(" / ")
+      environmentInfo.cpuModel ?? "Unknown processor",
+      environmentInfo.cpuCount ? `${environmentInfo.cpuCount} logical cores` : null,
+    ]
+      .filter(Boolean)
+      .join(" / ")
     : environmentInfo === undefined
       ? "Loading..."
       : "Not available";
@@ -593,6 +597,21 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           emptyLabel="No installed launchers"
           icon={<IconRocket size={20} />}
           items={installedLaunchers}
+        />
+      </SettingsSection>
+
+      <SettingsSection title="App" icon={<IconAppWindow size={18} />}>
+        <SettingsInfoRow
+          icon={<IconGitBranch size={20} />}
+          label="Channel"
+          value={APP_RELEASE_CHANNEL}
+          title={APP_RELEASE_CHANNEL}
+        />
+        <SettingsInfoRow
+          icon={APP_RELEASE_PLATFORM === "win" ? <IconBrandWindows size={20} /> : APP_RELEASE_PLATFORM === "mac" ? <IconBrandApple size={20} /> : <IconTerminal2 size={20} />}
+          label="Platform"
+          value={APP_RELEASE_PLATFORM}
+          title={APP_RELEASE_PLATFORM}
         />
       </SettingsSection>
 

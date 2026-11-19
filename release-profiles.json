@@ -20,5 +20,16 @@
     "updateUrl": "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates-beta/",
     "artifactPrefix": "yorha-continuum-beta",
     "iconDirectory": "icons-beta"
+  },
+  {
+    "channel": "dev",
+    "appId": "yorha.continuum.dev",
+    "appName": "YoRHa: Continuum Dev",
+    "productName": "YoRHa Continuum Dev",
+    "appDataDirectory": "yorha-continuum-app-dev",
+    "electronAppDataDirectory": "yorha-continuum-app-dev-core",
+    "updateUrl": "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates-dev/",
+    "artifactPrefix": "yorha-continuum-dev",
+    "iconDirectory": "icons"
   }
 ]

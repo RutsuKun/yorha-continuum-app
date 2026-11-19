@@ -27,7 +27,10 @@ export default defineConfig(({ command, mode }) => {
   const isServe = command === "serve";
   // The profile module is plain Node ESM so it can also be used by release scripts.
 
-  const releaseProfile = profileDefinitions.find((p) => p.channel === (process.env.APP_RELEASE_CHANNEL ?? "stable"));
+  const defaultChannel = isServe ? "dev" : "stable";
+  const releaseProfile =
+    profileDefinitions.find((p) => p.channel === (process.env.APP_RELEASE_CHANNEL ?? defaultChannel)) ??
+    profileDefinitions[0];
 
   const releaseDefines = {
     '__APP_RELEASE_CHANNEL__': JSON.stringify(releaseProfile?.channel),

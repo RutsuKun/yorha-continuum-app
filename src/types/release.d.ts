@@ -2,7 +2,7 @@ import type { ReleaseProfile } from "@/renderer/release-profiles";
 
 declare global {
   type AppReleasePlatform = "win" | "mac" | "linux";
-  type AppReleaseChannel = "stable" | "beta" | (string & {});
+  type AppReleaseChannel = "stable" | "beta" | "dev" | (string & {});
 
   /**
    * Platform identifier defined at compile time by electron-vite.
