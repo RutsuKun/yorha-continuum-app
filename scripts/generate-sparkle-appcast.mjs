@@ -3,8 +3,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const channel = process.env.APP_RELEASE_CHANNEL ?? "stable";
+
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const appDistDir = path.join(rootDir, "app-dist");
+const appDistDir = path.join(rootDir, "releases", channel);
 const generateAppcastPath = path.join(rootDir, "native", "sparkle", "vendor", "bin", "generate_appcast");
 const appcasts = [
   {
