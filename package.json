@@ -3,7 +3,7 @@
   "productName": "YoRHa Continuum",
   "desktopName": "yorha.continuum.app",
   "private": true,
-  "version": "2.2.8",
+  "version": "2.2.9",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
@@ -252,5 +252,11 @@
         "url": "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/"
       }
     ]
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true,
+    "@sentry/cli@2.39.1": true,
+    "@clerk/shared@3.47.7": true,
+    "esbuild@*": true
   }
 }
