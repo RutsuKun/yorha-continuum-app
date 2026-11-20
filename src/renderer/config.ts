@@ -3,6 +3,7 @@ export interface AppConfig {
   gamePath: string | null;
   winePath: string | null;
   run_all_mods: boolean;
+  gameInstancesCount: number;
   installed: {
     launchers: InstalledMod[];
     mods: InstalledMod[];

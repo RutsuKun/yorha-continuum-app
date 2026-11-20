@@ -5,6 +5,7 @@ import {
   IconBrandApple,
   IconBrandWindows,
   IconCode,
+  IconCopy,
   IconDeviceGamepad2,
   IconEyeFilled,
   IconFilePencil,
@@ -13,7 +14,9 @@ import {
   IconGitBranch,
   IconGitMerge,
   IconLink,
+  IconMinus,
   IconPackage,
+  IconPlus,
   IconPuzzle,
   IconRocket,
   IconTerminal2,
@@ -223,8 +226,11 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     wineRuntime,
     setGamePath,
     setRunAllMods,
+    setGameInstancesCount,
     detectGamePath,
   } = useAppContext();
+
+  const gameInstancesCount = appConfig?.gameInstancesCount ?? 1;
 
   const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
   const [environmentInfo, setEnvironmentInfo] = useState<EnvironmentInfo | null | undefined>(
@@ -584,6 +590,41 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                 <IconToggleLeft size={24} />
               )}
             </Button>
+          }
+        />
+
+        <SettingsInfoRow
+          label="Game instances count"
+          value={gameInstancesCount}
+          icon={<IconCopy size={20} />}
+          title="Number of game instances to run (1-5)"
+          actions={
+            <>
+              <Button
+                className={iconButtonClassName}
+                size="lg"
+                isIconOnly
+                radius="sm"
+                title="Decrease instances count"
+                aria-label="Decrease instances count"
+                isDisabled={gameInstancesCount <= 1}
+                onPress={() => setGameInstancesCount(gameInstancesCount - 1)}
+              >
+                <IconMinus size={20} />
+              </Button>
+              <Button
+                className={iconButtonClassName}
+                size="lg"
+                isIconOnly
+                radius="sm"
+                title="Increase instances count"
+                aria-label="Increase instances count"
+                isDisabled={gameInstancesCount >= 5}
+                onPress={() => setGameInstancesCount(gameInstancesCount + 1)}
+              >
+                <IconPlus size={20} />
+              </Button>
+            </>
           }
         />
       </SettingsSection>

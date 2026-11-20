@@ -300,6 +300,55 @@ export default function ModViewManage({
     variation,
   ]);
 
+  const onRunMultipleInstances = useCallback(() => {
+    if (isDownloading || isUninstalling || !appConfig || !manifest) {
+      return;
+    }
+
+    const launcherId = getManifestLauncherId(manifest, variation);
+
+    if (installedMod && installedLauncher && launcherId) {
+      if (hasMissingRequiredMods) {
+        void onAction("install", manifest, variation, appConfig);
+        return;
+      }
+
+      if (hasUpdate) {
+        void onAction("update", manifest, variation, appConfig);
+        return;
+      }
+
+      if (hasLauncherUpdate) {
+        void onAction("update", getLauncherById(installedLauncher.id), variation, appConfig);
+        return;
+      }
+
+      if (canRunGame) {
+        const launcherArgs = buildModLauncherArgs(manifest, manifests, {
+          includeSelectedClassicMod: !appConfig.run_all_mods,
+          count: appConfig.gameInstancesCount,
+        });
+        runGame(launcherId, launcherArgs);
+      }
+    }
+  }, [
+    appConfig,
+    canRunGame,
+    getLauncherById,
+    hasLauncherUpdate,
+    hasMissingRequiredMods,
+    hasUpdate,
+    installedLauncher,
+    installedMod,
+    isDownloading,
+    isUninstalling,
+    manifest,
+    manifests,
+    onAction,
+    runGame,
+    variation,
+  ]);
+
   const manageModButton = useMemo(() => {
     if (!manifest) {
       return null;
@@ -490,6 +539,28 @@ export default function ModViewManage({
                           </DropdownItem>
                         ))}
                     </DropdownSection>
+                  ) : null}
+
+                  {installedMod && installedLauncher && (appConfig?.gameInstancesCount ?? 1) > 1 ? (
+                    <DropdownItem
+                      className="outline-none text-left tab-button !rounded-md"
+                      as={Button}
+                      startContent={<IconPlayerPlayFilled size={16} />}
+                      onPress={onRunMultipleInstances}
+                      isDisabled={
+                        !canRunGame ||
+                        isGameOpened ||
+                        isDownloading ||
+                        isUninstalling ||
+                        hasMissingRequiredMods ||
+                        hasUpdate ||
+                        hasLauncherUpdate
+                      }
+                      textValue="Run multiple instances"
+                      key={"run-multiple-instances"}
+                    >
+                      <b>Run multiple instances</b>
+                    </DropdownItem>
                   ) : null}
 
                   {installedMod ? (

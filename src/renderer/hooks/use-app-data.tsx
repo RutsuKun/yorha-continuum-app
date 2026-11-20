@@ -76,6 +76,7 @@ const createInitialConfig = (gamePath: string | null, winePath: string | null): 
   gamePath,
   winePath,
   run_all_mods: false,
+  gameInstancesCount: 1,
   installed: {
     launchers: [],
     mods: [],
@@ -87,6 +88,10 @@ const normalizeConfig = (config: Partial<AppConfig>): AppConfig => ({
   gamePath: config.gamePath ?? null,
   winePath: config.winePath ?? null,
   run_all_mods: config.run_all_mods ?? false,
+  gameInstancesCount:
+    typeof config.gameInstancesCount === "number" && !isNaN(config.gameInstancesCount)
+      ? Math.min(Math.max(Math.floor(config.gameInstancesCount), 1), 5)
+      : 1,
   installed: {
     launchers: config.installed?.launchers ?? [],
     mods: config.installed?.mods ?? [],
@@ -325,7 +330,9 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         nextConfig.gamePath && parsedConfig.winePath === undefined
       );
       const shouldSaveNormalizedConfig =
-        shouldDetectWinePath || parsedConfig.run_all_mods === undefined;
+        shouldDetectWinePath ||
+        parsedConfig.run_all_mods === undefined ||
+        parsedConfig.gameInstancesCount === undefined;
 
       if (shouldSaveNormalizedConfig) {
         const runtime = shouldDetectWinePath ? await findWineRuntime(nextConfig.gamePath) : null;
@@ -395,6 +402,22 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       await saveAppConfig(appConfigPath, {
         ...appConfig,
         run_all_mods: runAllMods,
+      });
+    },
+    [appConfig, appConfigPath, saveAppConfig]
+  );
+
+  const setGameInstancesCount = useCallback(
+    async (count: number) => {
+      if (!appConfig || !appConfigPath) {
+        return;
+      }
+
+      const clampedCount = Math.min(Math.max(Math.floor(count), 1), 5);
+
+      await saveAppConfig(appConfigPath, {
+        ...appConfig,
+        gameInstancesCount: clampedCount,
       });
     },
     [appConfig, appConfigPath, saveAppConfig]
@@ -891,6 +914,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       setCurrentSubTab,
       setGamePath,
       setRunAllMods,
+      setGameInstancesCount,
       detectGamePath,
       getLauncherById,
       installMod,
@@ -916,6 +940,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       setCurrentTab,
       setGamePath,
       setRunAllMods,
+      setGameInstancesCount,
       uninstallMod,
       updateMod,
       wineRuntime,

@@ -19,7 +19,7 @@ function addOnlyArg(args: string[], filePath: string) {
 export function buildModLauncherArgs(
   manifest: PlayableModManifest,
   manifests: PlayableModManifest[],
-  options: { includeSelectedClassicMod: boolean }
+  options: { includeSelectedClassicMod: boolean; count?: number }
 ): string[] {
   const args: string[] = [];
 
@@ -35,6 +35,10 @@ export function buildModLauncherArgs(
         addOnlyArg(args, requiredManifest.file);
       }
     }
+  }
+
+  if (typeof options.count === "number" && options.count > 1) {
+    args.push("--count", String(options.count));
   }
 
   return args;
