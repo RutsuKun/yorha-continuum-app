@@ -5,13 +5,28 @@ import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SPARKLE_VERSION = "2.9.3";
+const SPARKLE_VERSION = "2.10.1";
 const SPARKLE_ARCHIVE_URL = `https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz`;
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const vendorDir = path.join(rootDir, "native", "sparkle", "vendor");
 const frameworkDir = path.join(vendorDir, "Sparkle.framework");
+const frameworkInfoPlistPath = path.join(frameworkDir, "Resources", "Info.plist");
 const generateAppcastPath = path.join(vendorDir, "bin", "generate_appcast");
+
+function getInstalledSparkleVersion() {
+  const result = spawnSync(
+    "/usr/libexec/PlistBuddy",
+    ["-c", "Print :CFBundleShortVersionString", frameworkInfoPlistPath],
+    { encoding: "utf8" }
+  );
+
+  if (result.status !== 0) {
+    return null;
+  }
+
+  return result.stdout.trim() || null;
+}
 
 async function exists(target) {
   try {
@@ -55,9 +70,17 @@ async function main() {
     return;
   }
 
-  if (await exists(frameworkDir) && await exists(generateAppcastPath)) {
-    console.log(`[Sparkle] Sparkle ${SPARKLE_VERSION} is already prepared.`);
-    return;
+  if ((await exists(frameworkDir)) && (await exists(generateAppcastPath))) {
+    const installedVersion = getInstalledSparkleVersion();
+
+    if (installedVersion === SPARKLE_VERSION) {
+      console.log(`[Sparkle] Sparkle ${SPARKLE_VERSION} is already prepared.`);
+      return;
+    }
+
+    console.log(
+      `[Sparkle] Updating vendored Sparkle (${installedVersion ?? "unknown"} -> ${SPARKLE_VERSION})...`
+    );
   }
 
   await fs.mkdir(vendorDir, { recursive: true });
