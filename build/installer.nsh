@@ -1,27 +1,3 @@
-!include "getProcessInfo.nsh"
-
-Var pid
-
-!macro IsWine RESULT
-  System::Call 'kernel32::GetModuleHandle(t "ntdll.dll") p .r0'
-  System::Call 'kernel32::GetProcAddress(p r0, m "wine_get_version") p .r0'
-  ${If} $0 P<> 0
-    StrCpy ${RESULT} 1
-  ${Else}
-    StrCpy ${RESULT} 0
-  ${EndIf}
-!macroend
-
-!macro customCheckAppRunning
-  !insertmacro IsWine $R9
-  ${If} $R9 == 1
-    DetailPrint "Wine detected; skipping running application check."
-  ${Else}
-    !insertmacro IS_POWERSHELL_AVAILABLE
-    !insertmacro _CHECK_APP_RUNNING
-  ${EndIf}
-!macroend
-
 !macro UninstallLegacyLauncher
   ; --- HKLM ---
   ClearErrors
