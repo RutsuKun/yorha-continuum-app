@@ -453,26 +453,30 @@ function normalizeWindowsPath(source: string): string {
 }
 
 function mapCompiledCallSite(callSite: StackCallSite): StackCallSite {
-  const sourceMap = getSourceMapConsumer(callSite.file);
+  try {
+    const sourceMap = getSourceMapConsumer(callSite.file);
 
-  if (!sourceMap) {
+    if (!sourceMap || typeof sourceMap.originalPositionFor !== "function") {
+      return callSite;
+    }
+
+    const originalPosition = sourceMap.originalPositionFor({
+      line: callSite.line,
+      column: Math.max(callSite.column - 1, 0),
+    });
+
+    if (!originalPosition.source || !originalPosition.line) {
+      return callSite;
+    }
+
+    return {
+      file: originalPosition.source,
+      line: originalPosition.line,
+      column: originalPosition.column + 1,
+    };
+  } catch {
     return callSite;
   }
-
-  const originalPosition = sourceMap.originalPositionFor({
-    line: callSite.line,
-    column: Math.max(callSite.column - 1, 0),
-  });
-
-  if (!originalPosition.source || !originalPosition.line) {
-    return callSite;
-  }
-
-  return {
-    file: originalPosition.source,
-    line: originalPosition.line,
-    column: originalPosition.column + 1,
-  };
 }
 
 function getSourceMapConsumer(sourceFile: string): SourceMapConsumer | null {
@@ -492,6 +496,11 @@ function getSourceMapConsumer(sourceFile: string): SourceMapConsumer | null {
   try {
     const rawSourceMap = JSON.parse(fs.readFileSync(sourceMapPath, "utf8")) as RawSourceMap;
     const consumer = new SourceMapConsumer(rawSourceMap);
+
+    if (!consumer || typeof (consumer as unknown as { originalPositionFor?: unknown }).originalPositionFor !== "function") {
+      sourceMapConsumers.set(sourceMapPath, null);
+      return null;
+    }
 
     sourceMapConsumers.set(sourceMapPath, consumer);
 
