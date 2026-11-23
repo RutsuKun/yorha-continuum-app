@@ -6,6 +6,7 @@ export const logtoConfig: LogtoConfig = {
   scopes: [
     ReservedScope.OpenId,
     ReservedScope.OfflineAccess,
+    UserScope.Profile,
     UserScope.Email,
     UserScope.CustomData,
     UserScope.Identities,
