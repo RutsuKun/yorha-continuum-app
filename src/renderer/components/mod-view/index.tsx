@@ -15,6 +15,7 @@ import {
   ManifestRelease,
   ModManifestVariation,
   PlayableModManifest,
+  PlayerInfo,
 } from "@renderer/interfaces";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -46,6 +47,7 @@ interface IModView {
   setLoading: (loading: boolean) => void;
   openSettings: () => void;
   runGame: (launcher: string, extraLauncherArgs?: string[]) => void;
+  playerInfo?: PlayerInfo;
 }
 
 export default function ModView({
@@ -56,6 +58,7 @@ export default function ModView({
   setLoading,
   openSettings,
   runGame,
+  playerInfo,
 }: IModView) {
   const { ref, focusKey } = useFocusable({
     focusKey: `mod-view-${manifest.id}`,
@@ -445,6 +448,7 @@ export default function ModView({
               onAction={onAction}
               runGame={runGame}
               openSettings={openSettings}
+              playerInfo={playerInfo}
             />
           </div>
         ) : null}

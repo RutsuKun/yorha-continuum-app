@@ -109,19 +109,6 @@ export interface ModManifestModal {
   modal: string;
 }
 
-export type IpcClientCommand = "GetPlayerInfo" | "ShowOverlay" | "SetLobbiesState" | "Pong";
-
-export type IpcServerCommand =
-  | "UpdatePlayerInfo"
-  | "UpdateLoadout"
-  | "CreateLobby"
-  | "JoinLobby"
-  | "LeaveLobby"
-  | "UpdateLobbySettings"
-  | "StartPracticeMode"
-  | "StartGame"
-  | "Ping";
-
 export interface PlayerInfo {
   id: string | null;
   name: string | null;

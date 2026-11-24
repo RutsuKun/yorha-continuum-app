@@ -1,4 +1,10 @@
-import { Manifest, ModManifest, NamsModManifest, PlayableModManifest } from "@renderer/interfaces";
+import {
+  Manifest,
+  ModManifest,
+  NamsModManifest,
+  PlayableModManifest,
+  PlayerInfo,
+} from "@renderer/interfaces";
 
 function getFileName(filePath: string): string {
   return filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
@@ -16,10 +22,25 @@ function addOnlyArg(args: string[], filePath: string) {
   args.push("--only", getFileName(filePath));
 }
 
+export function encodePlayerInfoToBase64(playerInfo: PlayerInfo): string {
+  const json = JSON.stringify(playerInfo);
+  const bytes = new TextEncoder().encode(json);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+export function buildPlayerInfoLauncherArgs(playerInfo: PlayerInfo): string[] {
+  const base64 = encodePlayerInfoToBase64(playerInfo);
+  return ["--plugin-arg", `mp-player-info="${base64}"`];
+}
+
 export function buildModLauncherArgs(
   manifest: PlayableModManifest,
   manifests: PlayableModManifest[],
-  options: { includeSelectedClassicMod: boolean; count?: number }
+  options: { includeSelectedClassicMod: boolean; count?: number; playerInfo?: PlayerInfo }
 ): string[] {
   const args: string[] = [];
 
@@ -39,6 +60,10 @@ export function buildModLauncherArgs(
 
   if (typeof options.count === "number" && options.count > 1) {
     args.push("--count", String(options.count));
+  }
+
+  if (options.playerInfo) {
+    args.push(...buildPlayerInfoLauncherArgs(options.playerInfo));
   }
 
   return args;

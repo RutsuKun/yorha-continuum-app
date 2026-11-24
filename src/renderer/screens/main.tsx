@@ -25,9 +25,9 @@ import {
   Spinner,
   useDisclosure,
 } from "@nextui-org/react";
-import { parseIpcCommand, sendIpcCommand } from "@services/ipc";
 import { IconCircleArrowDown, IconX } from "@tabler/icons-react";
-import { buildModLauncherArgs } from "@utils/launcher-args";
+import { buildModLauncherArgs, buildPlayerInfoLauncherArgs } from "@utils/launcher-args";
+import { PlayerInfo } from "@renderer/interfaces";
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -102,52 +102,6 @@ export default function MainScreen() {
     []
   );
 
-  const subscribeIpcCommand = useCallback(async () => {
-    console.log(`[IPC] subscribeIpcCommand()`);
-
-    const unlisten = await listen("IpcCommand", (event) => {
-      const { command, payload } = parseIpcCommand(event.payload as object);
-
-      if (payload) {
-        console.log(`[IPC] received command: (${command}) with payload: `, payload);
-      } else {
-        console.log(`[IPC] received command: (${command})`);
-      }
-
-      // if (command === "Pong") {
-      //     setTimeout(() => {
-      //         setModState(() => "connected");
-      //     }, 1000);
-      // }
-
-      if (command === "GetPlayerInfo") {
-        const isVip = discordUser && discordUser.hasPatreonRole;
-        const isDev = discordUser && discordUser.hasDeveloperRole;
-
-        if (!api.user && discordUser) {
-          sendIpcCommand("UpdatePlayerInfo", {
-            id: null,
-            name: `${discordUser.user.name ?? discordUser.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
-            avatar: discordUser.user.avatar,
-            country: null,
-          });
-          return;
-        }
-        if (api.user) {
-          sendIpcCommand("UpdatePlayerInfo", {
-            id: api.user.sub,
-            name: `${api.user.name ?? api.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
-            avatar: api.user.picture,
-            country: null,
-          });
-          return;
-        }
-      }
-    });
-
-    return unlisten;
-  }, [api.user, discordUser]);
-
   const subscribeDiscordUser = useCallback(async () => {
     let currentDiscordUser = discordUser;
 
@@ -214,6 +168,50 @@ export default function MainScreen() {
     return unlisten;
   }, []);
 
+  const getPlayerInfo = useCallback((): PlayerInfo => {
+    const isVip = Boolean(discordUser?.hasPatreonRole);
+    const isDev = Boolean(discordUser?.hasDeveloperRole);
+    const roleTag = isVip ? " (VIP)" : isDev ? " (DEV)" : "";
+
+    if (api.user) {
+      const baseName = api.user.name ?? api.user.username ?? "";
+      const name = `${baseName}${roleTag}`.trim() || null;
+      const userRecord = api.user as Record<string, unknown>;
+      const customData = userRecord.custom_data as Record<string, unknown> | undefined;
+      const country =
+        (typeof userRecord.country === "string" ? userRecord.country : null) ??
+        (typeof customData?.country === "string" ? customData.country : null);
+
+      return {
+        id: api.user.sub,
+        name,
+        avatar: api.user.picture ?? null,
+        country,
+      };
+    }
+
+    if (discordUser) {
+      const baseName = discordUser.user.name ?? discordUser.user.username ?? "";
+      const name = `${baseName}${roleTag}`.trim() || null;
+
+      return {
+        id: null,
+        name,
+        avatar: discordUser.user.avatar ?? null,
+        country: null,
+      };
+    }
+
+    return {
+      id: null,
+      name: null,
+      avatar: null,
+      country: null,
+    };
+  }, [api.user, discordUser]);
+
+  const playerInfo = useMemo(() => getPlayerInfo(), [getPlayerInfo]);
+
   const runGame = useCallback(
     async (launcher: string, extraLauncherArgs: string[] = []) => {
       try {
@@ -225,12 +223,18 @@ export default function MainScreen() {
 
         const launcherExePath = await resolve(appDataPath, launcherManifest.file);
 
+        const playerInfo = getPlayerInfo();
+        const hasPlayerInfoArg = extraLauncherArgs.some((arg) => arg.includes("mp-player-info"));
+        const finalLauncherArgs = hasPlayerInfoArg
+          ? extraLauncherArgs
+          : [...extraLauncherArgs, ...buildPlayerInfoLauncherArgs(playerInfo)];
+
         const config = {
           os: osType,
           launcherExePath,
           gameExePath: gamePath,
           winePath,
-          extraLauncherArgs,
+          extraLauncherArgs: finalLauncherArgs,
         };
 
         console.log("[RUN GAME] ", config);
@@ -249,7 +253,7 @@ export default function MainScreen() {
         setIsGameInitializing(false);
       }
     },
-    [appDataPath, gamePath, getLauncherById, osType, winePath]
+    [appDataPath, gamePath, getLauncherById, getPlayerInfo, osType, winePath]
   );
 
   const consumeLaunchModRequest = useCallback(async () => {
@@ -349,6 +353,7 @@ export default function MainScreen() {
           launcherId,
           buildModLauncherArgs(manifest, manifests, {
             includeSelectedClassicMod: true,
+            playerInfo,
           })
         );
       } catch (error) {
@@ -367,6 +372,7 @@ export default function MainScreen() {
       isGameOpened,
       manifests,
       modsPath,
+      playerInfo,
       runGame,
       setCurrentTab,
     ]
@@ -481,28 +487,6 @@ export default function MainScreen() {
     modsPath,
     queuedLaunchModId,
   ]);
-
-  useEffect(() => {
-    if (!core.isElectron()) {
-      return;
-    }
-
-    let isDisposed = false;
-    let unlisten: UnlistenFn | undefined;
-    void subscribeIpcCommand().then((nextUnlisten) => {
-      if (isDisposed) {
-        nextUnlisten();
-        return;
-      }
-
-      unlisten = nextUnlisten;
-    });
-
-    return () => {
-      isDisposed = true;
-      unlisten?.();
-    };
-  }, [subscribeIpcCommand]);
 
   useEffect(() => {
     if (!core.isElectron()) {
@@ -796,6 +780,7 @@ export default function MainScreen() {
               setLoading={setIsLoading}
               openSettings={() => setCurrentSubTab("settings")}
               runGame={runGame}
+              playerInfo={playerInfo}
               key={`mod-view-${currentManifest.id}`}
             />
           ) : null}

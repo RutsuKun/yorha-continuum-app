@@ -18,7 +18,6 @@ import { getOsType } from "../platform";
 import { detectWineAppDataPath, detectWineRuntime, runGame } from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
 import type { WindowManager } from "../windows/windowManager";
-import { initIpcServer, type IpcCommand } from "./udpIpc";
 
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
@@ -190,13 +189,6 @@ export function registerIpc({
   consumeShortcutLaunchMod,
 }: RegisterIpcOptions): void {
   const { windows } = windowManager;
-  const ipcConnection = initIpcServer((command) => {
-    emitToAll(windows, "IpcCommand", command);
-  });
-
-  app.once("before-quit", () => {
-    ipcConnection.close();
-  });
 
   ipcMain.on("updater:check-update", (aaaa) => {
     console.log(aaaa.sender.getURL());
@@ -423,21 +415,8 @@ export function registerIpc({
           typeof payload.gameExePath === "string" ? payload.gameExePath : undefined,
           typeof payload.winePath === "string" ? payload.winePath : undefined
         );
-      case "ipc_send_command":
-        if (isIpcCommand(payload.command)) {
-          await ipcConnection.sendCommand(payload.command);
-        }
-        return null;
       default:
         return null;
     }
   });
-}
-
-function isIpcCommand(value: unknown): value is IpcCommand {
-  if (typeof value === "string") {
-    return true;
-  }
-
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

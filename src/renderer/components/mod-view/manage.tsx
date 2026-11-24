@@ -23,6 +23,7 @@ import {
   Manifest,
   ModManifestVariation,
   PlayableModManifest,
+  PlayerInfo,
 } from "@renderer/interfaces";
 import {
   IconAlertSquareRounded,
@@ -98,6 +99,7 @@ interface Props {
   ) => Promise<void>;
   runGame: (launcher: string, extraLauncherArgs?: string[]) => void;
   openSettings: () => void;
+  playerInfo?: PlayerInfo;
 }
 
 const hasInstallableManifest = (manifest: PlayableModManifest) =>
@@ -123,6 +125,7 @@ export default function ModViewManage({
   onAction,
   runGame,
   openSettings,
+  playerInfo,
 }: Props) {
   const [isCreatingShortcut, setIsCreatingShortcut] = useState(false);
   const { ref, focusKey } = useFocusable({
@@ -267,6 +270,7 @@ export default function ModViewManage({
       if (canRunGame) {
         const launcherArgs = buildModLauncherArgs(manifest, manifests, {
           includeSelectedClassicMod: !appConfig.run_all_mods,
+          playerInfo,
         });
         runGame(launcherId, launcherArgs);
       }
@@ -296,6 +300,7 @@ export default function ModViewManage({
     manifest,
     manifests,
     onAction,
+    playerInfo,
     runGame,
     variation,
   ]);
@@ -327,6 +332,7 @@ export default function ModViewManage({
         const launcherArgs = buildModLauncherArgs(manifest, manifests, {
           includeSelectedClassicMod: !appConfig.run_all_mods,
           count: appConfig.gameInstancesCount,
+          playerInfo,
         });
         runGame(launcherId, launcherArgs);
       }
@@ -345,6 +351,7 @@ export default function ModViewManage({
     manifest,
     manifests,
     onAction,
+    playerInfo,
     runGame,
     variation,
   ]);

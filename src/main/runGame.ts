@@ -10,6 +10,19 @@ import type { RuntimeCommand, WineRuntimeInfo } from "./game/runtime/types";
 export type { RuntimeCommand, WineRuntimeInfo };
 export { detectWineAppDataPath, detectWineRuntime };
 
+function formatWindowsLauncherArg(arg: string): string {
+  if (arg.startsWith('"') && arg.endsWith('"')) {
+    return arg;
+  }
+  if (arg.includes("=")) {
+    return arg;
+  }
+  if (arg.includes(" ")) {
+    return `"${arg}"`;
+  }
+  return arg;
+}
+
 export function runGame(
   launcherExePath: string,
   gameExePath: string,
@@ -52,15 +65,21 @@ export function runGame(
     syncAppDataToWinePrefix(launcherDir, launchCommand);
   }
 
+  const spawnArgs =
+    process.platform === "win32"
+      ? launchCommand.args.map(formatWindowsLauncherArg)
+      : launchCommand.args;
+
   console.log(
     `[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with cwd: ${launchCommand.cwd} with args:`,
-    launchCommand.args
+    spawnArgs
   );
 
-  const child = spawn(launchCommand.command, launchCommand.args, {
+  const child = spawn(launchCommand.command, spawnArgs, {
     cwd: launchCommand.cwd,
     env: launchCommand.env,
     windowsHide: true,
+    windowsVerbatimArguments: process.platform === "win32",
     detached: true,
     stdio: "ignore",
   });
