@@ -1,4 +1,4 @@
-import { useHandleSignInCallback, useLogto } from "@logto/react";
+import { Prompt, useHandleSignInCallback, useLogto } from "@logto/react";
 import { Spinner } from "@nextui-org/react";
 import { useEffect, useRef } from "react";
 
@@ -19,7 +19,9 @@ export default function AuthScreen() {
   const { signIn, signOut } = useLogto();
   const signInStartedRef = useRef(false);
   const signOutStartedRef = useRef(false);
-  const isSignOutFlow = new URLSearchParams(window.location.search).get("flow") === "sign-out";
+  const flow = new URLSearchParams(window.location.search).get("flow");
+  const isSignOutFlow = flow === "sign-out";
+  const isReAuthFlow = flow === "re-auth";
 
   const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
     const current = windows.getByLabel("auth");
@@ -45,7 +47,7 @@ export default function AuthScreen() {
       return;
     }
 
-    if (isLogtoCallbackUrl() || isAuthenticated || isLoading || error) {
+    if (isLogtoCallbackUrl() || (!isReAuthFlow && isAuthenticated) || isLoading || error) {
       return;
     }
 
@@ -55,11 +57,21 @@ export default function AuthScreen() {
       }
 
       signInStartedRef.current = true;
-      void signIn(getSignInRedirectUri());
+      if (isReAuthFlow) {
+        void signIn({
+          redirectUri: getSignInRedirectUri(),
+          prompt: Prompt.Login,
+          extraParams: {
+            max_age: "600",
+          },
+        });
+      } else {
+        void signIn(getSignInRedirectUri());
+      }
     }, 1000);
 
     return () => window.clearTimeout(signInTimeout);
-  }, [error, isAuthenticated, isLoading, isSignOutFlow, signIn, signOut]);
+  }, [error, isAuthenticated, isLoading, isReAuthFlow, isSignOutFlow, signIn, signOut]);
 
   return (
     <div className="flex justify-center items-center bg-light w-screen h-screen text-dark nier-automata">

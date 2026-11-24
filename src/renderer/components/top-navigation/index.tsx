@@ -40,7 +40,6 @@ import SideNavigationMenu from "./menu";
 
 interface ProfileForm {
   name: string;
-  username: string;
 }
 
 function getSignOutRedirectUri(): string {
@@ -50,7 +49,7 @@ function getSignOutRedirectUri(): string {
 interface Props {
   currentManifest: PlayableModManifest;
   isLoading: boolean;
-  createAuthWindow: (flow?: "sign-in" | "sign-out") => Promise<unknown>;
+  createAuthWindow: (flow?: "sign-in" | "sign-out" | "re-auth") => Promise<unknown>;
   discordUser: CheckDiscordUser;
 }
 
@@ -80,7 +79,6 @@ export default function TopNavigation({
     if (api.user) {
       reset();
       setValue("name", api.user.name ?? "");
-      setValue("username", api.user.username ?? "");
     }
   }, [api.user, reset, setValue]);
 
@@ -92,7 +90,6 @@ export default function TopNavigation({
     if (core.isElectron()) {
       await clearAllTokens();
       await createAuthWindow("sign-out");
-      location.reload();
       return;
     }
 
@@ -153,7 +150,7 @@ export default function TopNavigation({
                     ? api.user.name
                       ? api.user.name
                       : api.user.username
-                    : discordUser.user.username}
+                    : discordUser.user.name}
                 </Button>
               </SpatialDropdownTrigger>
               <SpatialDropdownMenu aria-label="Profile Actions" variant="faded">
@@ -279,30 +276,8 @@ export default function TopNavigation({
                       size="sm"
                       type="text"
                       description={
-                        <span className="font-bold text-dark">Name overwrites the username</span>
+                        <span className="font-bold text-dark">Name overwrites the username in game</span>
                       }
-                      {...field}
-                    />
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="username"
-                  rules={{
-                    required: {
-                      value: true,
-                      message: "Username is required",
-                    },
-                  }}
-                  render={({ field, fieldState }) => (
-                    <Input
-                      label="Username"
-                      size="sm"
-                      type="text"
-                      isRequired
-                      isInvalid={fieldState.invalid}
-                      errorMessage={fieldState.error?.message}
                       {...field}
                     />
                   )}
@@ -315,13 +290,24 @@ export default function TopNavigation({
                   onPress={() =>
                     handleSubmit(
                       async () => {
-                        await api.updateUser(watch());
-                        onProfileClose();
-                        toast.success("Profile updated successfully");
+                        try {
+                          const result = await api.updateUser(watch());
+                          if (result.stepUpRequired) {
+                            onProfileClose();
+                            toast.info("Please confirm your identity to complete profile update.");
+                            return;
+                          }
+                          onProfileClose();
+                          toast.success("Profile updated successfully");
+                        } catch (error) {
+                          toast.error(
+                            error instanceof Error ? error.message : "Failed to update profile"
+                          );
+                        }
                       },
                       (errors) => {
-                        if (errors.username) {
-                          toast.error(errors.username.message);
+                        if (errors.name) {
+                          toast.error(errors.name.message);
                         }
                       }
                     )()

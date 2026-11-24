@@ -127,7 +127,7 @@ export default function MainScreen() {
         if (!api.user && discordUser) {
           sendIpcCommand("UpdatePlayerInfo", {
             id: null,
-            name: `${discordUser.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
+            name: `${discordUser.user.name ?? discordUser.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
             avatar: discordUser.user.avatar,
             country: null,
           });
@@ -136,7 +136,7 @@ export default function MainScreen() {
         if (api.user) {
           sendIpcCommand("UpdatePlayerInfo", {
             id: api.user.sub,
-            name: `${api.user.name ? api.user.name : api.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
+            name: `${api.user.name ?? api.user.username} ${isVip ? "(VIP)" : isDev ? "(DEV)" : ""}`,
             avatar: api.user.picture,
             country: null,
           });
@@ -172,6 +172,9 @@ export default function MainScreen() {
           setDiscordUser(() => user);
           currentDiscordUser = user;
         } else {
+
+          console.log("ELSSSSSSEEEEE", user, event.payload);
+
           const newUser = {
             user: {
               id: event.payload.id,
@@ -647,7 +650,7 @@ export default function MainScreen() {
     }
   }, [initialization, onInitializationClose, onInitializationOpen]);
 
-  const createAuthWindow = useCallback((flow?: "sign-in" | "sign-out") => {
+  const createAuthWindow = useCallback((flow?: "sign-in" | "sign-out" | "re-auth") => {
     return appWindow.openAuthWindow(flow);
   }, []);
 

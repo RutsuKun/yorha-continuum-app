@@ -210,7 +210,8 @@ export function registerIpc({
   });
 
   ipcMain.handle("window:open-auth", (_event, flow?: unknown) => {
-    windowManager.createAuthWindow(flow === "sign-out" ? "sign-out" : "sign-in");
+    const authFlow = flow === "sign-out" ? "sign-out" : flow === "re-auth" ? "re-auth" : "sign-in";
+    windowManager.createAuthWindow(authFlow);
   });
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle("app:getEnvironmentInfo", () => getEnvironmentInfo());

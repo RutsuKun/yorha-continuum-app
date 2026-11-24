@@ -24,7 +24,7 @@ export const app = {
 };
 
 export const appWindow = {
-  openAuthWindow: async (flow?: "sign-in" | "sign-out"): Promise<unknown> => {
+  openAuthWindow: async (flow?: "sign-in" | "sign-out" | "re-auth"): Promise<unknown> => {
     if (!isElectron()) return null;
     return window.electronAPI.openAuthWindow(flow);
   },
