@@ -23,8 +23,8 @@ export class WindowManager {
 
   constructor(private readonly options: WindowManagerOptions) {}
 
-  createSplashWindow(): BrowserWindow | null {
-    if (!app.isPackaged) {
+  createSplashWindow(options: { force?: boolean } = {}): BrowserWindow | null {
+    if (!app.isPackaged && !options.force) {
       return null;
     }
 
@@ -179,6 +179,49 @@ export class WindowManager {
     win.loadURL(getRendererUrl(route));
 
     return win;
+  }
+
+  /**
+   * Opens the splash window (which handles the update flow) and closes the main window.
+   * The splash is created before the main window is closed so the app does not quit
+   * through "window-all-closed".
+   */
+  openSplashForUpdate(): void {
+    const splash = this.windows.get("splash");
+
+    if (splash && !splash.isDestroyed()) {
+      this.restoreAndFocusWindow(splash);
+    } else {
+      this.createSplashWindow({ force: true });
+    }
+
+    const main = this.windows.get("main");
+
+    if (main && !main.isDestroyed()) {
+      main.close();
+    }
+  }
+
+  /**
+   * Shows the main window, recreating it if it was closed (e.g. after the update splash).
+   * Resolves once the window is visible.
+   */
+  async showMainWindow(): Promise<void> {
+    const existing = this.windows.get("main");
+
+    if (existing && !existing.isDestroyed()) {
+      this.restoreAndFocusWindow(existing);
+      return;
+    }
+
+    const win = this.createMainWindow();
+
+    await new Promise<void>((resolve) => {
+      win.once("ready-to-show", () => {
+        this.restoreAndFocusWindow(win);
+        resolve();
+      });
+    });
   }
 
   getMainWindow(): BrowserWindow {

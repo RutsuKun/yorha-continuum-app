@@ -3,7 +3,7 @@ import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@ta
 import classNames from "classnames";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { windows } from "../electron/api";
+import { appWindow, windows } from "../electron/api";
 import { LogicalSize } from "../electron/geometry";
 import { exit, relaunch } from "../electron/process";
 import { open } from "../electron/shell";
@@ -58,10 +58,8 @@ export default function SplashScreen() {
   const onUpToDate = useMemo(
     () =>
       debounce(async () => {
-        const appWindows = await windows.getAllWindows();
-        const main = appWindows.find((w) => w.label === "main");
-        await main.show();
-        await main.setFocus();
+        // Recreates the main window if it was closed to show the update splash.
+        await appWindow.showMainWindow();
         await windows.getCurrentWindow().close();
       }, 500),
     []

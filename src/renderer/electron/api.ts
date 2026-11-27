@@ -28,6 +28,14 @@ export const appWindow = {
     if (!isElectron()) return null;
     return window.electronAPI.openAuthWindow(flow);
   },
+  openUpdateSplash: async (): Promise<void> => {
+    if (!isElectron()) return;
+    return window.electronAPI.openUpdateSplash();
+  },
+  showMainWindow: async (): Promise<void> => {
+    if (!isElectron()) return;
+    return window.electronAPI.showMainWindow();
+  },
 };
 
 export const windows = {

@@ -205,6 +205,8 @@ export function registerIpc({
     const authFlow = flow === "sign-out" ? "sign-out" : flow === "re-auth" ? "re-auth" : "sign-in";
     windowManager.createAuthWindow(authFlow);
   });
+  ipcMain.handle("window:open-update-splash", () => windowManager.openSplashForUpdate());
+  ipcMain.handle("window:show-main", () => windowManager.showMainWindow());
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle("app:getEnvironmentInfo", () => getEnvironmentInfo());
   ipcMain.handle("os:type", () => getOsType());

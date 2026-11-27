@@ -8,6 +8,8 @@ declare global {
     electronAPI: {
       currentWindowLabel: string;
       openAuthWindow: (flow?: "sign-in" | "sign-out" | "re-auth") => Promise<unknown>;
+      openUpdateSplash: () => Promise<void>;
+      showMainWindow: () => Promise<void>;
       invoke: (command: string, payload?: Record<string, unknown>) => Promise<unknown>;
       on: (channel: string, listener: (payload: unknown) => void) => () => void;
       once: (channel: string, listener: (payload: unknown) => void) => void;

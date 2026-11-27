@@ -17,17 +17,14 @@ import { fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
 import useOsType from "@hooks/use-os-type";
 import { useUpdater } from "@hooks/use-updater";
 import {
-  Button,
   ModalBody,
   ModalContent,
-  ModalFooter,
-  ModalHeader,
   Spinner,
   useDisclosure,
 } from "@nextui-org/react";
-import { IconCircleArrowDown, IconX } from "@tabler/icons-react";
-import { buildModLauncherArgs, buildPlayerInfoLauncherArgs } from "@utils/launcher-args";
 import { PlayerInfo } from "@renderer/interfaces";
+import { IconX } from "@tabler/icons-react";
+import { buildModLauncherArgs, buildPlayerInfoLauncherArgs } from "@utils/launcher-args";
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -60,13 +57,11 @@ export default function MainScreen() {
   } = useAppContext();
 
   const api = useApi();
+  const isOpeningUpdateSplashRef = useRef(false);
   const {
     status: updaterStatus,
-    progress: updaterProgress,
     info: updaterInfo,
     check: checkUpdater,
-    download: downloadUpdate,
-    install: installUpdate,
   } = useUpdater();
 
   const [isLoading, setIsLoading] = useState(false);
@@ -77,12 +72,6 @@ export default function MainScreen() {
 
   // const [appConfig, setAppConfig] = useState<AppConfig>();
 
-  const {
-    isOpen: isUpdaterOpen,
-    onOpen: onUpdaterOpen,
-    onOpenChange: onUpdaterChange,
-    onClose: onUpdaterClose,
-  } = useDisclosure();
   const {
     isOpen: isInitializationOpen,
     onOpen: onInitializationOpen,
@@ -394,6 +383,10 @@ export default function MainScreen() {
   }, [checkUpdater]);
 
   const onUpdaterStatus = useCallback(async () => {
+    if (updaterStatus !== "available" || !updaterInfo || isOpeningUpdateSplashRef.current) {
+      return;
+    }
+
     const currentWindow = mainRef.current ?? windows.getCurrentWindow();
     isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
 
@@ -401,18 +394,16 @@ export default function MainScreen() {
       return;
     }
 
-    if (updaterStatus === "available" && updaterInfo) {
-      onUpdaterOpen();
-    }
+    // Hand the update flow over to the splash window and close the main window.
+    isOpeningUpdateSplashRef.current = true;
 
-    if (updaterStatus === "not-available") {
-      onUpdaterClose();
+    try {
+      await appWindow.openUpdateSplash();
+    } catch (error) {
+      isOpeningUpdateSplashRef.current = false;
+      console.error("[UPDATER] Failed to open update splash", error);
     }
-
-    if (updaterStatus === "downloaded") {
-      installUpdate();
-    }
-  }, [installUpdate, onUpdaterClose, onUpdaterOpen, updaterInfo, updaterStatus]);
+  }, [updaterInfo, updaterStatus]);
 
   const init = useCallback(async () => {
     if (!core.isElectron()) {
@@ -421,10 +412,6 @@ export default function MainScreen() {
 
     await checkAppUpdate();
   }, [checkAppUpdate]);
-
-  const updateLauncher = useCallback(() => {
-    downloadUpdate();
-  }, [downloadUpdate]);
 
   useEffect(() => {
     onUpdaterStatus();
@@ -817,59 +804,6 @@ export default function MainScreen() {
                   {initialization.message}
                 </div>
               </ModalBody>
-            </>
-          )}
-        </ModalContent>
-      </SpatialModal>
-
-      {/* UPDATER MODAL */}
-      <SpatialModal
-        className="nier-automata"
-        classNames={{ base: "modal" }}
-        isOpen={isUpdaterOpen}
-        onOpenChange={onUpdaterChange}
-        scrollBehavior="inside"
-        closeButton={
-          <Button variant="bordered" size="sm" isIconOnly>
-            <IconX />
-          </Button>
-        }
-        hideCloseButton
-        isDismissable={false}
-        focusKey="updater-modal"
-      >
-        <ModalContent>
-          {() => (
-            <>
-              <ModalHeader className="flex flex-col justify-center items-center gap-1 p-2 h-12">
-                <span className="flex items-center gap-2 h-6">
-                  <IconCircleArrowDown />
-                  Update Available
-                </span>
-              </ModalHeader>
-              <ModalBody className="p-4 pt-2">
-                <p>The new update is available for download</p>
-
-                <div className="flex flex-col gap-1">
-                  <p>
-                    <b>Version:</b> {appVersion} {"->"} {updaterInfo?.version}
-                  </p>
-                  <p>
-                    <b>Notes:</b>
-                  </p>
-                  <p dangerouslySetInnerHTML={{ __html: updaterInfo?.notes ?? "" }}></p>
-                </div>
-              </ModalBody>
-              <ModalFooter className="justify-center">
-                <Button
-                  color="primary"
-                  className="active tab-button"
-                  onPress={updateLauncher}
-                  isLoading={!!updaterProgress}
-                >
-                  {updaterProgress ? "Updating" : "Update"}
-                </Button>
-              </ModalFooter>
             </>
           )}
         </ModalContent>

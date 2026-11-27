@@ -345,6 +345,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   currentWindowLabel,
   openAuthWindow: (flow?: "sign-in" | "sign-out" | "re-auth") =>
     ipcRenderer.invoke("window:open-auth", flow),
+  openUpdateSplash: () => ipcRenderer.invoke("window:open-update-splash"),
+  showMainWindow: () => ipcRenderer.invoke("window:show-main"),
   invoke: (command: string, payload?: Record<string, unknown>) =>
     ipcRenderer.invoke("invoke", command, payload ?? {}),
   on: (channel: string, listener: (payload: unknown) => void) => {
