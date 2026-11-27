@@ -25,7 +25,7 @@ export function createWindowsLaunchCommand(
 ): LaunchCommand {
   return {
     command: launcherPath,
-    args: ["--nier-path", gameDir, ...extraLauncherArgs],
+    args: ["run", "--nier-path", gameDir, ...extraLauncherArgs],
     cwd: launcherDir,
     label: "Windows",
   };
@@ -39,7 +39,7 @@ export function createWineLaunchCommand(
   wineRuntimePath?: string | null,
   extraLauncherArgs: string[] = []
 ): LaunchCommand {
-  const launcherArgs = ["--nier-path", toWinePath(gameDir), ...extraLauncherArgs];
+  const launcherArgs = ["run", "--nier-path", toWinePath(gameDir), ...extraLauncherArgs];
   const env = createWineEnv();
   const configuredWineRuntimePath = normalizeConfiguredWineRuntimePath(wineRuntimePath);
 

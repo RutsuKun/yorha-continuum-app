@@ -40,7 +40,7 @@ export function buildPlayerInfoLauncherArgs(playerInfo: PlayerInfo): string[] {
 export function buildModLauncherArgs(
   manifest: PlayableModManifest,
   manifests: PlayableModManifest[],
-  options: { includeSelectedClassicMod: boolean; count?: number; playerInfo?: PlayerInfo }
+  options: { includeSelectedClassicMod: boolean; count?: number; playerInfo?: PlayerInfo, multinier?: boolean }
 ): string[] {
   const args: string[] = [];
 
@@ -64,6 +64,10 @@ export function buildModLauncherArgs(
 
   if (options.playerInfo) {
     args.push(...buildPlayerInfoLauncherArgs(options.playerInfo));
+  }
+
+  if (options.multinier) {
+    args.push("--multinier");
   }
 
   return args;

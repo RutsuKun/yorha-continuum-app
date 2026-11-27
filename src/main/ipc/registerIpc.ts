@@ -371,7 +371,7 @@ export function registerIpc({
       case "detect_steam_game_path":
         return detectSteamGamePath();
       case "run_game": {
-        gameStatusMonitor.setGameExePath(gameExePath, winePath);
+        // gameStatusMonitor.setGameExePath(gameExePath, winePath);
         const extraLauncherArgs = Array.isArray(payload.extraLauncherArgs)
           ? payload.extraLauncherArgs.filter(
               (argument): argument is string => typeof argument === "string"

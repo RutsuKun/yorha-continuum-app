@@ -481,6 +481,7 @@ export default function ModView({
               runGame={runGame}
               openSettings={openSettings}
               playerInfo={playerInfo}
+              isEasterEggActive={isEasterEggActive}
             />
           </div>
         ) : null}

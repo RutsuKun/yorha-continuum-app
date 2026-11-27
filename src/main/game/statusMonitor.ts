@@ -10,7 +10,10 @@ export interface GameStatusMonitorOptions {
 }
 
 const DEFAULT_CHECK_INTERVAL_MS = 5000;
-const GAME_PROCESS_NAMES = ["nams.exe", "NieRAutomata.exe"];
+const GAME_PROCESS_NAMES = [
+  "nams.exe",
+  // "NieRAutomata.exe"
+];
 const PROCESS_LIST_TIMEOUT_MS = 3000;
 const execFileAsync = promisify(execFile);
 
@@ -18,13 +21,13 @@ export class GameStatusMonitor {
   private checkIntervalRef: NodeJS.Timeout | null = null;
   private lastStatus: GameStatus | null = null;
   private startTime: number | null = null;
-  private gameExePath: string | null = null;
+  // private gameExePath: string | null = null;
 
-  constructor(private readonly options: GameStatusMonitorOptions) {}
+  constructor(private readonly options: GameStatusMonitorOptions) { }
 
-  setGameExePath(gameExePath: string | null, _winePath?: string | null): void {
-    this.gameExePath = gameExePath;
-  }
+  // setGameExePath(gameExePath: string | null, _winePath?: string | null): void {
+  //   this.gameExePath = gameExePath;
+  // }
 
   getStartTime(): number | null {
     return this.startTime;
@@ -49,11 +52,12 @@ export class GameStatusMonitor {
     }
   }
 
+  // @ts-ignore
   async isGameOpened(gameExePath?: string | null, _winePath?: string | null): Promise<boolean> {
     try {
-      if (gameExePath !== undefined) {
-        this.gameExePath = gameExePath;
-      }
+      // if (gameExePath !== undefined) {
+      //   this.gameExePath = gameExePath;
+      // }
 
       if (process.platform === "win32") {
         const { stdout } = await execFileAsync("tasklist", [], {
@@ -82,10 +86,13 @@ export class GameStatusMonitor {
   }
 
   private getGameProcessNames(): string[] {
-    const configuredProcessName = this.gameExePath ? path.basename(this.gameExePath) : null;
+    // const configuredProcessName = this.gameExePath ? path.basename(this.gameExePath) : null;
     return [
       ...new Set(
-        [...GAME_PROCESS_NAMES, configuredProcessName].filter((name): name is string =>
+        [
+          ...GAME_PROCESS_NAMES,
+          // configuredProcessName
+        ].filter((name): name is string =>
           Boolean(name)
         )
       ),
