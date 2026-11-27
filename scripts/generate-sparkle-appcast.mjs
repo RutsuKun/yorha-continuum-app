@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +7,9 @@ import { fileURLToPath } from "node:url";
 const channel = process.env.APP_RELEASE_CHANNEL ?? "stable";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const appDistDir = path.join(rootDir, "releases", channel);
+const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const appVersion = process.env.APP_VERSION ?? packageJson.version;
+const appDistDir = path.join(rootDir, "releases", channel, appVersion);
 const generateAppcastPath = path.join(rootDir, "native", "sparkle", "vendor", "bin", "generate_appcast");
 const appcasts = [
   {
@@ -98,10 +101,16 @@ async function generateForArch({ arch, fileName, matches }, archiveNames) {
       await addCompanionReleaseNotes(archiveName, tempDir, inputNames);
     }
 
-    const result = spawnSync(generateAppcastPath, [tempDir], {
-      cwd: rootDir,
-      stdio: "inherit"
-    });
+    const downloadUrlPrefix = `https://launcher-updates.yasupa.de/${channel}/mac/`;
+
+    const result = spawnSync(
+      generateAppcastPath,
+      ["--download-url-prefix", downloadUrlPrefix, tempDir],
+      {
+        cwd: rootDir,
+        stdio: "inherit"
+      }
+    );
 
     if (result.status !== 0) {
       throw new Error(`Sparkle appcast generation failed for ${arch}.`);

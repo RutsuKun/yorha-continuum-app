@@ -28,13 +28,20 @@ export default defineConfig(({ command, mode }) => {
   // The profile module is plain Node ESM so it can also be used by release scripts.
 
   const defaultChannel = isServe ? "dev" : "stable";
-  const releaseProfile =
+  const platform = process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux";
+  const rawReleaseProfile =
     profileDefinitions.find((p) => p.channel === (process.env.APP_RELEASE_CHANNEL ?? defaultChannel)) ??
     profileDefinitions[0];
+  const releaseProfile = rawReleaseProfile
+    ? {
+        ...rawReleaseProfile,
+        updateUrl: rawReleaseProfile.updateUrl.replace("{platform}", platform),
+      }
+    : undefined;
 
   const releaseDefines = {
     '__APP_RELEASE_CHANNEL__': JSON.stringify(releaseProfile?.channel),
-    '__APP_RELEASE_PLATFORM__': JSON.stringify(process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux"),
+    '__APP_RELEASE_PLATFORM__': JSON.stringify(platform),
     '__APP_RELEASE_PROFILE__': JSON.stringify(
       JSON.stringify(releaseProfile)
     ),

@@ -30,7 +30,7 @@ npm run dist:beta:mac
 npm run dist:beta:linux
 ```
 
-Beta update artifacts must be uploaded to `launcher-updates/beta/<platform>/`. To introduce a
+Beta update artifacts must be uploaded to `https://launcher-updates.yasupa.de/beta/<platform>/`. To introduce a
 future channel, create matching `release/<channel>/<platform>` branches and run:
 
 ```sh
@@ -96,7 +96,7 @@ The `mac.target` config already includes both `x64` and `arm64`, so this single 
 - writes the architecture-specific `SUFeedURL` and `SUPublicEDKey` into `Info.plist`
 - runs Sparkle's `generate_appcast` once per architecture after the DMGs are written
 
-Expected outputs in `app-dist`:
+Expected outputs in `releases/<channel>/<version>`:
 
 ```text
 YoRHa Continuum-<version>.dmg
@@ -119,8 +119,8 @@ npm run sparkle:appcast
 This runs Sparkle's `generate_appcast` tool once per architecture. It signs the macOS update entries with the private key in your Keychain and writes:
 
 ```text
-app-dist/appcast.xml
-app-dist/appcast-arm64.xml
+releases/<channel>/<version>/appcast.xml
+releases/<channel>/<version>/appcast-arm64.xml
 ```
 
 If you add HTML or Markdown release notes files beside the DMGs before appcast generation runs, Sparkle can include them in the matching appcast. Use the same base name as the DMG, for example `YoRHa Continuum-<version>.html` or `YoRHa Continuum-<version>-arm64.html`.
@@ -130,7 +130,7 @@ If you add HTML or Markdown release notes files beside the DMGs before appcast g
 Upload these files to the update folder configured in the app:
 
 ```text
-https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/
+https://launcher-updates.yasupa.de/stable/mac/
 ```
 
 Required macOS files:

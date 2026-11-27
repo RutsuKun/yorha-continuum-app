@@ -3,7 +3,7 @@
   "productName": "YoRHa Continuum",
   "desktopName": "yorha.continuum.app",
   "private": true,
-  "version": "2.3.2",
+  "version": "2.3.3",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
@@ -247,7 +247,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://gitlab.yasupa.de/nams/releases/-/raw/v4/launcher-updates/"
+        "url": "https://launcher-updates.yasupa.de/stable/win/"
       }
     ]
   },

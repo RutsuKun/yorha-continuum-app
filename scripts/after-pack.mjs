@@ -10,7 +10,7 @@ const sparkleFrameworkSource = path.join(rootDir, "native", "sparkle", "vendor",
 const generateKeysPath = path.join(rootDir, "native", "sparkle", "vendor", "bin", "generate_keys");
 
 const releaseChannel = process.env.APP_RELEASE_CHANNEL;
-const releaseProfile = getReleaseProfileByChannel(releaseChannel);
+const releaseProfile = getReleaseProfileByChannel(releaseChannel, "mac");
 
 const sparkleAppcastBaseUrl = releaseProfile.updateUrl;
 const archNames = new Map([

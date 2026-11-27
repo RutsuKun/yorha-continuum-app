@@ -6,8 +6,15 @@ export function getAppPlatform() {
   return process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux";
 }
 
-export function getReleaseProfileByChannel(channel) {
+export function getReleaseProfileByChannel(channel, platform = getAppPlatform()) {
   const profile = profiles.find((candidate) => candidate.channel === channel);
 
-  return profile ? profile : undefined;
+  if (!profile) {
+    return undefined;
+  }
+
+  return {
+    ...profile,
+    updateUrl: profile.updateUrl.replace("{platform}", platform)
+  };
 }

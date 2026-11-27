@@ -1,7 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { getAppPlatform, getReleaseProfileByChannel } from "./release-profiles.mjs";
+
+const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const appVersion = packageJson.version;
 
 const [channel] = process.argv.slice(2);
 const platform = getAppPlatform();
@@ -10,14 +14,15 @@ if (!channel) {
   throw new Error("Usage: npm run dist:release -- <channel>");
 }
 
-const releaseProfile = getReleaseProfileByChannel(channel);
+const releaseProfile = getReleaseProfileByChannel(channel, platform);
 const npmCommand = platform === "win" ? "npm.cmd" : "npm";
 const electronBuilderCli = "node_modules/electron-builder/out/cli/cli.js";
 const environment = {
   ...process.env,
   APP_RELEASE_CHANNEL: releaseProfile.channel,
-  APP_RELEASE_PLATFORM: releaseProfile.platform,
+  APP_RELEASE_PLATFORM: platform,
   APP_RELEASE_PROFILE: JSON.stringify(releaseProfile),
+  APP_VERSION: appVersion,
 };
 
 run(npmCommand, ["run", "build"]);
@@ -47,10 +52,12 @@ run(process.execPath, [
   ...targets,
   "--publish",
   "never",
-  `--config.directories.output=releases/${releaseProfile.channel}`, 
+  `--config.directories.output=releases/${releaseProfile.channel}/${appVersion}`, 
   `--config.appId=${releaseProfile.appId}`,
   `--config.productName=${releaseProfile.productName}`, 
   `--config.artifactName=${artifactName}`,
+  `--config.publish.provider=generic`,
+  `--config.publish.url=${releaseProfile.updateUrl}`,
   platformArtifactOption,
   ...iconConfiguration(platform, iconDirectory),
   ...releaseProfile.channel !== "stable" ? [`--config.nsis.guid=${guidFor(releaseProfile.appId)}`] : [],
