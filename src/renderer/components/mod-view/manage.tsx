@@ -43,7 +43,7 @@ import classNames from "classnames";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { DownloadProgress } from ".";
+import { DownloadProgress, ModActionError } from ".";
 
 export interface RequiredModStatus {
   id: string;
@@ -88,6 +88,9 @@ interface Props {
   isUninstalling: boolean;
   isDownloading: boolean;
   downloadProgress: DownloadProgress | null;
+  actionError: ModActionError | null;
+  onRetry: () => void;
+  onDismissError: () => void;
   canRunGame: boolean;
   isGameOpened: boolean;
   getLauncherById: (id: string) => LauncherManifest;
@@ -119,6 +122,9 @@ export default function ModViewManage({
   isUninstalling,
   isDownloading,
   downloadProgress,
+  actionError,
+  onRetry,
+  onDismissError,
   canRunGame,
   isGameOpened,
   getLauncherById,
@@ -495,6 +501,28 @@ export default function ModViewManage({
                       </Chip>
                     </div>
                   ))}
+                </div>
+              </div>
+            ) : null}
+
+            {actionError && !isDownloading && !isUninstalling ? (
+              <div className="flex flex-col items-start gap-1 bg-danger-50 p-4 rounded-lg max-w-[400px] text-danger-700 select-none">
+                <div className="flex items-center gap-1 font-semibold text-sm">
+                  <IconAlertSquareRounded size={18} />
+                  {actionError.action === "install"
+                    ? "Installation failed"
+                    : actionError.action === "update"
+                      ? "Update failed"
+                      : "Uninstall failed"}
+                </div>
+                <div className="w-full text-xs break-words">{actionError.message}</div>
+                <div className="flex gap-2 mt-1">
+                  <Button size="sm" color="danger" variant="solid" onPress={onRetry}>
+                    Retry
+                  </Button>
+                  <Button size="sm" variant="flat" onPress={onDismissError}>
+                    Dismiss
+                  </Button>
                 </div>
               </div>
             ) : null}

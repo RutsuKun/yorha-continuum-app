@@ -34,6 +34,13 @@ export interface DownloadProgress {
   total: string | null;
 }
 
+export interface ModActionError {
+  action: "install" | "uninstall" | "update";
+  manifest: Manifest;
+  variation: ModManifestVariation | null;
+  message: string;
+}
+
 const waitForNextFrame = () =>
   new Promise<void>((resolve) => {
     window.requestAnimationFrame(() => resolve());
@@ -48,6 +55,7 @@ interface IModView {
   openSettings: () => void;
   runGame: (launcher: string, extraLauncherArgs?: string[]) => void;
   playerInfo?: PlayerInfo;
+  isEasterEggActive: boolean;
 }
 
 export default function ModView({
@@ -59,6 +67,7 @@ export default function ModView({
   openSettings,
   runGame,
   playerInfo,
+  isEasterEggActive
 }: IModView) {
   const { ref, focusKey } = useFocusable({
     focusKey: `mod-view-${manifest.id}`,
@@ -81,6 +90,12 @@ export default function ModView({
   const [isUninstalling, setIsUninstalling] = useState(false);
   // const [isVerifying] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
+
+  const [actionError, setActionError] = useState<ModActionError | null>(null);
+
+  useEffect(() => {
+    setActionError(null);
+  }, [manifest.id]);
 
   const [release, setRelease] = useState<ManifestRelease | null>(null);
   const [launcherRelease, setLauncherRelease] = useState<ManifestRelease | null>(null);
@@ -200,6 +215,7 @@ export default function ModView({
       appConfig: AppConfig
     ) => {
       try {
+        setActionError(null);
         setLoading(true);
 
         if (action === "uninstall") {
@@ -227,7 +243,11 @@ export default function ModView({
         }
       } catch (error) {
         console.log("error", error, manifest);
+        const message =
+          error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
+        setActionError({ action, manifest, variation, message });
       } finally {
+        setDownloadProgress(null);
         setLoading(false);
         setIsDownloading(false);
         setIsUninstalling(false);
@@ -313,7 +333,7 @@ export default function ModView({
                 <ModViewManifestLinks manifest={manifest} />
               ) : null}
 
-              {import.meta.env.MODE !== "production" ? (
+              {import.meta.env.MODE !== "production" && isEasterEggActive ? (
                 <>
                   {installedMod ? (
                     <>
@@ -442,6 +462,18 @@ export default function ModView({
               isUninstalling={isUninstalling}
               isDownloading={isDownloading}
               downloadProgress={downloadProgress}
+              actionError={actionError}
+              onDismissError={() => setActionError(null)}
+              onRetry={() =>
+                actionError && appConfig
+                  ? void onAction(
+                      actionError.action,
+                      actionError.manifest,
+                      actionError.variation,
+                      appConfig
+                    )
+                  : undefined
+              }
               canRunGame={canRunGame}
               isGameOpened={isGameOpened}
               getLauncherById={getLauncherById}

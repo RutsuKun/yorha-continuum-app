@@ -768,6 +768,7 @@ export default function MainScreen() {
               openSettings={() => setCurrentSubTab("settings")}
               runGame={runGame}
               playerInfo={playerInfo}
+              isEasterEggActive={isEasterEggActive}
               key={`mod-view-${currentManifest.id}`}
             />
           ) : null}

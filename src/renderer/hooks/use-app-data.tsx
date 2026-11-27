@@ -747,6 +747,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         }
       } catch (error) {
         console.log("[UPDATE MOD] error", error);
+        throw error;
       }
 
       console.log("[UPDATE MOD] complete install");
@@ -837,6 +838,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         }
       } catch (error) {
         console.log("[UNINSTALL MOD] error", error);
+        throw error;
       }
 
       console.log("[UNINSTALL MOD] complete uninstall");
