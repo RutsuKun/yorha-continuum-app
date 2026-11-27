@@ -94,11 +94,13 @@ function guidFor(value) {
 }
 
 function iconConfiguration(platform, iconDirectory) {
+  const iconSvg = `${iconDirectory}/icon.svg`;
+
   if (platform === "win") {
     const icon = `${iconDirectory}/win/icon.ico`;
 
     return [
-      `--config.win.icon=${icon}`,
+      `--config.win.icon=${iconSvg}`,
       `--config.nsis.installerIcon=${icon}`,
       `--config.nsis.uninstallerIcon=${icon}`,
       `--config.nsis.installerSidebar=${iconDirectory}/installer-sidebar-image.bmp`,
@@ -107,8 +109,8 @@ function iconConfiguration(platform, iconDirectory) {
   }
 
   if (platform === "mac") {
-    return [`--config.mac.icon=${iconDirectory}/mac/icon.icns`];
+    return [`--config.mac.icon=${iconSvg}`];
   }
 
-  return [`--config.linux.icon=${iconDirectory}/png`];
+  return [`--config.linux.icon=${iconSvg}`];
 }
