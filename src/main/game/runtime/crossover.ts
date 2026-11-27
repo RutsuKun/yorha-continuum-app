@@ -2,12 +2,15 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { findExistingFile } from "./fileSystem";
 import type { CrossOverBottle } from "./types";
 import { inferWinePrefixFromPath, isCrossOverPrefix } from "./winePaths";
 
 export function findCrossOverWine(): string | null {
-  return findExistingFile([
+  return findCrossOverWineCandidates()[0] ?? null;
+}
+
+export function findCrossOverWineCandidates(): string[] {
+  const binaryCandidates = [
     "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine64",
     "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
     "/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/bin/wine64",
@@ -16,7 +19,22 @@ export function findCrossOverWine(): string | null {
     "/opt/cxoffice/bin/wine",
     "/opt/crossover/bin/wine64",
     "/opt/crossover/bin/wine",
-  ]);
+  ];
+
+  const results: string[] = [];
+  const seenDirs = new Set<string>();
+
+  for (const candidate of binaryCandidates) {
+    if (existsSync(candidate)) {
+      const dir = path.dirname(candidate);
+      if (!seenDirs.has(dir)) {
+        seenDirs.add(dir);
+        results.push(path.resolve(candidate));
+      }
+    }
+  }
+
+  return results;
 }
 
 export function resolveCrossOverBottle(
@@ -107,7 +125,7 @@ function withCrossOverGamePath(bottle: CrossOverBottle, selectedGamePath: string
   };
 }
 
-function listCrossOverBottles(): CrossOverBottle[] {
+export function listCrossOverBottles(): CrossOverBottle[] {
   return getCrossOverBottleRoots().flatMap((root) => {
     try {
       return readdirSync(root)
@@ -153,7 +171,7 @@ function getCrossOverBottleRoots(): string[] {
   return candidates.filter((candidate) => existsSync(candidate));
 }
 
-function getCrossOverNierGamePathCandidates(bottlePath: string): string[] {
+export function getCrossOverNierGamePathCandidates(bottlePath: string): string[] {
   return [
     path.join(
       bottlePath,
@@ -178,7 +196,7 @@ function getCrossOverNierGamePathCandidates(bottlePath: string): string[] {
   ];
 }
 
-function isPathInside(targetPath: string, parentPath: string): boolean {
+export function isPathInside(targetPath: string, parentPath: string): boolean {
   const relative = path.relative(path.resolve(parentPath), path.resolve(targetPath));
   return (
     relative === "" || (!!relative && !relative.startsWith("..") && !path.isAbsolute(relative))

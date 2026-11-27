@@ -33,17 +33,45 @@ export function inferSteamContext(gamePath: string): SteamContext | null {
 export function getProtonCompatDataPath(gamePath: string | null): string {
   const steamContext = gamePath ? inferSteamContext(gamePath) : null;
 
-  return (
-    process.env.STEAM_COMPAT_DATA_PATH ??
-    steamContext?.compatDataPath ??
-    path.join(
-      os.homedir(),
-      ".steam",
-      "steam",
+  if (process.env.STEAM_COMPAT_DATA_PATH) {
+    return process.env.STEAM_COMPAT_DATA_PATH;
+  }
+
+  if (steamContext?.compatDataPath) {
+    return steamContext.compatDataPath;
+  }
+
+  for (const root of getSteamRootCandidates()) {
+    const candidatePath = path.join(
+      root,
       "steamapps",
       "compatdata",
       NIER_AUTOMATA_STEAM_APP_ID
-    )
+    );
+    if (existsSync(candidatePath)) {
+      return candidatePath;
+    }
+  }
+
+  if (process.platform === "darwin") {
+    return path.join(
+      os.homedir(),
+      "Library",
+      "Application Support",
+      "Steam",
+      "steamapps",
+      "compatdata",
+      NIER_AUTOMATA_STEAM_APP_ID
+    );
+  }
+
+  return path.join(
+    os.homedir(),
+    ".steam",
+    "steam",
+    "steamapps",
+    "compatdata",
+    NIER_AUTOMATA_STEAM_APP_ID
   );
 }
 
@@ -57,14 +85,111 @@ export function getProtonSteamRoot(gamePath: string | null): string {
   );
 }
 
+export interface NotProtonCandidate {
+  runPath: string;
+  name: string;
+  build: string | null;
+}
+
+export interface ProtonCandidate {
+  protonPath: string;
+  name: string;
+  mtimeMs: number;
+}
+
+export function findProtonCandidatesList(
+  steamRoot?: string | null,
+  libraryRoot?: string | null
+): ProtonCandidate[] {
+  const searchDirs: string[] = [];
+  if (steamRoot) {
+    searchDirs.push(path.join(steamRoot, "compatibilitytools.d"));
+    searchDirs.push(path.join(steamRoot, "steamapps", "common"));
+  }
+  if (libraryRoot) {
+    searchDirs.push(path.join(libraryRoot, "steamapps", "common"));
+  }
+
+  for (const root of getSteamRootCandidates()) {
+    searchDirs.push(path.join(root, "compatibilitytools.d"));
+    searchDirs.push(path.join(root, "steamapps", "common"));
+  }
+
+  const uniqueDirs = [...new Set(searchDirs.map((d) => path.resolve(d)))];
+  const candidates: ProtonCandidate[] = [];
+  const seen = new Set<string>();
+
+  for (const parentDir of uniqueDirs) {
+    const list = findProtonCandidates(parentDir);
+    for (const c of list) {
+      const resolved = path.resolve(c.protonPath);
+      if (!seen.has(resolved)) {
+        seen.add(resolved);
+        candidates.push({
+          protonPath: resolved,
+          name: c.name,
+          mtimeMs: c.mtimeMs,
+        });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => {
+    if (b.mtimeMs !== a.mtimeMs) {
+      return b.mtimeMs - a.mtimeMs;
+    }
+    return b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: "base" });
+  });
+
+  return candidates;
+}
+
 export function findProtonPath(steamRoot: string, libraryRoot: string): string | null {
-  const candidates = [
-    ...findProtonCandidates(path.join(steamRoot, "compatibilitytools.d")),
-    ...findProtonCandidates(path.join(steamRoot, "steamapps", "common")),
-    ...findProtonCandidates(path.join(libraryRoot, "steamapps", "common")),
+  const candidates = findProtonCandidatesList(steamRoot, libraryRoot);
+  return candidates[0]?.protonPath ?? null;
+}
+
+export function findNotProtonCandidatesList(steamRoot?: string | null): NotProtonCandidate[] {
+  if (process.platform !== "darwin") {
+    return [];
+  }
+
+  const toolRoots: string[] = [
+    path.join(os.homedir(), "Library", "Application Support", "Steam", "compatibilitytools.d"),
   ];
 
-  return candidates[0] ?? null;
+  if (steamRoot) {
+    toolRoots.push(path.join(steamRoot, "compatibilitytools.d"));
+  }
+
+  for (const root of getSteamRootCandidates()) {
+    toolRoots.push(path.join(root, "compatibilitytools.d"));
+  }
+
+  const uniqueDirs = [...new Set(toolRoots.map((d) => path.resolve(d)))];
+  const candidates: NotProtonCandidate[] = [];
+  const seen = new Set<string>();
+
+  for (const parentDir of uniqueDirs) {
+    const list = findNotProtonCandidates(parentDir);
+    for (const c of list) {
+      const resolved = path.resolve(c.runPath);
+      if (!seen.has(resolved)) {
+        seen.add(resolved);
+        candidates.push({
+          runPath: resolved,
+          name: c.name,
+          build: c.build,
+        });
+      }
+    }
+  }
+
+  candidates.sort((a, b) =>
+    b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: "base" })
+  );
+
+  return candidates;
 }
 
 export function findNotProtonPath(
@@ -75,14 +200,7 @@ export function findNotProtonPath(
     return null;
   }
 
-  const toolRoots = [
-    path.join(steamRoot, "compatibilitytools.d"),
-    path.join(os.homedir(), "Library", "Application Support", "Steam", "compatibilitytools.d"),
-  ];
-  const candidates = [...new Set(toolRoots.map((toolRoot) => path.resolve(toolRoot)))].flatMap(
-    findNotProtonCandidates
-  );
-
+  const candidates = findNotProtonCandidatesList(steamRoot);
   const recordedBuild = compatDataPath ? readNotProtonBuild(compatDataPath) : null;
   const matchingCandidate = recordedBuild
     ? candidates.find((candidate) => candidate.build === recordedBuild)
@@ -118,7 +236,7 @@ function findSteamRootForLibrary(libraryRoot: string): string | null {
   return null;
 }
 
-function findProtonCandidates(parentDir: string): string[] {
+function findProtonCandidates(parentDir: string): ProtonCandidate[] {
   if (!existsSync(parentDir)) {
     return [];
   }
@@ -136,17 +254,17 @@ function findProtonCandidates(parentDir: string): string[] {
       .filter((entryPath) => path.basename(entryPath).toLowerCase().includes("proton"))
       .map((entryPath) => ({
         protonPath: path.join(entryPath, "proton"),
+        name: path.basename(entryPath),
         mtimeMs: statSync(entryPath).mtimeMs,
       }))
       .filter((candidate) => existsSync(candidate.protonPath))
-      .sort((a, b) => b.mtimeMs - a.mtimeMs)
-      .map((candidate) => candidate.protonPath);
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
   } catch {
     return [];
   }
 }
 
-function findNotProtonCandidates(parentDir: string): { runPath: string; build: string | null }[] {
+function findNotProtonCandidates(parentDir: string): NotProtonCandidate[] {
   if (!existsSync(parentDir)) {
     return [];
   }
@@ -157,6 +275,7 @@ function findNotProtonCandidates(parentDir: string): { runPath: string; build: s
       .filter((entryPath) => path.basename(entryPath).toLowerCase().startsWith("notproton"))
       .map((entryPath) => ({
         runPath: path.join(entryPath, "run"),
+        name: path.basename(entryPath),
         build: readNotProtonToolBuild(entryPath),
       }))
       .filter((candidate) => existsSync(candidate.runPath));

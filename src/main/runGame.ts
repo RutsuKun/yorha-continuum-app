@@ -4,11 +4,21 @@ import path from "node:path";
 
 import { detectWineAppDataPath, syncAppDataToWinePrefix } from "./game/runtime/appData";
 import { createWindowsLaunchCommand, createWineLaunchCommand } from "./game/runtime/commands";
-import { detectWineRuntime } from "./game/runtime/detection";
+import { detectWineRuntime, detectWineRuntimeCandidates } from "./game/runtime/detection";
 import type { RuntimeCommand, WineRuntimeInfo } from "./game/runtime/types";
+import {
+  detectGamePathForWineRuntime,
+  verifyGameInWineRuntime,
+} from "./game/runtime/verification";
 
 export type { RuntimeCommand, WineRuntimeInfo };
-export { detectWineAppDataPath, detectWineRuntime };
+export {
+  detectGamePathForWineRuntime,
+  detectWineAppDataPath,
+  detectWineRuntime,
+  detectWineRuntimeCandidates,
+  verifyGameInWineRuntime,
+};
 
 function formatWindowsLauncherArg(arg: string): string {
   if (arg.startsWith('"') && arg.endsWith('"')) {

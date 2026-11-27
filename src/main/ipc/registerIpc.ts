@@ -15,7 +15,14 @@ import { emitToAll } from "../events";
 import type { GameStatusMonitor } from "../game/statusMonitor";
 import { detectSteamGamePath } from "../game/steam";
 import { getOsType } from "../platform";
-import { detectWineAppDataPath, detectWineRuntime, runGame } from "../runGame";
+import {
+  detectGamePathForWineRuntime,
+  detectWineAppDataPath,
+  detectWineRuntime,
+  detectWineRuntimeCandidates,
+  runGame,
+  verifyGameInWineRuntime,
+} from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
 import type { WindowManager } from "../windows/windowManager";
 
@@ -388,6 +395,12 @@ export function registerIpc({
       }
       case "detect_wine_runtime":
         return detectWineRuntime(gameExePath, winePath);
+      case "detect_wine_candidates":
+        return detectWineRuntimeCandidates(gameExePath);
+      case "verify_game_in_wine_runtime":
+        return verifyGameInWineRuntime(gameExePath, winePath);
+      case "detect_game_path_for_wine_runtime":
+        return detectGamePathForWineRuntime(winePath);
       case "detect_wine_app_data_path":
         return detectWineAppDataPath(gameExePath, winePath);
       case "create_desktop_shortcut": {

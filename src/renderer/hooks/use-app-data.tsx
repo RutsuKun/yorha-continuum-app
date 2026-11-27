@@ -71,6 +71,11 @@ export type WineRuntimeInfo = {
   source: string | null;
 };
 
+export type WineSelectionState = {
+  isOpen: boolean;
+  candidates: WineRuntimeInfo[];
+};
+
 const createInitialConfig = (gamePath: string | null, winePath: string | null): AppConfig => ({
   currentTab: "browse",
   gamePath,
@@ -196,6 +201,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     label: null,
     source: null,
   });
+  const [wineSelection, setWineSelection] = useState<WineSelectionState>({
+    isOpen: false,
+    candidates: [],
+  });
   const [appConfig, setAppConfig] = useState<AppConfig>(null);
   const [initialization, setInitialization] = useState<{ inProgress: boolean; message: string }>({
     inProgress: false,
@@ -217,11 +226,38 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     setAppConfig(nextConfig);
   }, []);
 
+  const openWineSelectionModal = useCallback((candidates: WineRuntimeInfo[]) => {
+    setWineSelection({
+      isOpen: true,
+      candidates,
+    });
+  }, []);
+
+  const closeWineSelectionModal = useCallback(() => {
+    setWineSelection((prev) => ({
+      ...prev,
+      isOpen: false,
+    }));
+  }, []);
+
   const findGamePath = useCallback(async () => {
     const gamePath = (await invoke("detect_steam_game_path")) as string;
 
     return gamePath !== "null" ? gamePath : null;
   }, []);
+
+  const findWineCandidates = useCallback(
+    async (gamePath?: string | null): Promise<WineRuntimeInfo[]> => {
+      if (!core.isElectron()) {
+        return [];
+      }
+
+      return (await invoke("detect_wine_candidates", {
+        gameExePath: gamePath,
+      })) as WineRuntimeInfo[];
+    },
+    []
+  );
 
   const findWineRuntime = useCallback(
     async (gamePath?: string | null, winePath?: string | null): Promise<WineRuntimeInfo> => {
@@ -335,7 +371,18 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         parsedConfig.gameInstancesCount === undefined;
 
       if (shouldSaveNormalizedConfig) {
-        const runtime = shouldDetectWinePath ? await findWineRuntime(nextConfig.gamePath) : null;
+        let runtime: WineRuntimeInfo | null = null;
+        if (shouldDetectWinePath) {
+          const candidates = await findWineCandidates(nextConfig.gamePath);
+          if (candidates.length > 1) {
+            runtime = candidates[0];
+            openWineSelectionModal(candidates);
+          } else if (candidates.length === 1) {
+            runtime = candidates[0];
+          } else {
+            runtime = await findWineRuntime(nextConfig.gamePath);
+          }
+        }
 
         await saveAppConfig(nextAppConfigPath, {
           ...nextConfig,
@@ -350,7 +397,16 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         message: "Pre-configuration in progress",
       });
       const gamePath = await findGamePath();
-      const runtime = await findWineRuntime(gamePath);
+      const candidates = await findWineCandidates(gamePath);
+      let runtime: WineRuntimeInfo;
+      if (candidates.length > 1) {
+        runtime = candidates[0];
+        openWineSelectionModal(candidates);
+      } else if (candidates.length === 1) {
+        runtime = candidates[0];
+      } else {
+        runtime = await findWineRuntime(gamePath);
+      }
       await saveAppConfig(nextAppConfigPath, createInitialConfig(gamePath, runtime.path));
     }
 
@@ -360,7 +416,14 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         message: null,
       });
     }, 1500);
-  }, [findGamePath, findWineRuntime, manifests.length, saveAppConfig]);
+  }, [
+    findGamePath,
+    findWineCandidates,
+    findWineRuntime,
+    manifests.length,
+    openWineSelectionModal,
+    saveAppConfig,
+  ]);
 
   const setCurrentTab = useCallback(
     async (tab: string) => {
@@ -382,15 +445,155 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         return;
       }
 
-      const runtime = await findWineRuntime(path);
+      const candidates = await findWineCandidates(path);
+      let runtime: WineRuntimeInfo;
+      let shouldOpenModal = false;
+
+      if (candidates.length > 1) {
+        runtime = candidates[0];
+        shouldOpenModal = true;
+      } else if (candidates.length === 1) {
+        runtime = candidates[0];
+      } else {
+        runtime = await findWineRuntime(path);
+      }
+
+      const nextWineAppDataPath = (await invoke("detect_wine_app_data_path", {
+        gameExePath: path,
+        winePath: runtime.path,
+      })) as string | null;
+
       await saveAppConfig(appConfigPath, {
         ...appConfig,
         gamePath: path,
         winePath: runtime.path,
       });
       setWineRuntime(runtime);
+      setWineAppDataPath(nextWineAppDataPath);
+
+      if (shouldOpenModal) {
+        openWineSelectionModal(candidates);
+      }
+    },
+    [
+      appConfig,
+      appConfigPath,
+      findWineCandidates,
+      findWineRuntime,
+      openWineSelectionModal,
+      saveAppConfig,
+    ]
+  );
+
+  const setWinePath = useCallback(
+    async (path: string | null) => {
+      if (!appConfig || !appConfigPath) {
+        return;
+      }
+
+      let nextGamePath: string | null = null;
+      if (path) {
+        if (appConfig.gamePath) {
+          const verification = (await invoke("verify_game_in_wine_runtime", {
+            gameExePath: appConfig.gamePath,
+            winePath: path,
+          })) as { valid: boolean; error?: string };
+
+          if (verification.valid) {
+            nextGamePath = appConfig.gamePath;
+          }
+        }
+
+        if (!nextGamePath) {
+          const detected = (await invoke("detect_game_path_for_wine_runtime", {
+            winePath: path,
+          })) as string | null;
+
+          nextGamePath = detected && detected !== "null" ? detected : null;
+        }
+      }
+
+      const runtime = await findWineRuntime(nextGamePath, path);
+      const nextWineAppDataPath = (await invoke("detect_wine_app_data_path", {
+        gameExePath: nextGamePath,
+        winePath: path,
+      })) as string | null;
+
+      await saveAppConfig(appConfigPath, {
+        ...appConfig,
+        winePath: path,
+        gamePath: nextGamePath,
+      });
+
+      setWineRuntime(runtime);
+      setWineAppDataPath(nextWineAppDataPath);
+      setWineSelection((prev) => ({ ...prev, isOpen: false }));
     },
     [appConfig, appConfigPath, findWineRuntime, saveAppConfig]
+  );
+
+  const refreshWineAppDataPath = useCallback(
+    async (targetGamePath?: string | null, targetWinePath?: string | null) => {
+      if (!core.isElectron()) {
+        return null;
+      }
+
+      const currentGamePath =
+        targetGamePath !== undefined ? targetGamePath : (appConfig?.gamePath ?? null);
+      const currentWinePath =
+        targetWinePath !== undefined ? targetWinePath : (appConfig?.winePath ?? null);
+
+      if (!currentWinePath && !currentGamePath) {
+        setWineAppDataPath(null);
+        return null;
+      }
+
+      const nextWineAppDataPath = (await invoke("detect_wine_app_data_path", {
+        gameExePath: currentGamePath,
+        winePath: currentWinePath,
+      })) as string | null;
+
+      setWineAppDataPath(nextWineAppDataPath);
+      return nextWineAppDataPath;
+    },
+    [appConfig?.gamePath, appConfig?.winePath]
+  );
+
+  const detectWinePath = useCallback(
+    async (
+      targetGamePath?: string | null | { ignoreGamePath?: boolean },
+      options?: { ignoreGamePath?: boolean }
+    ): Promise<WineRuntimeInfo[]> => {
+      const opts =
+        typeof targetGamePath === "object" && targetGamePath !== null
+          ? targetGamePath
+          : options;
+      const explicitGamePath = typeof targetGamePath === "string" ? targetGamePath : null;
+
+      const shouldIgnoreGamePath = opts?.ignoreGamePath === true;
+      const gameExe = shouldIgnoreGamePath
+        ? null
+        : (explicitGamePath ?? appConfig?.gamePath ?? null);
+
+      const candidates = await findWineCandidates(gameExe);
+
+      if (candidates.length > 1) {
+        openWineSelectionModal(candidates);
+        return candidates;
+      }
+
+      if (candidates.length === 1) {
+        await setWinePath(candidates[0].path);
+        return candidates;
+      }
+
+      const fallbackRuntime = await findWineRuntime(gameExe);
+      if (fallbackRuntime.path) {
+        await setWinePath(fallbackRuntime.path);
+      }
+      return candidates;
+    },
+    [appConfig?.gamePath, findWineCandidates, openWineSelectionModal, setWinePath, findWineRuntime]
   );
 
   const setRunAllMods = useCallback(
@@ -883,7 +1086,12 @@ export default function useAppData({ init, manifests, launchers }: Props) {
   }, [init, onInit]);
 
   useEffect(() => {
-    if (!init || !core.isElectron() || !gamePath || !winePath) {
+    if (!init || !core.isElectron()) {
+      return;
+    }
+
+    if (!gamePath && !winePath) {
+      setWineAppDataPath(null);
       return;
     }
 
@@ -911,10 +1119,17 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       gamePath,
       winePath,
       wineRuntime,
+      wineSelection,
       initialization,
       setCurrentTab,
       setCurrentSubTab,
       setGamePath,
+      setWinePath,
+      refreshWineAppDataPath,
+      detectWinePath,
+      findWineCandidates,
+      openWineSelectionModal,
+      closeWineSelectionModal,
       setRunAllMods,
       setGameInstancesCount,
       detectGamePath,
@@ -930,17 +1145,24 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       appDataPath,
       wineAppDataPath,
       checkChecksumMod,
+      closeWineSelectionModal,
       currentTab,
       currentSubTab,
       detectGamePath,
+      detectWinePath,
+      findWineCandidates,
       gamePath,
       winePath,
+      wineSelection,
       getLauncherById,
       initialization,
       installMod,
       modsPath,
+      openWineSelectionModal,
+      refreshWineAppDataPath,
       setCurrentTab,
       setGamePath,
+      setWinePath,
       setRunAllMods,
       setGameInstancesCount,
       uninstallMod,

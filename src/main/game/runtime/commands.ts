@@ -114,16 +114,16 @@ function normalizeConfiguredWineRuntimePath(wineRuntimePath?: string | null): st
     : null;
 }
 
-function isProtonRuntimePath(runtimePath: string): boolean {
+export function isProtonRuntimePath(runtimePath: string): boolean {
   return path.basename(runtimePath).toLowerCase() === "proton";
 }
 
-function isCrossOverRuntimePath(runtimePath: string): boolean {
+export function isCrossOverRuntimePath(runtimePath: string): boolean {
   const normalized = runtimePath.toLowerCase();
   return normalized.includes("crossover") || normalized.includes(`${path.sep}cxoffice${path.sep}`);
 }
 
-function isNotProtonRuntimePath(runtimePath: string): boolean {
+export function isNotProtonRuntimePath(runtimePath: string): boolean {
   const normalized = runtimePath.toLowerCase();
   const toolDirectory = path.dirname(normalized);
   return (

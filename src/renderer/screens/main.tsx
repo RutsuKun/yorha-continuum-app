@@ -6,6 +6,7 @@ import ModView from "@components/mod-view";
 import Settings from "@components/settings";
 import SpatialButton from "@components/spatial-button";
 import SpatialModal from "@components/spatial-modal";
+import WineSelectionModal from "@components/wine-selection-modal";
 import { appWindow, core, windows } from "@electron/api";
 import { invoke } from "@electron/core";
 import { listen, UnlistenFn } from "@electron/event";
@@ -52,6 +53,9 @@ export default function MainScreen() {
     modsPath,
     gamePath,
     winePath,
+    wineSelection,
+    setWinePath,
+    closeWineSelectionModal,
     initialization,
     getLauncherById,
   } = useAppContext();
@@ -809,6 +813,23 @@ export default function MainScreen() {
           )}
         </ModalContent>
       </SpatialModal>
+
+      {/* WINE SELECTION MODAL */}
+      <WineSelectionModal
+        isOpen={wineSelection.isOpen}
+        candidates={wineSelection.candidates}
+        currentWinePath={winePath}
+        onSelect={(candidate) => {
+          if (candidate.path) {
+            setWinePath(candidate.path).catch((error) => {
+              toast.error(
+                error instanceof Error ? error.message : "Wine runtime verification failed"
+              );
+            });
+          }
+        }}
+        onClose={closeWineSelectionModal}
+      />
     </>
   );
 }

@@ -8,17 +8,17 @@ import {
   IconCopy,
   IconDeviceGamepad2,
   IconEyeFilled,
-  IconFilePencil,
-  IconFileSearch,
   IconFolderOpen,
   IconGitBranch,
   IconGitMerge,
   IconLink,
   IconMinus,
   IconPackage,
+  IconPencil,
   IconPlus,
   IconPuzzle,
   IconRocket,
+  IconSearch,
   IconTerminal2,
   IconToggleLeft,
   IconToggleRightFilled,
@@ -196,7 +196,7 @@ function InstalledItemList({
               <span className="overflow-hidden font-bold text-sm text-ellipsis whitespace-nowrap">
                 {item.name}
               </span>
-              <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] uppercase shrink-0">
+              <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] leading-none uppercase shrink-0">
                 v{item.version}
               </span>
             </div>
@@ -225,6 +225,9 @@ export default function Settings({ isEasterEggActive }: ISettings) {
     wineAppDataPath,
     wineRuntime,
     setGamePath,
+    setWinePath,
+    refreshWineAppDataPath,
+    detectWinePath,
     setRunAllMods,
     setGameInstancesCount,
     detectGamePath,
@@ -233,12 +236,16 @@ export default function Settings({ isEasterEggActive }: ISettings) {
   const gameInstancesCount = appConfig?.gameInstancesCount ?? 1;
 
   const [isDetectingGamePath, setIsDetectingGamePath] = useState(false);
+  const [isDetectingWinePath, setIsDetectingWinePath] = useState(false);
   const [environmentInfo, setEnvironmentInfo] = useState<EnvironmentInfo | null | undefined>(
     undefined
   );
+
+  useEffect(() => {
+    void refreshWineAppDataPath();
+  }, [winePath, gamePath, refreshWineAppDataPath]);
   const wineRuntimePath = winePath ?? null;
-  const hasWineConfiguration =
-    wineRuntime.source !== "native" && (Boolean(wineRuntimePath) || Boolean(wineRuntime.source));
+  const hasWineConfiguration = wineRuntime.source !== "native";
   const wineRuntimeLabel =
     wineRuntimePath && wineRuntime.label && wineRuntime.label !== "Windows"
       ? `${wineRuntime.label} Path`
@@ -361,6 +368,38 @@ export default function Settings({ isEasterEggActive }: ISettings) {
       setIsDetectingGamePath(false);
     }
   }, [detectGamePath]);
+
+  const openWineFileDialog = useCallback(async () => {
+    const selected = (await dialog.open({
+      title: "Select Wine executable",
+      directory: false,
+      multiple: false,
+    })) as string | null;
+
+    if (selected) {
+      await setWinePath(selected);
+      toast.success("Wine runtime updated");
+    }
+  }, [setWinePath]);
+
+  const autoDetectWinePath = useCallback(async () => {
+    setIsDetectingWinePath(true);
+
+    try {
+      const candidates = await detectWinePath({ ignoreGamePath: true });
+
+      if (candidates.length === 1) {
+        toast.success(`Wine runtime detected: ${candidates[0].label ?? candidates[0].path}`);
+      } else if (candidates.length === 0) {
+        toast.info("No Wine runtime detected");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(error instanceof Error ? error.message : "Could not auto-detect Wine runtime");
+    } finally {
+      setIsDetectingWinePath(false);
+    }
+  }, [detectWinePath]);
 
   return (
     <div className="flex flex-col gap-4 w-full max-w-[760px]">
@@ -490,18 +529,20 @@ export default function Settings({ isEasterEggActive }: ISettings) {
             icon={<IconFolderOpen size={20} />}
             title={wineAppDataPath ?? undefined}
             actions={
-              <Button
-                className={iconButtonClassName}
-                size="lg"
-                isIconOnly
-                radius="sm"
-                title="Open Wine app data folder"
-                aria-label="Open Wine app data folder"
-                isDisabled={!wineAppDataPath}
-                onPress={() => invoke("open_folder", { path: wineAppDataPath })}
-              >
-                <IconEyeFilled size={24} />
-              </Button>
+              <>
+                <Button
+                  className={iconButtonClassName}
+                  size="lg"
+                  isIconOnly
+                  radius="sm"
+                  title="Open Wine app data folder"
+                  aria-label="Open Wine app data folder"
+                  isDisabled={!wineAppDataPath}
+                  onPress={() => invoke("open_folder", { path: wineAppDataPath })}
+                >
+                  <IconEyeFilled size={24} />
+                </Button>
+              </>
             }
           />
         ) : null}
@@ -526,7 +567,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                 isDisabled={isDetectingGamePath}
                 onPress={autoDetectGamePath}
               >
-                <IconFileSearch size={24} />
+                <IconSearch size={24} />
               </Button>
               <Button
                 className={iconButtonClassName}
@@ -537,7 +578,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                 aria-label="Select game executable"
                 onPress={openFileDialog}
               >
-                <IconFilePencil size={24} />
+                <IconPencil size={24} />
               </Button>
             </>
           }
@@ -552,7 +593,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                   {wineRuntimePath ?? <EmptyValue>Not detected</EmptyValue>}
                 </span>
                 {wineRuntimePath && wineRuntime.source ? (
-                  <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] uppercase shrink-0">
+                  <span className="bg-dark/10 px-2 py-0.5 rounded-full font-bold text-[11px] leading-none uppercase shrink-0">
                     {wineRuntime.source}
                   </span>
                 ) : null}
@@ -565,6 +606,34 @@ export default function Settings({ isEasterEggActive }: ISettings) {
                   ? `${wineRuntimePath} (${wineRuntime.source})`
                   : wineRuntimePath
                 : undefined
+            }
+            actions={
+              <>
+                <Button
+                  className={iconButtonClassName}
+                  size="lg"
+                  isIconOnly
+                  radius="sm"
+                  title="Auto-detect Wine runtime"
+                  aria-label="Auto-detect Wine runtime"
+                  isLoading={isDetectingWinePath}
+                  isDisabled={isDetectingWinePath}
+                  onPress={autoDetectWinePath}
+                >
+                  <IconSearch size={24} />
+                </Button>
+                <Button
+                  className={iconButtonClassName}
+                  size="lg"
+                  isIconOnly
+                  radius="sm"
+                  title="Select Wine executable"
+                  aria-label="Select Wine executable"
+                  onPress={openWineFileDialog}
+                >
+                  <IconPencil size={24} />
+                </Button>
+              </>
             }
           />
         ) : null}

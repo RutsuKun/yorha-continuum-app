@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import path from "node:path";
 import { promisify } from "node:util";
 
 export type GameStatus = "opened" | "closed";
@@ -53,7 +52,7 @@ export class GameStatusMonitor {
   }
 
   // @ts-ignore
-  async isGameOpened(gameExePath?: string | null, _winePath?: string | null): Promise<boolean> {
+  async isGameOpened(_gameExePath?: string | null, _winePath?: string | null): Promise<boolean> {
     try {
       // if (gameExePath !== undefined) {
       //   this.gameExePath = gameExePath;
