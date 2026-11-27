@@ -378,7 +378,6 @@ export default function Settings({ isEasterEggActive }: ISettings) {
 
     if (selected) {
       await setWinePath(selected);
-      toast.success("Wine runtime updated");
     }
   }, [setWinePath]);
 

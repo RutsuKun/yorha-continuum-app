@@ -440,7 +440,8 @@ export default function useAppData({ init, manifests, launchers }: Props) {
   );
 
   const setGamePath = useCallback(
-    async (path: string) => {
+    async (path: string, options: { showSuccessToast?: boolean } = {}) => {
+      const showSuccessToast = options.showSuccessToast ?? true;
       if (!appConfig || !appConfigPath) {
         return;
       }
@@ -471,6 +472,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       setWineRuntime(runtime);
       setWineAppDataPath(nextWineAppDataPath);
 
+      if (showSuccessToast) {
+        toast.success("Game path updated");
+      }
+
       if (shouldOpenModal) {
         openWineSelectionModal(candidates);
       }
@@ -486,7 +491,8 @@ export default function useAppData({ init, manifests, launchers }: Props) {
   );
 
   const setWinePath = useCallback(
-    async (path: string | null) => {
+    async (path: string | null, options: { showSuccessToast?: boolean } = {}) => {
+      const showSuccessToast = options.showSuccessToast ?? true;
       if (!appConfig || !appConfigPath) {
         return;
       }
@@ -528,6 +534,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       setWineRuntime(runtime);
       setWineAppDataPath(nextWineAppDataPath);
       setWineSelection((prev) => ({ ...prev, isOpen: false }));
+
+      if (showSuccessToast) {
+        toast.success("Wine runtime updated");
+      }
     },
     [appConfig, appConfigPath, findWineRuntime, saveAppConfig]
   );
@@ -583,13 +593,13 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       }
 
       if (candidates.length === 1) {
-        await setWinePath(candidates[0].path);
+        await setWinePath(candidates[0].path, { showSuccessToast: false });
         return candidates;
       }
 
       const fallbackRuntime = await findWineRuntime(gameExe);
       if (fallbackRuntime.path) {
-        await setWinePath(fallbackRuntime.path);
+        await setWinePath(fallbackRuntime.path, { showSuccessToast: false });
       }
       return candidates;
     },
@@ -630,7 +640,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
     const gamePath = await findGamePath();
 
     if (gamePath) {
-      await setGamePath(gamePath);
+      await setGamePath(gamePath, { showSuccessToast: false });
     }
 
     return gamePath;
