@@ -119,6 +119,10 @@
         "to": "icons-beta"
       },
       {
+        "from": "build/icons-dev",
+        "to": "icons-dev"
+      },
+      {
         "from": "build/nams-icons",
         "to": "nams-icons"
       }

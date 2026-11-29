@@ -61,7 +61,9 @@ function bootstrap(): void {
   console.info("[APP] aaaaaaaaaa:", app.getPath("userData"));
 
   if (!app.isPackaged && process.platform === "darwin") {
-    app.dock?.setIcon(path.join(__dirname, "../../build/icons/png/128x128.png"));
+    app.dock?.setIcon(
+      path.join(__dirname, "../../build", runtimeReleaseProfile.iconDirectory, "png/128x128.png")
+    );
   }
 
   gameStatusMonitor = new GameStatusMonitor({
