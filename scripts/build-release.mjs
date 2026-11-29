@@ -65,6 +65,8 @@ run(process.execPath, [
 
 if (platform === "mac") {
   run(npmCommand, ["run", "sparkle:appcast"]);
+} else {
+  run(npmCommand, ["run", "update:latest-yaml"]);
 }
 
 function run(command, args) {

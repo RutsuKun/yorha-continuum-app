@@ -24,30 +24,69 @@ const appcasts = [
   }
 ];
 
+import { extractChangelogForVersion, getChangelogForVersion } from "./changelog.mjs";
+
+export { extractChangelogForVersion };
+
+export function updateAppcastXml(xmlContent, version, changelog) {
+  const itemMatches = [...xmlContent.matchAll(/<item>[\s\S]*?<\/item>/g)];
+  const totalItems = itemMatches.length;
+
+  const itemRegex = /<item>([\s\S]*?)<\/item>/g;
+
+  return xmlContent.replace(itemRegex, (fullItem, itemInner) => {
+    let updated = itemInner;
+
+    // Remove any existing criticalUpdate tag
+    updated = updated.replace(
+      /[ \t]*<sparkle:criticalUpdate(?:\s[^>]*?)?(?:\/|>[^]*?<\/sparkle:criticalUpdate>)[ \t]*\r?\n?/g,
+      ""
+    );
+
+    // Determine if this item corresponds to the current version being released
+    const cleanVersion = version.trim().replace(/^v/, "");
+    const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const isCurrentVersion =
+      totalItems === 1 ||
+      new RegExp(`<sparkle:version>\\s*v?${escapedVersion}\\s*<\\/sparkle:version>`, "i").test(updated) ||
+      new RegExp(`<sparkle:shortVersionString>\\s*v?${escapedVersion}\\s*<\\/sparkle:shortVersionString>`, "i").test(
+        updated
+      ) ||
+      new RegExp(`<title>[^<]*\\b${escapedVersion}\\b[^<]*<\\/title>`, "i").test(updated);
+
+    // Remove any existing description
+    updated = updated.replace(/[ \t]*<description(?:\s[^>]*?)?>[\s\S]*?<\/description>[ \t]*\r?\n?/g, "");
+    // Remove any existing releaseNotesLink
+    updated = updated.replace(
+      /[ \t]*<sparkle:releaseNotesLink(?:\s[^>]*?)?>[\s\S]*?<\/sparkle:releaseNotesLink>[ \t]*\r?\n?/g,
+      ""
+    );
+
+    // Construct tags to inject
+    let tagsToAdd = "            <sparkle:criticalUpdate>true</sparkle:criticalUpdate>\n";
+    if (isCurrentVersion && changelog) {
+      const cdata =
+        changelog.startsWith("<![CDATA[") && changelog.endsWith("]]>")
+          ? changelog
+          : `<![CDATA[${changelog.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`;
+      tagsToAdd += `            <description sparkle:format="markdown">${cdata}</description>\n`;
+    }
+
+    if (/<enclosure/i.test(updated)) {
+      updated = updated.replace(/([ \t]*<enclosure)/i, `${tagsToAdd}$1`);
+    } else {
+      updated = `${updated.trimEnd()}\n${tagsToAdd}        `;
+    }
+
+    return `<item>${updated}</item>`;
+  });
+}
+
 async function linkOrCopy(sourcePath, targetPath) {
   try {
     await fs.link(sourcePath, targetPath);
   } catch {
     await fs.copyFile(sourcePath, targetPath);
-  }
-}
-
-async function addCompanionReleaseNotes(archiveName, tempDir, inputNames) {
-  const parsedArchive = path.parse(archiveName);
-
-  for (const extension of [".html", ".md"]) {
-    const fileName = `${parsedArchive.name}${extension}`;
-    const sourcePath = path.join(appDistDir, fileName);
-    const targetPath = path.join(tempDir, fileName);
-
-    try {
-      await fs.access(sourcePath);
-    } catch {
-      continue;
-    }
-
-    await linkOrCopy(sourcePath, targetPath);
-    inputNames.add(fileName);
   }
 }
 
@@ -82,7 +121,7 @@ async function copyGeneratedFiles(tempDir, generatedAppcastPath, inputNames) {
   }
 }
 
-async function generateForArch({ arch, fileName, matches }, archiveNames) {
+async function generateForArch({ arch, fileName, matches }, archiveNames, changelog) {
   const matchingArchives = archiveNames.filter(matches);
 
   if (matchingArchives.length === 0) {
@@ -98,7 +137,6 @@ async function generateForArch({ arch, fileName, matches }, archiveNames) {
     for (const archiveName of matchingArchives) {
       await linkOrCopy(path.join(appDistDir, archiveName), path.join(tempDir, archiveName));
       inputNames.add(archiveName);
-      await addCompanionReleaseNotes(archiveName, tempDir, inputNames);
     }
 
     const downloadUrlPrefix = `https://launcher-updates.yasupa.de/${channel}/mac/`;
@@ -117,7 +155,10 @@ async function generateForArch({ arch, fileName, matches }, archiveNames) {
     }
 
     const generatedAppcastPath = await findGeneratedAppcast(tempDir);
-    await fs.copyFile(generatedAppcastPath, path.join(appDistDir, fileName));
+    const generatedXml = await fs.readFile(generatedAppcastPath, "utf8");
+    const updatedXml = updateAppcastXml(generatedXml, appVersion, changelog);
+
+    await fs.writeFile(path.join(appDistDir, fileName), updatedXml, "utf8");
     await copyGeneratedFiles(tempDir, generatedAppcastPath, inputNames);
 
     console.log(`[Sparkle] Generated ${fileName} for ${arch}.`);
@@ -141,12 +182,16 @@ async function main() {
     throw new Error("app-dist was not found. Run `npm run dist:mac` first.");
   });
 
+  const { markdown: changelog } = await getChangelogForVersion(rootDir, appVersion);
+
   const appDistEntries = await fs.readdir(appDistDir, { withFileTypes: true });
-  const archiveNames = appDistEntries.filter((entry) => entry.isFile() && entry.name.endsWith(".dmg")).map((entry) => entry.name);
+  const archiveNames = appDistEntries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".dmg"))
+    .map((entry) => entry.name);
   const generatedAppcasts = [];
 
   for (const appcast of appcasts) {
-    if (await generateForArch(appcast, archiveNames)) {
+    if (await generateForArch(appcast, archiveNames, changelog)) {
       generatedAppcasts.push(appcast.fileName);
     }
   }
@@ -158,7 +203,9 @@ async function main() {
   console.log(`[Sparkle] Appcast generation complete: ${generatedAppcasts.join(", ")}.`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
