@@ -30,6 +30,6 @@
     "electronAppDataDirectory": "yorha-continuum-app-dev-core",
     "updateUrl": "https://launcher-updates.yasupa.de/dev/{platform}/",
     "artifactPrefix": "yorha-continuum-dev",
-    "iconDirectory": "icons"
+    "iconDirectory": "icons-dev"
   }
 ]
