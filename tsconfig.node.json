@@ -4,20 +4,17 @@
     "electron.vite.config.*",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/renderer/release-profiles.ts",
     "src/types/**/*",
     "src/**/*.d.ts"
   ],
   "compilerOptions": {
     "composite": true,
-    "baseUrl": ".",
-    "types": ["electron-vite/node"],
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.node.tsbuildinfo",
     "paths": {
-      "@/*": ["src/*"],
-      "@main/*": ["src/main/*"],
-      "@preload/*": ["src/preload/*"],
-      "@shared/*": ["src/types/*"]
-    },
-    "ignoreDeprecations": "6.0"
+      "@/*": ["./src/*"],
+      "@main/*": ["./src/main/*"],
+      "@preload/*": ["./src/preload/*"],
+      "@shared/*": ["./src/types/*"]
+    }
   }
 }

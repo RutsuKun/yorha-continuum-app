@@ -3,25 +3,24 @@
   "include": ["src/renderer/**/*", "src/types/**/*", "src/**/*.d.ts"],
   "compilerOptions": {
     "composite": true,
-    "baseUrl": ".",
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.web.tsbuildinfo",
     "jsx": "react-jsx",
     "strict": false,
     "noImplicitReturns": false,
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "paths": {
-      "@/*": ["src/*"],
-      "@renderer/*": ["src/renderer/*"],
-      "@assets/*": ["src/renderer/assets/*"],
-      "@components/*": ["src/renderer/components/*"],
-      "@config": ["src/renderer/config.ts"],
-      "@electron/*": ["src/renderer/electron/*"],
-      "@hooks/*": ["src/renderer/hooks/*"],
-      "@screens/*": ["src/renderer/screens/*"],
-      "@services/*": ["src/renderer/services/*"],
-      "@shared/*": ["src/types/*"],
-      "@styles/*": ["src/renderer/styles/*"],
-      "@utils/*": ["src/renderer/utils/*"]
-    },
-    "ignoreDeprecations": "6.0"
+      "@/*": ["./src/*"],
+      "@renderer/*": ["./src/renderer/*"],
+      "@assets/*": ["./src/renderer/assets/*"],
+      "@components/*": ["./src/renderer/components/*"],
+      "@config": ["./src/renderer/config.ts"],
+      "@electron/*": ["./src/renderer/electron/*"],
+      "@hooks/*": ["./src/renderer/hooks/*"],
+      "@screens/*": ["./src/renderer/screens/*"],
+      "@services/*": ["./src/renderer/services/*"],
+      "@shared/*": ["./src/types/*"],
+      "@styles/*": ["./src/renderer/styles/*"],
+      "@utils/*": ["./src/renderer/utils/*"]
+    }
   }
 }

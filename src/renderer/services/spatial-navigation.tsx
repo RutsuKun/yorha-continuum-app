@@ -140,7 +140,7 @@ type InputMode = "pointer" | "spatial";
 
 export function useSpatialNavigation() {
   const modeRef = useRef<InputMode>(null);
-  const frameRef = useRef<number>();
+  const frameRef = useRef<number | undefined>(undefined);
   const lastMoveRef = useRef(0);
   const prevButtonsRef = useRef<boolean[]>([]);
   const isWindowActiveRef = useRef(isWindowActiveAndFocused());

@@ -13,7 +13,7 @@ import debounce from "../utils/debounce";
 export default function SplashScreen() {
   const appVersion = typeof APP_VERSION !== "undefined" ? APP_VERSION : undefined;
   const [isUpdateWindowReady, setIsUpdateWindowReady] = useState(false);
-  const updateShowTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const updateShowTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const updateWindowPreparationRef = useRef(0);
 
   const { status, progress, info, check, download, install } = useUpdater();
