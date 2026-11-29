@@ -70,7 +70,9 @@ export default function ModViewManifestLinks({ manifest }: Props) {
             icon={getIconByName(link.icon)}
             name={link.name}
             onPress={() => (link.type === "link" ? openLinkInBrowser(link.link) : onInfoOpen())}
-            key={link.name || link.link || link.icon || link.type}
+            key={
+              link.name || (link.type === "link" ? link.link : link.modal) || link.icon || link.type
+            }
             focusKey={`mod-manifest-link-${index}`}
           />
         ))}

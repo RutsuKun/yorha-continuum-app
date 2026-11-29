@@ -250,18 +250,16 @@ export function detectWinePrefix(
     }
 
     const steamContext = inferSteamContext(gamePath);
-    const notProtonPath = steamContext
-      ? findNotProtonPath(steamContext.steamRoot, steamContext.compatDataPath)
-      : null;
-    if (notProtonPath) {
-      return path.join(steamContext.compatDataPath, "pfx");
-    }
+    if (steamContext) {
+      const notProtonPath = findNotProtonPath(steamContext.steamRoot, steamContext.compatDataPath);
+      if (notProtonPath) {
+        return path.join(steamContext.compatDataPath, "pfx");
+      }
 
-    const protonPath = steamContext
-      ? findProtonPath(steamContext.steamRoot, steamContext.libraryRoot)
-      : null;
-    if (protonPath) {
-      return path.join(getProtonCompatDataPath(gamePath), "pfx");
+      const protonPath = findProtonPath(steamContext.steamRoot, steamContext.libraryRoot);
+      if (protonPath) {
+        return path.join(getProtonCompatDataPath(gamePath), "pfx");
+      }
     }
   }
 

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { app } from "electron";
 
-import { ReleaseProfile } from "@/renderer/release-profiles";
+import type { ReleaseProfile } from "@/types/release";
 
 type Platform = "win32" | "darwin" | "linux";
 

@@ -197,7 +197,7 @@ export function detectGamePathForWineRuntime(winePath?: string | null): string |
 
   // 3. Plain Wine runtime
   const prefixes = [process.env.WINEPREFIX, path.join(os.homedir(), ".wine")].filter(
-    (p): p is string => Boolean(p) && existsSync(p)
+    (p): p is string => typeof p === "string" && existsSync(p)
   );
 
   for (const prefix of prefixes) {

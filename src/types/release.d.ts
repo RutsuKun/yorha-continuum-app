@@ -1,4 +1,14 @@
-import type { ReleaseProfile } from "@/renderer/release-profiles";
+export interface ReleaseProfile {
+  channel: string;
+  appId: string;
+  appName: string;
+  productName: string;
+  appDataDirectory: string;
+  electronAppDataDirectory: string;
+  updateUrl: string;
+  artifactPrefix: string;
+  iconDirectory: string;
+}
 
 declare global {
   type AppReleasePlatform = "win" | "mac" | "linux";
@@ -56,4 +66,4 @@ declare global {
   }
 }
 
-export type { AppReleaseChannel, AppReleasePlatform };
+export type { AppReleaseChannel, AppReleasePlatform, ReleaseProfile };

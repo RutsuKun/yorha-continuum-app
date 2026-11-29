@@ -1,16 +1,8 @@
+import type { ReleaseProfile } from "@/types/release";
+
 import profileDefinitions from "../../release-profiles.json";
 
-export interface ReleaseProfile {
-  channel: string;
-  appId: string;
-  appName: string;
-  productName: string;
-  appDataDirectory: string;
-  electronAppDataDirectory: string;
-  updateUrl: string;
-  artifactPrefix: string;
-  iconDirectory: string;
-}
+export type { ReleaseProfile };
 
 export const getAppPlatform = () => {
   return APP_RELEASE_PLATFORM ?? null;
