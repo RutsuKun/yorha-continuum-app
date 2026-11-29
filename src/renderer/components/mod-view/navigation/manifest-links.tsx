@@ -63,14 +63,14 @@ export default function ModViewManifestLinks({ manifest }: Props) {
   };
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <div className="flex justify-start items-center gap-2 mt-4 pl-1 w-auto" ref={ref}>
         {manifest.links.map((link, index) => (
           <ModViewManifestLink
             icon={getIconByName(link.icon)}
             name={link.name}
             onPress={() => (link.type === "link" ? openLinkInBrowser(link.link) : onInfoOpen())}
-            key={index}
+            key={link.name || link.link || link.icon || link.type}
             focusKey={`mod-manifest-link-${index}`}
           />
         ))}
@@ -97,6 +97,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
           {() => (
             <ModalBody
               className="gap-2 p-4 pt-2"
+              // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml
               dangerouslySetInnerHTML={{
                 __html: manifest.links.find((link) => link.type === "modal")?.modal,
               }}
@@ -104,7 +105,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
           )}
         </ModalContent>
       </SpatialModal>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }
 

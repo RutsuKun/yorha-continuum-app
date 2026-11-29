@@ -318,7 +318,7 @@ export default function ModView({
   // const imageVideo = manifest.images.find((i) => i.type === "background-video");
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <section className="mod-view" style={style} ref={ref}>
         {currentSubTab === "mod" ? (
           <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_auto] w-full">
@@ -489,7 +489,10 @@ export default function ModView({
         {currentSubTab === "videos" ? (
           <div className="flex-col flex-1 items-start w-full overflow-auto select-none">
             {manifest.assets.videos.map((video, index) => (
-              <div className="relative mb-4 rounded-xl w-full h-auto" key={"asset-video-" + index}>
+              <div
+                className="relative mb-4 rounded-xl w-full h-auto"
+                key={video.url || `asset-video-${video.name || index}`}
+              >
                 <h3 className="text-light asset-name">{video.name}</h3>
 
                 {video.description ? (
@@ -507,6 +510,7 @@ export default function ModView({
                     frameBorder="0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     referrerPolicy="strict-origin-when-cross-origin"
+                    // eslint-disable-next-line @eslint-react/dom-no-unsafe-iframe-sandbox
                     sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-popups-to-escape-sandbox"
                     allowFullScreen
                   />
@@ -516,6 +520,6 @@ export default function ModView({
           </div>
         ) : null}
       </section>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }

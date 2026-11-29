@@ -371,7 +371,7 @@ export default function SpatialModal({
   );
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <Modal
         {...props}
         data-spatial-modal={focusKey}
@@ -384,6 +384,6 @@ export default function SpatialModal({
       >
         {children}
       </Modal>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }

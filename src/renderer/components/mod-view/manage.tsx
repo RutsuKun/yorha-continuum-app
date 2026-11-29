@@ -422,7 +422,7 @@ export default function ModViewManage({
   ]);
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <div className="flex flex-1 justify-between items-end gap-2 w-full" ref={ref}>
         {manifest ? (
           <div className="flex flex-wrap items-end gap-2">
@@ -655,6 +655,6 @@ export default function ModViewManage({
           </div>
         ) : null}
       </div>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }

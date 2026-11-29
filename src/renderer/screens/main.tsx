@@ -34,11 +34,7 @@ import { useAppContext } from "../hooks/use-context";
 
 export default function MainScreen() {
   const mainRef = useRef<ElectronWindow | null>(null);
-  const isWindowActiveRef = useRef(
-    typeof document === "undefined"
-      ? true
-      : document.visibilityState === "visible" && document.hasFocus()
-  );
+  const isWindowActiveRef = useRef(true);
   const appVersion = typeof APP_VERSION !== "undefined" ? APP_VERSION : undefined;
 
   const {

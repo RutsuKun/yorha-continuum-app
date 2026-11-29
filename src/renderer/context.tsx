@@ -45,5 +45,5 @@ export default function AppContextProvider({ children }: Props) {
     [gamepad, manifests, manifestsState, launchers, fetchManifests, appData]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <AppContext value={value}>{children}</AppContext>;
 }

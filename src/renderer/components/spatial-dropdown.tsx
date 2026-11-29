@@ -15,8 +15,8 @@ import {
   ReactElement,
   ReactNode,
   type Ref,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useMemo,
@@ -39,7 +39,7 @@ interface SpatialDropdownContextValue {
 const SpatialDropdownContext = createContext<SpatialDropdownContextValue | null>(null);
 
 const useSpatialDropdownContext = () => {
-  const context = useContext(SpatialDropdownContext);
+  const context = use(SpatialDropdownContext);
 
   if (!context) {
     throw new Error("SpatialDropdown components must be rendered inside <SpatialDropdown />");
@@ -204,11 +204,11 @@ export function SpatialDropdown({
   );
 
   return (
-    <SpatialDropdownContext.Provider value={context}>
+    <SpatialDropdownContext value={context}>
       <Dropdown {...props} isOpen={isOpen} onOpenChange={setOpen}>
         {children}
       </Dropdown>
-    </SpatialDropdownContext.Provider>
+    </SpatialDropdownContext>
   );
 }
 

@@ -140,9 +140,9 @@ type InputMode = "pointer" | "spatial";
 
 export function useSpatialNavigation() {
   const modeRef = useRef<InputMode>(null);
-  const frame = useRef<number>();
-  const lastMove = useRef(0);
-  const prevButtons = useRef<boolean[]>([]);
+  const frameRef = useRef<number>();
+  const lastMoveRef = useRef(0);
+  const prevButtonsRef = useRef<boolean[]>([]);
   const isWindowActiveRef = useRef(isWindowActiveAndFocused());
 
   const { gamepad, setGamepad } = useAppContext();
@@ -316,22 +316,22 @@ export function useSpatialNavigation() {
   useLayoutEffect(() => {
     const loop = () => {
       if (!isWindowActiveRef.current) {
-        prevButtons.current = [];
-        frame.current = requestAnimationFrame(loop);
+        prevButtonsRef.current = [];
+        frameRef.current = requestAnimationFrame(loop);
         return;
       }
 
       const gamepads = navigator.getGamepads();
 
       if (!gamepads) {
-        frame.current = requestAnimationFrame(loop);
+        frameRef.current = requestAnimationFrame(loop);
         return;
       }
 
       const gp = gamepads[0];
 
       if (!gp) {
-        frame.current = requestAnimationFrame(loop);
+        frameRef.current = requestAnimationFrame(loop);
         return;
       }
 
@@ -345,26 +345,26 @@ export function useSpatialNavigation() {
       const dpadLeft = gp.buttons[14]?.pressed;
       const dpadRight = gp.buttons[15]?.pressed;
 
-      if (now - lastMove.current > MOVE_REPEAT_DELAY) {
+      if (now - lastMoveRef.current > MOVE_REPEAT_DELAY) {
         if (axisX > DEADZONE || dpadRight) {
           dispatchKey(gp, "ArrowRight");
-          lastMove.current = now;
+          lastMoveRef.current = now;
         } else if (axisX < -DEADZONE || dpadLeft) {
           dispatchKey(gp, "ArrowLeft");
-          lastMove.current = now;
+          lastMoveRef.current = now;
         } else if (axisY > DEADZONE || dpadDown) {
           dispatchKey(gp, "ArrowDown");
-          lastMove.current = now;
+          lastMoveRef.current = now;
         } else if (axisY < -DEADZONE || dpadUp) {
           dispatchKey(gp, "ArrowUp");
-          lastMove.current = now;
+          lastMoveRef.current = now;
         }
       }
 
       const buttons = gp.buttons.map((b) => b.pressed);
 
       buttons.forEach((pressed, index) => {
-        const wasPressed = prevButtons.current[index];
+        const wasPressed = prevButtonsRef.current[index];
 
         if (pressed && !wasPressed) {
           console.log("pressed", index);
@@ -388,15 +388,15 @@ export function useSpatialNavigation() {
         }
       });
 
-      prevButtons.current = buttons;
+      prevButtonsRef.current = buttons;
 
-      frame.current = requestAnimationFrame(loop);
+      frameRef.current = requestAnimationFrame(loop);
     };
 
-    frame.current = requestAnimationFrame(loop);
+    frameRef.current = requestAnimationFrame(loop);
 
     return () => {
-      if (frame.current) cancelAnimationFrame(frame.current);
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
     };
   }, [dispatchKey]);
 }

@@ -27,6 +27,7 @@ export default function TopNavigationMenuButton({
 }: Props) {
   return (
     <SpatialButton
+      key="nav-browse"
       {...props}
       className={classNames("nav-button", props.className, {
         active: isActive,
@@ -34,7 +35,6 @@ export default function TopNavigationMenuButton({
       variant="solid"
       isDisabled={isDisabled}
       onPress={onPress}
-      key="nav-browse"
       radius="sm"
       title={title}
       focusKey={focusKey}

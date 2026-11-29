@@ -1,7 +1,8 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import prettier from "eslint-config-prettier";
-// import react from "eslint-plugin-react";
+import eslintReact from "@eslint-react/eslint-plugin";
+import reactCompiler from "eslint-plugin-react-compiler";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
@@ -45,18 +46,12 @@ export default defineConfig([
             "tailwind.config.js",
             "scripts/*.mjs",
           ],
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 20,
         },
       },
     },
 
-    settings: {
-      react: {
-        version: "detect",
-      },
-    },
-
     plugins: {
-      // react,
       "react-hooks": reactHooks,
       "react-refresh": reactRefresh,
       "unused-imports": unusedImports,
@@ -64,13 +59,10 @@ export default defineConfig([
     },
 
     rules: {
-      // ...react.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
 
-      "linebreak-style": ["error", "windows"],
+      "linebreak-style": "off",
 
-      "react/react-in-jsx-scope": "off",
-      "react/prop-types": "off",
       "react-hooks/exhaustive-deps": "off",
 
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
@@ -84,6 +76,7 @@ export default defineConfig([
       "@typescript-eslint/no-unsafe-assignment": "off",
       "@typescript-eslint/no-misused-promises": "off",
       "@typescript-eslint/no-floating-promises": "off",
+      "@typescript-eslint/unbound-method": "off",
 
       "@typescript-eslint/no-unused-vars": "off",
       "no-unused-vars": "off",
@@ -146,6 +139,28 @@ export default defineConfig([
           jsx: true,
         },
       },
+    },
+  },
+
+  // Modern React & React 19 rules
+  {
+    files: ["src/renderer/**/*.{js,jsx,ts,tsx}"],
+    ...eslintReact.configs["recommended-typescript"],
+    rules: {
+      ...eslintReact.configs["recommended-typescript"].rules,
+      "@eslint-react/exhaustive-deps": "off",
+      "@eslint-react/set-state-in-effect": "off",
+      "@eslint-react/no-clone-element": "off",
+      "@eslint-react/no-children-only": "off",
+    },
+  },
+  {
+    files: ["src/renderer/**/*.{js,jsx,ts,tsx}"],
+    plugins: {
+      "react-compiler": reactCompiler,
+    },
+    rules: {
+      "react-compiler/react-compiler": "warn",
     },
   },
 ]);

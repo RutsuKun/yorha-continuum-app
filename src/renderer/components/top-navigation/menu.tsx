@@ -75,7 +75,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
   );
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <div className="wrapper" ref={ref}>
         {isManifestTab ? (
           <>
@@ -178,6 +178,6 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
       </div>
 
       {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "top-nav") : null}
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }

@@ -207,7 +207,7 @@ export default function Library({ setLoading }: Props) {
   );
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <section className="library-page" ref={ref}>
         {installedMods.length ? (
           installedMods.map((item) => {
@@ -238,6 +238,6 @@ export default function Library({ setLoading }: Props) {
           </div>
         )}
       </section>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }

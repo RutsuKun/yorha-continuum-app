@@ -195,6 +195,7 @@ export default function SplashScreen() {
             <p>
               <b>Notes:</b>
             </p>
+            {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml */}
             <p dangerouslySetInnerHTML={{ __html: info.notes ?? "" }}></p>
           </div>
 

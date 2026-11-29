@@ -23,7 +23,7 @@ export default function ModViewNavigation({ activeTab, items, setActiveTab }: Pr
   const { gamepad } = useAppContext();
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <div className="flex gap-3 w-full" ref={ref}>
         {items.map((item) => (
           <ModViewNavigationButton
@@ -38,6 +38,6 @@ export default function ModViewNavigation({ activeTab, items, setActiveTab }: Pr
 
         {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "ml-4") : null}
       </div>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }

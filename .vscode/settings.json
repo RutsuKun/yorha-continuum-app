@@ -1,5 +1,6 @@
 {
   "files.eol": "\r\n",
   "editor.tabSize": 2,
-  "editor.insertSpaces": true
+  "editor.insertSpaces": true,
+  "json.schemaDownload.enable": true
 }

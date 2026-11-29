@@ -45,7 +45,8 @@ export function syncAppDataToWinePrefix(
     console.log(`[RUN GAME] Copied app data to Wine prefix: ${targetAppFolder}`);
   } catch (error) {
     throw new Error(
-      `[RUN GAME] Failed to copy app data to Wine prefix (${targetAppFolder}): ${formatError(error)}`
+      `[RUN GAME] Failed to copy app data to Wine prefix (${targetAppFolder}): ${formatError(error)}`,
+      { cause: error }
     );
   }
 }

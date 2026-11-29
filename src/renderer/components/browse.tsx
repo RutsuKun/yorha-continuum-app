@@ -14,7 +14,7 @@ export default function Browse({ manifests, isEasterEggActive }: IBrowsePage) {
   });
 
   return (
-    <FocusContext.Provider value={focusKey}>
+    <FocusContext value={focusKey}>
       <section className="browse-page" ref={ref}>
         {manifests
           .filter((m) => !m.hidden || isEasterEggActive)
@@ -22,6 +22,6 @@ export default function Browse({ manifests, isEasterEggActive }: IBrowsePage) {
             <BrowseCard manifest={manifest} key={`manifest-${manifest.id}`} />
           ))}
       </section>
-    </FocusContext.Provider>
+    </FocusContext>
   );
 }
