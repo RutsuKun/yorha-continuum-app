@@ -26,7 +26,8 @@
     "build:sparkle": "node scripts/build-sparkle-bridge.mjs",
     "sparkle:keys": "npm run prepare:sparkle && node scripts/generate-sparkle-keys.mjs",
     "sparkle:appcast": "npm run prepare:sparkle && node scripts/generate-sparkle-appcast.mjs",
-    "update:latest-yaml": "node scripts/update-latest-yaml.mjs"
+    "update:latest-yaml": "node scripts/update-latest-yaml.mjs",
+    "gen-icons": "npx @ffflorian/electron-icon-generator -i icon.png -o ./new-icons"
   },
   "dependencies": {
     "adm-zip": "^0.6.1",
