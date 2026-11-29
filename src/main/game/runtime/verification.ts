@@ -4,11 +4,7 @@ import path from "node:path";
 
 import { detectSteamGamePath } from "../steam";
 import { getSteamLibraries, readSteamLibraryFolders } from "../steamPaths";
-import {
-  isCrossOverRuntimePath,
-  isNotProtonRuntimePath,
-  isProtonRuntimePath,
-} from "./commands";
+import { isCrossOverRuntimePath, isNotProtonRuntimePath, isProtonRuntimePath } from "./commands";
 import {
   createCrossOverBottleFromGamePath,
   getCrossOverNierGamePathCandidates,
@@ -88,10 +84,7 @@ export function verifyGameInWineRuntime(
       };
     }
 
-    const candidates = findProtonCandidatesList(
-      steamContext.steamRoot,
-      steamContext.libraryRoot
-    );
+    const candidates = findProtonCandidatesList(steamContext.steamRoot, steamContext.libraryRoot);
     const hasTool = candidates.some(
       (candidate) => path.resolve(candidate.protonPath) === normalizedWinePath
     );
@@ -99,8 +92,7 @@ export function verifyGameInWineRuntime(
     if (!hasTool) {
       return {
         valid: false,
-        error:
-          "Game executable's Steam installation does not match the specified Proton runtime.",
+        error: "Game executable's Steam installation does not match the specified Proton runtime.",
       };
     }
 

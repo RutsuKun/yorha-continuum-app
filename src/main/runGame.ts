@@ -6,10 +6,7 @@ import { detectWineAppDataPath, syncAppDataToWinePrefix } from "./game/runtime/a
 import { createWindowsLaunchCommand, createWineLaunchCommand } from "./game/runtime/commands";
 import { detectWineRuntime, detectWineRuntimeCandidates } from "./game/runtime/detection";
 import type { RuntimeCommand, WineRuntimeInfo } from "./game/runtime/types";
-import {
-  detectGamePathForWineRuntime,
-  verifyGameInWineRuntime,
-} from "./game/runtime/verification";
+import { detectGamePathForWineRuntime, verifyGameInWineRuntime } from "./game/runtime/verification";
 
 export type { RuntimeCommand, WineRuntimeInfo };
 export {

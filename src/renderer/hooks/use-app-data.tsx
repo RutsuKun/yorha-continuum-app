@@ -575,9 +575,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       options?: { ignoreGamePath?: boolean }
     ): Promise<WineRuntimeInfo[]> => {
       const opts =
-        typeof targetGamePath === "object" && targetGamePath !== null
-          ? targetGamePath
-          : options;
+        typeof targetGamePath === "object" && targetGamePath !== null ? targetGamePath : options;
       const explicitGamePath = typeof targetGamePath === "string" ? targetGamePath : null;
 
       const shouldIgnoreGamePath = opts?.ignoreGamePath === true;

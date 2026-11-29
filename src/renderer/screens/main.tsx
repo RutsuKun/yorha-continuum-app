@@ -17,12 +17,7 @@ import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import { fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
 import useOsType from "@hooks/use-os-type";
 import { useUpdater } from "@hooks/use-updater";
-import {
-  ModalBody,
-  ModalContent,
-  Spinner,
-  useDisclosure,
-} from "@nextui-org/react";
+import { ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
 import { PlayerInfo } from "@renderer/interfaces";
 import { IconX } from "@tabler/icons-react";
 import { buildModLauncherArgs, buildPlayerInfoLauncherArgs } from "@utils/launcher-args";
@@ -58,11 +53,7 @@ export default function MainScreen() {
 
   const api = useApi();
   const isOpeningUpdateSplashRef = useRef(false);
-  const {
-    status: updaterStatus,
-    info: updaterInfo,
-    check: checkUpdater,
-  } = useUpdater();
+  const { status: updaterStatus, info: updaterInfo, check: checkUpdater } = useUpdater();
 
   const [isLoading, setIsLoading] = useState(false);
   const [isGameInitializing, setIsGameInitializing] = useState(false);
@@ -115,7 +106,6 @@ export default function MainScreen() {
           setDiscordUser(() => user);
           currentDiscordUser = user;
         } else {
-
           console.log("ELSSSSSSEEEEE", user, event.payload);
 
           const newUser = {

@@ -16,7 +16,9 @@ export const getAppPlatform = () => {
   return APP_RELEASE_PLATFORM ?? null;
 };
 
-const platform = getAppPlatform() ?? (process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux");
+const platform =
+  getAppPlatform() ??
+  (process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux");
 const profiles: ReleaseProfile[] = profileDefinitions.map((p) => ({
   ...p,
   updateUrl: p.updateUrl.replace("{platform}", platform),

@@ -22,7 +22,7 @@ export class GameStatusMonitor {
   private startTime: number | null = null;
   // private gameExePath: string | null = null;
 
-  constructor(private readonly options: GameStatusMonitorOptions) { }
+  constructor(private readonly options: GameStatusMonitorOptions) {}
 
   // setGameExePath(gameExePath: string | null, _winePath?: string | null): void {
   //   this.gameExePath = gameExePath;
@@ -91,9 +91,7 @@ export class GameStatusMonitor {
         [
           ...GAME_PROCESS_NAMES,
           // configuredProcessName
-        ].filter((name): name is string =>
-          Boolean(name)
-        )
+        ].filter((name): name is string => Boolean(name))
       ),
     ];
   }

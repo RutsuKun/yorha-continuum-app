@@ -264,11 +264,11 @@ export default function Settings({ isEasterEggActive }: ISettings) {
       : "Not available";
   const cpuLabel = environmentInfo
     ? [
-      environmentInfo.cpuModel ?? "Unknown processor",
-      environmentInfo.cpuCount ? `${environmentInfo.cpuCount} logical cores` : null,
-    ]
-      .filter(Boolean)
-      .join(" / ")
+        environmentInfo.cpuModel ?? "Unknown processor",
+        environmentInfo.cpuCount ? `${environmentInfo.cpuCount} logical cores` : null,
+      ]
+        .filter(Boolean)
+        .join(" / ")
     : environmentInfo === undefined
       ? "Loading..."
       : "Not available";
@@ -718,7 +718,15 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           title={APP_RELEASE_CHANNEL}
         />
         <SettingsInfoRow
-          icon={APP_RELEASE_PLATFORM === "win" ? <IconBrandWindows size={20} /> : APP_RELEASE_PLATFORM === "mac" ? <IconBrandApple size={20} /> : <IconTerminal2 size={20} />}
+          icon={
+            APP_RELEASE_PLATFORM === "win" ? (
+              <IconBrandWindows size={20} />
+            ) : APP_RELEASE_PLATFORM === "mac" ? (
+              <IconBrandApple size={20} />
+            ) : (
+              <IconTerminal2 size={20} />
+            )
+          }
           label="Platform"
           value={APP_RELEASE_PLATFORM}
           title={APP_RELEASE_PLATFORM}

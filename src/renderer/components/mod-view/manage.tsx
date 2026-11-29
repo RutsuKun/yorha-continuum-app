@@ -133,7 +133,7 @@ export default function ModViewManage({
   runGame,
   openSettings,
   playerInfo,
-  isEasterEggActive
+  isEasterEggActive,
 }: Props) {
   const [isCreatingShortcut, setIsCreatingShortcut] = useState(false);
   const { ref, focusKey } = useFocusable({
@@ -234,7 +234,11 @@ export default function ModViewManage({
           return isDownloading ? "Updating" : "Update";
         }
 
-        return isDownloading ? "Installing" : isGameOpened && !isEasterEggActive ? "Game Started" : `Play Game`;
+        return isDownloading
+          ? "Installing"
+          : isGameOpened && !isEasterEggActive
+            ? "Game Started"
+            : `Play Game`;
       } else {
         return isDownloading ? "Installing" : `Install`;
       }
@@ -250,7 +254,7 @@ export default function ModViewManage({
     isGameOpened,
     hasUpdate,
     hasLauncherUpdate,
-    isEasterEggActive
+    isEasterEggActive,
   ]);
 
   const onPrimaryAction = useCallback(() => {
@@ -280,7 +284,7 @@ export default function ModViewManage({
         const launcherArgs = buildModLauncherArgs(manifest, manifests, {
           includeSelectedClassicMod: !appConfig.run_all_mods,
           playerInfo,
-          multinier: !canRunGame && isEasterEggActive
+          multinier: !canRunGame && isEasterEggActive,
         });
         runGame(launcherId, launcherArgs);
       }
@@ -313,7 +317,7 @@ export default function ModViewManage({
     playerInfo,
     runGame,
     variation,
-    isEasterEggActive
+    isEasterEggActive,
   ]);
 
   const onRunMultipleInstances = useCallback(() => {
@@ -341,19 +345,21 @@ export default function ModViewManage({
 
       if (canRunGame) {
         for (let index = 0; index < appConfig.gameInstancesCount; index++) {
-          setTimeout(() => {
-            const launcherArgs = buildModLauncherArgs(manifest, manifests, {
-              includeSelectedClassicMod: !appConfig.run_all_mods,
-              playerInfo: {
-                ...playerInfo,
-                name: `${playerInfo.name} ${index + 1}`
-              },
-              multinier: true
-            });
-            runGame(launcherId, launcherArgs);
-          }, !index ? 0 : index * 5000)
+          setTimeout(
+            () => {
+              const launcherArgs = buildModLauncherArgs(manifest, manifests, {
+                includeSelectedClassicMod: !appConfig.run_all_mods,
+                playerInfo: {
+                  ...playerInfo,
+                  name: `${playerInfo.name} ${index + 1}`,
+                },
+                multinier: true,
+              });
+              runGame(launcherId, launcherArgs);
+            },
+            !index ? 0 : index * 5000
+          );
         }
-
       }
     }
   }, [
@@ -384,7 +390,7 @@ export default function ModViewManage({
       <SpatialButton
         size="lg"
         className="px-[10px] w-[250px] lg tab-button"
-        isDisabled={isGameOpened && !isEasterEggActive || isUninstalling || !gamePath}
+        isDisabled={(isGameOpened && !isEasterEggActive) || isUninstalling || !gamePath}
         focusKey="run-game"
         controllerButton={
           !isDownloading && !isUninstalling && !isGameOpened && gamePath ? "a" : null

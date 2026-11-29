@@ -40,7 +40,12 @@ export function buildPlayerInfoLauncherArgs(playerInfo: PlayerInfo): string[] {
 export function buildModLauncherArgs(
   manifest: PlayableModManifest,
   manifests: PlayableModManifest[],
-  options: { includeSelectedClassicMod: boolean; count?: number; playerInfo?: PlayerInfo, multinier?: boolean }
+  options: {
+    includeSelectedClassicMod: boolean;
+    count?: number;
+    playerInfo?: PlayerInfo;
+    multinier?: boolean;
+  }
 ): string[] {
   const args: string[] = [];
 

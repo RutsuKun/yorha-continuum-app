@@ -10,7 +10,10 @@ const fetchApi: typeof window.fetch = (input, init) => {
 };
 
 function getMyAccountEndpoint(): string {
-  const endpoint = typeof import.meta.env.VITE_LOGTO_ENDPOINT === "string" ? import.meta.env.VITE_LOGTO_ENDPOINT : "";
+  const endpoint =
+    typeof import.meta.env.VITE_LOGTO_ENDPOINT === "string"
+      ? import.meta.env.VITE_LOGTO_ENDPOINT
+      : "";
   const base = endpoint.replace(/\/+$/, "");
   return `${base}/api/my-account`;
 }
@@ -45,7 +48,7 @@ export interface CheckDiscordUser {
 interface CheckDiscordUserResponse {
   data: {
     checkDiscordUser: CheckDiscordUser;
-  }
+  };
 }
 
 export default function useApi() {
@@ -217,7 +220,6 @@ export default function useApi() {
     const { data } = (await response.json()) as CheckDiscordUserResponse;
 
     console.log("[API] fetchDiscordUserById: ", data);
-
 
     return data.checkDiscordUser;
   }, []);

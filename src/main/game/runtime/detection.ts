@@ -2,11 +2,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import {
-  isCrossOverRuntimePath,
-  isNotProtonRuntimePath,
-  isProtonRuntimePath,
-} from "./commands";
+import { isCrossOverRuntimePath, isNotProtonRuntimePath, isProtonRuntimePath } from "./commands";
 import {
   createCrossOverBottleFromGamePath,
   findCrossOverWine,
@@ -27,9 +23,7 @@ import type { WineRuntimeInfo } from "./types";
 import { verifyGameInWineRuntime } from "./verification";
 import { inferWinePrefixFromPath, isCrossOverPrefix } from "./winePaths";
 
-export function detectWineRuntimeCandidates(
-  gameExePath?: string | null
-): WineRuntimeInfo[] {
+export function detectWineRuntimeCandidates(gameExePath?: string | null): WineRuntimeInfo[] {
   if (process.platform === "win32") {
     return [];
   }
@@ -124,9 +118,7 @@ export function detectWineRuntimeCandidates(
   }
 
   if (gamePath) {
-    return results.filter((candidate) =>
-      verifyGameInWineRuntime(gamePath, candidate.path).valid
-    );
+    return results.filter((candidate) => verifyGameInWineRuntime(gamePath, candidate.path).valid);
   }
 
   return results;

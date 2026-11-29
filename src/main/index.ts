@@ -14,8 +14,14 @@ import { runtimeReleaseProfile } from "./utils";
 import { WindowManager } from "./windows/windowManager";
 
 app.setName(runtimeReleaseProfile.productName);
-app.setPath("sessionData", path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory));
-app.setPath("userData", path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory, "UserData"));
+app.setPath(
+  "sessionData",
+  path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory)
+);
+app.setPath(
+  "userData",
+  path.join(app.getPath("appData"), runtimeReleaseProfile.electronAppDataDirectory, "UserData")
+);
 
 registerAppProtocolScheme();
 

@@ -497,7 +497,11 @@ function getSourceMapConsumer(sourceFile: string): SourceMapConsumer | null {
     const rawSourceMap = JSON.parse(fs.readFileSync(sourceMapPath, "utf8")) as RawSourceMap;
     const consumer = new SourceMapConsumer(rawSourceMap);
 
-    if (!consumer || typeof (consumer as unknown as { originalPositionFor?: unknown }).originalPositionFor !== "function") {
+    if (
+      !consumer ||
+      typeof (consumer as unknown as { originalPositionFor?: unknown }).originalPositionFor !==
+        "function"
+    ) {
       sourceMapConsumers.set(sourceMapPath, null);
       return null;
     }

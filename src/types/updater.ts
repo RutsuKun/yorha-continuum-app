@@ -1,10 +1,5 @@
 export type UpdateStatus =
-  | "checking"
-  | "available"
-  | "not-available"
-  | "downloaded"
-  | "error"
-  | "exit";
+  "checking" | "available" | "not-available" | "downloaded" | "error" | "exit";
 
 export interface UpdateInfo {
   version: string;

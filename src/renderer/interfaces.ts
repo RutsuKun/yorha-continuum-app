@@ -91,9 +91,7 @@ interface ModManifestImageBackgroundVideo {
 }
 
 export type ModManifestImage =
-  | ModManifestImageLogo
-  | ModManifestImageBackgroundImage
-  | ModManifestImageBackgroundVideo;
+  ModManifestImageLogo | ModManifestImageBackgroundImage | ModManifestImageBackgroundVideo;
 
 interface ModManifestLink {
   type: "link";

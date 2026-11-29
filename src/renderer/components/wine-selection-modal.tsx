@@ -1,10 +1,4 @@
-import {
-  Button,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-} from "@nextui-org/react";
+import { Button, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@nextui-org/react";
 import { IconCheck, IconTerminal2, IconX } from "@tabler/icons-react";
 
 import SpatialModal from "../components/spatial-modal";

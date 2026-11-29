@@ -10,8 +10,12 @@ import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
 import { runtimeReleaseProfile } from "./utils";
 
-const appPlatform = process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux";
-const ELECTRON_UPDATER_FEED_URL = runtimeReleaseProfile.updateUrl.replace("{platform}", appPlatform);
+const appPlatform =
+  process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux";
+const ELECTRON_UPDATER_FEED_URL = runtimeReleaseProfile.updateUrl.replace(
+  "{platform}",
+  appPlatform
+);
 
 // if (!app.isPackaged) {
 //   Object.defineProperty(app, "isPackaged", {

@@ -276,7 +276,9 @@ export default function TopNavigation({
                       size="sm"
                       type="text"
                       description={
-                        <span className="font-bold text-dark">Name overwrites the username in game</span>
+                        <span className="font-bold text-dark">
+                          Name overwrites the username in game
+                        </span>
                       }
                       {...field}
                     />

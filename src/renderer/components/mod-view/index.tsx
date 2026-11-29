@@ -67,7 +67,7 @@ export default function ModView({
   openSettings,
   runGame,
   playerInfo,
-  isEasterEggActive
+  isEasterEggActive,
 }: IModView) {
   const { ref, focusKey } = useFocusable({
     focusKey: `mod-view-${manifest.id}`,
@@ -244,7 +244,11 @@ export default function ModView({
       } catch (error) {
         console.log("error", error, manifest);
         const message =
-          error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
+          error instanceof Error
+            ? error.message
+            : typeof error === "string"
+              ? error
+              : "Unknown error";
         setActionError({ action, manifest, variation, message });
       } finally {
         setDownloadProgress(null);

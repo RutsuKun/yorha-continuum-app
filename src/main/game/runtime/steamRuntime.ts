@@ -42,12 +42,7 @@ export function getProtonCompatDataPath(gamePath: string | null): string {
   }
 
   for (const root of getSteamRootCandidates()) {
-    const candidatePath = path.join(
-      root,
-      "steamapps",
-      "compatdata",
-      NIER_AUTOMATA_STEAM_APP_ID
-    );
+    const candidatePath = path.join(root, "steamapps", "compatdata", NIER_AUTOMATA_STEAM_APP_ID);
     if (existsSync(candidatePath)) {
       return candidatePath;
     }
