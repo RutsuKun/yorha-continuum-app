@@ -37,7 +37,8 @@ const targets =
     ? ["--win", "nsis"]
     : platform === "mac"
       ? ["--mac"]
-      : ["--linux", "AppImage", "flatpak", "deb", "rpm", "snap"];
+      // Flatpak is disabled until the project goes open-source: ["--linux", "AppImage", "flatpak", "deb", "rpm", "snap"]
+      : ["--linux", "AppImage", "deb", "rpm", "snap"];
 const artifactName = `${releaseProfile.artifactPrefix}_${platform}_\${version}_\${arch}.\${ext}`; 
 const iconDirectory = `build/${releaseProfile.iconDirectory}`;
 const platformArtifactOption =
