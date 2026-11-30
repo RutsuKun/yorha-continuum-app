@@ -45,7 +45,7 @@ export default function useManifests() {
 
   const fetchManifestsList = useCallback(async (): Promise<Manifest[]> => {
     const [requestUrl, requestInit] = withFreshReleaseRequest(
-      `https://gitlab.yasupa.de/nams/releases/-/raw/v4/manifests.json`,
+      `http://releases.yasupa.de/manifests.json`,
       { method: "GET" }
     );
     const response = await fetch(requestUrl, requestInit);
