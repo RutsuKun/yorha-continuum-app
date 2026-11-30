@@ -9,3 +9,18 @@
   --nier-bg-light: #cdc8b0;
   --nier-bg-light-rgb: 205 200 176;
 }
+
+body.release-profile-dev,
+.release-profile-dev {
+  --top-navigation-bg: #878787;
+}
+
+body.release-profile-beta,
+.release-profile-beta {
+  --top-navigation-bg: #f36812;
+}
+
+body.release-profile-stable,
+.release-profile-stable {
+  --top-navigation-bg: #4e4b42;
+}

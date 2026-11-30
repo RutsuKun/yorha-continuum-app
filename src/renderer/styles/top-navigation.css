@@ -11,6 +11,21 @@
   }
 }
 
+.release-profile-beta,
+.release-profile-dev {
+  .top-navigation {
+    .nav-button,
+    .nav-button.active,
+    .nav-button.active svg {
+      color: white;
+    }
+
+    .border-light {
+      border-color: white !important;
+    }
+  }
+}
+
 .top-navigation {
   display: flex;
   flex-direction: row;
