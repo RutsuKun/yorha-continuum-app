@@ -320,13 +320,44 @@ async function checkLinuxStoreUpdates(app: App, windows: WindowRegistry): Promis
     let updateAction: "store" | "manual" = "store";
 
     if (pkgType === "flatpak") {
-      storeUrl = `appstream://${runtimeReleaseProfile.appId}`;
-      storeFallbackUrl = `https://flathub.org/apps/${runtimeReleaseProfile.appId}`;
+      const flatpakId = runtimeReleaseProfile.flatpakId ?? runtimeReleaseProfile.appId;
+      const customUrl = runtimeReleaseProfile.flatpakUrl;
+
+      if (customUrl) {
+        if (customUrl.startsWith("appstream://")) {
+          storeUrl = customUrl;
+          storeFallbackUrl = flatpakId ? `https://flathub.org/apps/${flatpakId}` : customUrl;
+        } else {
+          storeUrl = flatpakId ? `appstream://${flatpakId}` : customUrl;
+          storeFallbackUrl = customUrl;
+        }
+      } else {
+        storeUrl = flatpakId ? `appstream://${flatpakId}` : "";
+        storeFallbackUrl = flatpakId ? `https://flathub.org/apps/${flatpakId}` : "";
+      }
+      storeUrl = storeUrl || storeFallbackUrl;
+      storeFallbackUrl = storeFallbackUrl || storeUrl;
       storeName = "Flathub / Software Center";
       updateAction = "store";
     } else if (pkgType === "snap") {
-      storeUrl = `snap://${runtimeReleaseProfile.artifactPrefix}`;
-      storeFallbackUrl = `https://snapcraft.io/${runtimeReleaseProfile.artifactPrefix}`;
+      const snapAppId =
+        runtimeReleaseProfile.snapStoreAppId ?? runtimeReleaseProfile.artifactPrefix;
+      const customUrl = runtimeReleaseProfile.snapStoreUrl;
+
+      if (customUrl) {
+        if (customUrl.startsWith("snap://")) {
+          storeUrl = customUrl;
+          storeFallbackUrl = snapAppId ? `https://snapcraft.io/${snapAppId}` : customUrl;
+        } else {
+          storeUrl = snapAppId ? `snap://${snapAppId}` : customUrl;
+          storeFallbackUrl = customUrl;
+        }
+      } else {
+        storeUrl = snapAppId ? `snap://${snapAppId}` : "";
+        storeFallbackUrl = snapAppId ? `https://snapcraft.io/${snapAppId}` : "";
+      }
+      storeUrl = storeUrl || storeFallbackUrl;
+      storeFallbackUrl = storeFallbackUrl || storeUrl;
       storeName = "Snap Store";
       updateAction = "store";
     } else {
@@ -352,15 +383,16 @@ async function checkLinuxStoreUpdates(app: App, windows: WindowRegistry): Promis
 }
 
 export async function openStoreUrl(targetUrl?: string, fallbackUrl?: string): Promise<void> {
-  if (!targetUrl) {
+  const urlToOpen = targetUrl || fallbackUrl;
+  if (!urlToOpen) {
     return;
   }
 
   try {
-    await shell.openExternal(targetUrl);
+    await shell.openExternal(urlToOpen);
   } catch (error) {
-    console.warn(`[Updater] Failed to open primary store URL (${targetUrl}):`, error);
-    if (fallbackUrl) {
+    console.warn(`[Updater] Failed to open primary store URL (${urlToOpen}):`, error);
+    if (fallbackUrl && fallbackUrl !== urlToOpen) {
       try {
         await shell.openExternal(fallbackUrl);
       } catch (fallbackError) {

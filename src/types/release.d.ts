@@ -8,6 +8,10 @@ export interface ReleaseProfile {
   updateUrl: string;
   artifactPrefix: string;
   iconDirectory: string;
+  snapStoreAppId?: string;
+  snapStoreUrl?: string;
+  flatpakId?: string;
+  flatpakUrl?: string;
 }
 
 declare global {

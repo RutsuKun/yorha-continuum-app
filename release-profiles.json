@@ -8,7 +8,11 @@
     "electronAppDataDirectory": "yorha-continuum-app-core",
     "updateUrl": "https://launcher-updates.yasupa.de/stable/{platform}/",
     "artifactPrefix": "yorha-continuum",
-    "iconDirectory": "icons"
+    "iconDirectory": "icons",
+    "snapStoreAppId": "yorha-continuum",
+    "snapStoreUrl": "https://snapcraft.io/yorha-continuum",
+    "flatpakId": "yorha.continuum.app",
+    "flatpakUrl": "https://flathub.org/apps/yorha.continuum.app"
   },
   {
     "channel": "beta",
@@ -19,7 +23,11 @@
     "electronAppDataDirectory": "yorha-continuum-app-beta-core",
     "updateUrl": "https://launcher-updates.yasupa.de/beta/{platform}/",
     "artifactPrefix": "yorha-continuum-beta",
-    "iconDirectory": "icons-beta"
+    "iconDirectory": "icons-beta",
+    "snapStoreAppId": "yorha-continuum-beta",
+    "snapStoreUrl": "https://snapcraft.io/yorha-continuum-beta",
+    "flatpakId": "yorha.continuum.beta",
+    "flatpakUrl": "https://flathub.org/apps/yorha.continuum.beta"
   },
   {
     "channel": "dev",
@@ -30,6 +38,10 @@
     "electronAppDataDirectory": "yorha-continuum-app-dev-core",
     "updateUrl": "https://launcher-updates.yasupa.de/dev/{platform}/",
     "artifactPrefix": "yorha-continuum-dev",
-    "iconDirectory": "icons-dev"
+    "iconDirectory": "icons-dev",
+    "snapStoreAppId": "yorha-continuum-dev",
+    "snapStoreUrl": "https://snapcraft.io/yorha-continuum-dev",
+    "flatpakId": "yorha.continuum.dev",
+    "flatpakUrl": "https://flathub.org/apps/yorha.continuum.dev"
   }
 ]
