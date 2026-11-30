@@ -53,6 +53,7 @@ run(process.execPath, [
   ...targets,
   "--publish",
   "never",
+  `-c.extraMetadata.desktopName=${releaseProfile.appId}`,
   `--config.directories.output=releases/${releaseProfile.channel}/${appVersion}`, 
   `--config.appId=${releaseProfile.appId}`,
   `--config.productName=${releaseProfile.productName}`, 
