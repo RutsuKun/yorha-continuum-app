@@ -406,4 +406,6 @@ contextBridge.exposeInMainWorld("updater", {
   checkUpdate: () => ipcRenderer.send("updater:check-update"),
   download: () => ipcRenderer.send("updater:start-update-download"),
   install: () => ipcRenderer.send("updater:install-update"),
+  openStore: (targetUrl?: string, fallbackUrl?: string) =>
+    ipcRenderer.send("updater:open-store", targetUrl, fallbackUrl),
 });

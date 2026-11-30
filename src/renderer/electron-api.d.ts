@@ -48,6 +48,7 @@ declare global {
       checkUpdate: () => void;
       download: () => void;
       install: () => void;
+      openStore: (targetUrl?: string, fallbackUrl?: string) => void;
     };
   }
 }

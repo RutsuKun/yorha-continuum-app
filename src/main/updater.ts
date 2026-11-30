@@ -2,12 +2,13 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { App } from "electron";
-// import { app } from "electron";
+import { net, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
+import { getLinuxPackageType } from "./platform";
 import { runtimeReleaseProfile } from "./utils";
 
 const appPlatform =
@@ -205,6 +206,8 @@ function initElectronUpdater(app: App, windows: WindowRegistry): void {
     emitUpdateStatus(windows, "available", {
       version: info.version,
       notes: typeof info.releaseNotes === "string" ? info.releaseNotes : undefined,
+      packageType: process.platform === "linux" ? "appimage" : undefined,
+      updateAction: "auto",
     });
   });
 
@@ -225,6 +228,151 @@ function initElectronUpdater(app: App, windows: WindowRegistry): void {
   });
 }
 
+function parseSemver(v: string): number[] {
+  return v
+    .replace(/^v/, "")
+    .split("-")[0]
+    .split(".")
+    .map((part) => parseInt(part, 10) || 0);
+}
+
+function isVersionNewer(remoteVersion: string, currentVersion: string): boolean {
+  const remote = parseSemver(remoteVersion);
+  const current = parseSemver(currentVersion);
+
+  for (let i = 0; i < Math.max(remote.length, current.length); i++) {
+    const r = remote[i] ?? 0;
+    const c = current[i] ?? 0;
+    if (r > c) return true;
+    if (r < c) return false;
+  }
+
+  return remoteVersion !== currentVersion;
+}
+
+function parseLatestYaml(text: string): { version?: string; releaseNotes?: string } {
+  const versionMatch = text.match(/^version:\s*(.+)$/m);
+  const version = versionMatch ? versionMatch[1].trim().replace(/^['"]|['"]$/g, "") : undefined;
+
+  let releaseNotes: string | undefined;
+  const notesBlockMatch = text.match(
+    /^releaseNotes:\s*(?:\|-?|>)?\r?\n([\s\S]*?)(?=\r?\n[a-zA-Z0-9_-]+:|$)/m
+  );
+  if (notesBlockMatch) {
+    const rawLines = notesBlockMatch[1].split(/\r?\n/);
+    const nonBlankLines = rawLines.filter((l) => l.trim().length > 0);
+    const minIndent = nonBlankLines.reduce((min, l) => {
+      const indent = l.match(/^\s*/)?.[0].length ?? 0;
+      return Math.min(min, indent);
+    }, Infinity);
+
+    releaseNotes = rawLines
+      .map((l) => (minIndent === Infinity ? l : l.slice(minIndent)))
+      .join("\n")
+      .trim();
+  } else {
+    const singleLineMatch = text.match(/^releaseNotes:\s*(.+)$/m);
+    if (singleLineMatch) {
+      releaseNotes = singleLineMatch[1].trim().replace(/^['"]|['"]$/g, "");
+    }
+  }
+
+  return { version, releaseNotes };
+}
+
+async function checkLinuxStoreUpdates(app: App, windows: WindowRegistry): Promise<void> {
+  emitUpdateStatus(windows, "checking");
+
+  const feedUrl = `${ELECTRON_UPDATER_FEED_URL.replace(/\/?$/, "/")}latest-linux.yml`;
+  const pkgType = getLinuxPackageType();
+
+  try {
+    const response = await net.fetch(feedUrl, {
+      headers: {
+        "User-Agent": `${runtimeReleaseProfile.artifactPrefix}/${app.getVersion()} (${pkgType})`,
+      },
+    });
+
+    if (!response.ok) {
+      console.warn(`[Updater] Linux update feed returned ${response.status}: ${feedUrl}`);
+      emitUpdateStatus(windows, "not-available");
+      return;
+    }
+
+    const text = await response.text();
+    const { version, releaseNotes } = parseLatestYaml(text);
+
+    if (!version) {
+      console.warn("[Updater] Unable to parse version from Linux update feed");
+      emitUpdateStatus(windows, "not-available");
+      return;
+    }
+
+    if (!isVersionNewer(version, app.getVersion())) {
+      console.info(`[Updater] Linux app is up to date (${app.getVersion()})`);
+      emitUpdateStatus(windows, "not-available");
+      return;
+    }
+
+    let storeUrl = "";
+    let storeFallbackUrl = "";
+    let storeName = "";
+    let updateAction: "store" | "manual" = "store";
+
+    if (pkgType === "flatpak") {
+      storeUrl = `appstream://${runtimeReleaseProfile.appId}`;
+      storeFallbackUrl = `https://flathub.org/apps/${runtimeReleaseProfile.appId}`;
+      storeName = "Flathub / Software Center";
+      updateAction = "store";
+    } else if (pkgType === "snap") {
+      storeUrl = `snap://${runtimeReleaseProfile.artifactPrefix}`;
+      storeFallbackUrl = `https://snapcraft.io/${runtimeReleaseProfile.artifactPrefix}`;
+      storeName = "Snap Store";
+      updateAction = "store";
+    } else {
+      storeUrl = ELECTRON_UPDATER_FEED_URL;
+      storeFallbackUrl = "https://discord.com/invite/ybrNMCRT5G";
+      storeName = "Direct Download";
+      updateAction = "manual";
+    }
+
+    emitUpdateStatus(windows, "available", {
+      version,
+      notes: releaseNotes,
+      packageType: pkgType,
+      updateAction,
+      storeUrl,
+      storeFallbackUrl,
+      storeName,
+    });
+  } catch (error) {
+    console.error("[Updater] Failed to check Linux store updates:", error);
+    emitUpdateStatus(windows, "not-available");
+  }
+}
+
+export async function openStoreUrl(targetUrl?: string, fallbackUrl?: string): Promise<void> {
+  if (!targetUrl) {
+    return;
+  }
+
+  try {
+    await shell.openExternal(targetUrl);
+  } catch (error) {
+    console.warn(`[Updater] Failed to open primary store URL (${targetUrl}):`, error);
+    if (fallbackUrl) {
+      try {
+        await shell.openExternal(fallbackUrl);
+      } catch (fallbackError) {
+        console.error(
+          `[Updater] Failed to open fallback store URL (${fallbackUrl}):`,
+          fallbackError
+        );
+      }
+    }
+  }
+}
+
 export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   windowsRef = windows;
 
@@ -238,6 +386,14 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
 
   if (process.platform === "win32") {
     initElectronUpdater(app, windows);
+    return;
+  }
+
+  if (process.platform === "linux") {
+    const pkgType = getLinuxPackageType();
+    if (pkgType === "appimage") {
+      initElectronUpdater(app, windows);
+    }
   }
 }
 
@@ -266,6 +422,16 @@ export function checkForUpdates(app: App, windows: WindowRegistry, background = 
     return;
   }
 
+  if (process.platform === "linux" && app.isPackaged) {
+    const pkgType = getLinuxPackageType();
+    if (pkgType === "appimage") {
+      void autoUpdater.checkForUpdates();
+    } else {
+      void checkLinuxStoreUpdates(app, windows);
+    }
+    return;
+  }
+
   emitUpdateStatus(windows, "not-available");
 }
 
@@ -280,11 +446,27 @@ export function downloadUpdate(): void {
 
   if (process.platform === "win32") {
     void autoUpdater.downloadUpdate();
+    return;
+  }
+
+  if (process.platform === "linux") {
+    const pkgType = getLinuxPackageType();
+    if (pkgType === "appimage") {
+      void autoUpdater.downloadUpdate();
+    }
   }
 }
 
 export function installUpdate(): void {
   if (process.platform === "win32") {
     autoUpdater.quitAndInstall();
+    return;
+  }
+
+  if (process.platform === "linux") {
+    const pkgType = getLinuxPackageType();
+    if (pkgType === "appimage") {
+      autoUpdater.quitAndInstall();
+    }
   }
 }

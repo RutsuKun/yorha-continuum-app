@@ -39,5 +39,6 @@ export function useUpdater() {
     check: window.updater.checkUpdate,
     download: window.updater.download,
     install: window.updater.install,
+    openStore: window.updater.openStore,
   };
 }

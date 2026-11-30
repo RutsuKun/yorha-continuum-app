@@ -1,10 +1,17 @@
+export type LinuxPackageType = "appimage" | "snap" | "flatpak" | "deb" | "rpm" | "native";
+export type UpdateAction = "auto" | "store" | "manual";
+
 export type UpdateStatus =
   "checking" | "available" | "not-available" | "downloaded" | "error" | "exit";
 
 export interface UpdateInfo {
   version: string;
   notes?: string;
-  // downloadURL?: string;
+  packageType?: LinuxPackageType;
+  updateAction?: UpdateAction;
+  storeUrl?: string;
+  storeFallbackUrl?: string;
+  storeName?: string;
 }
 
 export interface UpdateProgress {

@@ -16,7 +16,7 @@ export default function SplashScreen() {
   const updateShowTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const updateWindowPreparationRef = useRef(0);
 
-  const { status, progress, info, check, download, install } = useUpdater();
+  const { status, progress, info, check, download, install, openStore } = useUpdater();
 
   const currentWindow = useMemo(() => windows.getCurrentWindow(), []);
 
@@ -126,6 +126,24 @@ export default function SplashScreen() {
 
   const shouldShowUpdateInfo = status === "available" && !!info && isUpdateWindowReady;
 
+  const packageBadge = useMemo(() => {
+    if (!info?.packageType) return null;
+    switch (info.packageType) {
+      case "flatpak":
+        return "Flathub / Flatpak";
+      case "snap":
+        return "Snap Store";
+      case "appimage":
+        return "AppImage (Auto-update)";
+      case "native":
+      case "deb":
+      case "rpm":
+        return "Linux Package";
+      default:
+        return null;
+    }
+  }, [info?.packageType]);
+
   return (
     <div
       className={classNames(
@@ -179,11 +197,17 @@ export default function SplashScreen() {
       ) : null}
 
       {shouldShowUpdateInfo ? (
-        <div className="flex flex-row flex-1 justify-evenly items-center gap-20 p-6 w-full">
+        <div className="flex flex-row flex-1 justify-evenly items-center gap-12 p-6 w-full">
           <div className="flex flex-col justify-center items-center gap-2">
-            <IconCircleArrowDown size={80} className="text-light" />
+            <IconCircleArrowDown size={72} className="text-light" />
             <span className="flex flex-col items-center gap-1 font-bold text-light">
               <span>Update Available</span>
+
+              {packageBadge ? (
+                <span className="text-[11px] font-semibold tracking-wide px-2 py-0.5 rounded bg-black/40 text-light border border-light/20">
+                  {packageBadge}
+                </span>
+              ) : null}
 
               <span className="flex flex-row items-center gap-2">
                 {appVersion} <IconArrowRight stroke={3} size={18} /> {info.version}
@@ -199,17 +223,55 @@ export default function SplashScreen() {
             <p dangerouslySetInnerHTML={{ __html: info.notes ?? "" }}></p>
           </div>
 
-          <Button
-            color="primary"
-            size="sm"
-            className="right-4 bottom-4 absolute mt-4 rounded-full tab-button"
-            onPress={updateLauncher}
-            // isLoading={!isManualUpdate && !!progress}
-            isLoading={!!progress}
-          >
-            {/* {isManualUpdate ? "Download Update" : progress ? "Updating" : "Update Launcher"} */}
-            {progress ? "Updating" : "Update Launcher"}
-          </Button>
+          <div className="right-4 bottom-4 absolute flex flex-row items-center gap-2">
+            {info.updateAction === "store" || info.updateAction === "manual" ? (
+              <>
+                {
+                  //   <Button
+                  //   size="sm"
+                  //   variant="flat"
+                  //   className="rounded-full tab-button"
+                  //   onPress={onUpToDate}
+                  // >
+                  //   Launch Anyway
+                  // </Button>
+                }
+                <Button
+                  color="primary"
+                  size="sm"
+                  className="rounded-full tab-button"
+                  onPress={() => exit()}
+                >
+                  Exit
+                </Button>
+
+                <Button
+                  color="primary"
+                  size="sm"
+                  className="rounded-full tab-button"
+                  onPress={() => openStore(info.storeUrl, info.storeFallbackUrl)}
+                >
+                  {info.packageType === "flatpak"
+                    ? "Update via Flathub"
+                    : info.packageType === "snap"
+                      ? "Update via Snap Store"
+                      : info.updateAction === "manual"
+                        ? "Download Update"
+                        : `Open ${info.storeName ?? "Store"}`}
+                </Button>
+              </>
+            ) : (
+              <Button
+                color="primary"
+                size="sm"
+                className="rounded-full tab-button"
+                onPress={updateLauncher}
+                isLoading={!!progress}
+              >
+                {progress ? `Updating ${Math.round(progress)}%` : "Update Launcher"}
+              </Button>
+            )}
+          </div>
         </div>
       ) : null}
 

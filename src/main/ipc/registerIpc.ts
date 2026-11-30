@@ -23,7 +23,7 @@ import {
   runGame,
   verifyGameInWineRuntime,
 } from "../runGame";
-import { checkForUpdates, downloadUpdate, installUpdate } from "../updater";
+import { checkForUpdates, downloadUpdate, installUpdate, openStoreUrl } from "../updater";
 import type { WindowManager } from "../windows/windowManager";
 
 export interface RegisterIpcOptions {
@@ -206,6 +206,9 @@ export function registerIpc({
   });
   ipcMain.on("updater:install-update", () => {
     installUpdate();
+  });
+  ipcMain.on("updater:open-store", (_event, targetUrl?: string, fallbackUrl?: string) => {
+    void openStoreUrl(targetUrl, fallbackUrl);
   });
 
   ipcMain.handle("window:open-auth", (_event, flow?: unknown) => {
