@@ -11,7 +11,7 @@ interface IBrowseCard {
 }
 
 export default function BrowseCard({ manifest }: IBrowseCard) {
-  const { appConfig, gamepad, setCurrentTab } = useAppContext();
+  const { appConfig, setCurrentTab } = useAppContext();
   const openManifest = useCallback(() => {
     void setCurrentTab(`mod-${manifest.id}`);
   }, [manifest.id, setCurrentTab]);
@@ -24,19 +24,28 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
   const { ref, focused } = useFocusable({
     focusKey: `mod-browse-card-${manifest.id}`,
     onEnterPress: () => {
-      if (gamepad.active) {
-        SpatialNavigation.setCurrentFocusedKey(`nav-mod-${manifest.id}`, {});
-        SpatialNavigation.updateParentsLastFocusedChild(`nav-mod-${manifest.id}`);
-        SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
-      }
-      openManifest();
+      void Promise.resolve(setCurrentTab(`mod-${manifest.id}`)).then(() => {
+        window.requestAnimationFrame(() => {
+          if (SpatialNavigation.doesFocusableExist(`mod-view-${manifest.id}`)) {
+            SpatialNavigation.updateParentsLastFocusedChild(`nav-mod-${manifest.id}`);
+            SpatialNavigation.setCurrentFocusedKey(`mod-view-${manifest.id}`, {});
+            SpatialNavigation.setFocus(`mod-view-${manifest.id}`);
+          }
+        });
+      });
+    },
+    onFocus: () => {
+      (ref.current as HTMLDivElement | null)?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      });
     },
   });
 
   const image = manifest?.assets.backgroundImage;
 
   return (
-    <Card ref={ref} className="browse-card" data-focus-visible={focused}>
+    <Card ref={ref} className="browse-card" data-focus-visible={focused} tabIndex={-1}>
       {image ? (
         <img alt={`${manifest.name} background`} className="browse-card-image" src={image} />
       ) : (

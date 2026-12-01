@@ -4,8 +4,13 @@
   gap: 18px;
   align-content: start;
 
+  .library-card {
+    outline: none;
+  }
+
   .library-card:has(button[data-focus-visible="true"]) {
-    outline-color: var(--nier-bg-light);
+    outline: 2px solid var(--nier-bg-light);
+    outline-offset: 2px;
   }
 }
 
