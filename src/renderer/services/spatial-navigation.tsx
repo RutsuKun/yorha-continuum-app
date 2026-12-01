@@ -12,6 +12,7 @@ import { ControllerType } from "../interfaces";
 
 const DEADZONE = 0.5;
 const MOVE_REPEAT_DELAY = 180;
+const SPATIAL_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"];
 
 const isWindowActiveAndFocused = () =>
   typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus();
@@ -142,7 +143,8 @@ export function useSpatialNavigation() {
   const modeRef = useRef<InputMode>(null);
   const frameRef = useRef<number | undefined>(undefined);
   const lastMoveRef = useRef(0);
-  const prevButtonsRef = useRef<boolean[]>([]);
+  const prevButtonsByIndexRef = useRef<Map<number, boolean[]>>(new Map());
+  const activeGamepadIndexRef = useRef<number | null>(null);
   const isWindowActiveRef = useRef(isWindowActiveAndFocused());
 
   const { gamepad, setGamepad } = useAppContext();
@@ -187,8 +189,40 @@ export function useSpatialNavigation() {
     [detectControllerType, setGamepad]
   );
 
+  const setPointerMode = useCallback(() => {
+    if (modeRef.current === "pointer") return;
+
+    console.log("MODE: Pointer");
+
+    modeRef.current = "pointer";
+
+    if (gamepadRef.current.active) {
+      SpatialNavigation.setCurrentFocusedKey(ROOT_FOCUS_KEY, {});
+    }
+    pause();
+  }, []);
+
+  const setSpatialMode = useCallback(() => {
+    if (!isWindowActiveRef.current) {
+      pause();
+      return;
+    }
+
+    if (modeRef.current === "spatial") return;
+
+    console.log("MODE: Spatial");
+
+    modeRef.current = "spatial";
+
+    resume();
+  }, []);
+
   const dispatchKey = useCallback(
     (gp: Gamepad, key: string) => {
+      if (SPATIAL_KEYS.includes(key)) {
+        setSpatialMode();
+      }
+
       const down = new KeyboardEvent("keydown", {
         key,
         code: key,
@@ -204,6 +238,8 @@ export function useSpatialNavigation() {
       document.dispatchEvent(down);
       document.dispatchEvent(up);
 
+      activeGamepadIndexRef.current = gp.index;
+
       const currentGamepad = gamepadRef.current;
 
       if (
@@ -213,36 +249,8 @@ export function useSpatialNavigation() {
         setGamepadActive(gp);
       }
     },
-    [detectControllerType, setGamepadActive]
+    [detectControllerType, setGamepadActive, setSpatialMode]
   );
-
-  const setPointerMode = () => {
-    if (modeRef.current === "pointer") return;
-
-    console.log("MODE: Pointer");
-
-    modeRef.current = "pointer";
-
-    if (gamepadRef.current.active) {
-      SpatialNavigation.setCurrentFocusedKey(ROOT_FOCUS_KEY, {});
-    }
-    pause();
-  };
-
-  const setSpatialMode = () => {
-    if (!isWindowActiveRef.current) {
-      pause();
-      return;
-    }
-
-    if (modeRef.current === "spatial") return;
-
-    console.log("MODE: Spatial");
-
-    modeRef.current = "spatial";
-
-    resume();
-  };
 
   useEffect(() => {
     const syncSpatialNavigationState = () => {
@@ -297,9 +305,7 @@ export function useSpatialNavigation() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isWindowActiveRef.current) return;
 
-      const spatialKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"];
-
-      if (spatialKeys.includes(e.key)) {
+      if (SPATIAL_KEYS.includes(e.key)) {
         setSpatialMode();
       }
     };
@@ -311,12 +317,47 @@ export function useSpatialNavigation() {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [setPointerMode, setSpatialMode]);
+
+  useEffect(() => {
+    const onGamepadConnected = (e: GamepadEvent) => {
+      prevButtonsByIndexRef.current.delete(e.gamepad.index);
+      activeGamepadIndexRef.current = e.gamepad.index;
+
+      if (isWindowActiveRef.current) {
+        setGamepadActive(e.gamepad);
+      }
+    };
+
+    const onGamepadDisconnected = (e: GamepadEvent) => {
+      prevButtonsByIndexRef.current.delete(e.gamepad.index);
+
+      if (activeGamepadIndexRef.current !== e.gamepad.index) {
+        return;
+      }
+
+      const fallbackGamepad =
+        Array.from(navigator.getGamepads?.() ?? []).find((gp): gp is Gamepad =>
+          Boolean(gp && gp.connected && gp.index !== e.gamepad.index)
+        ) ?? null;
+
+      activeGamepadIndexRef.current = fallbackGamepad?.index ?? null;
+      setGamepadActive(fallbackGamepad);
+    };
+
+    window.addEventListener("gamepadconnected", onGamepadConnected);
+    window.addEventListener("gamepaddisconnected", onGamepadDisconnected);
+
+    return () => {
+      window.removeEventListener("gamepadconnected", onGamepadConnected);
+      window.removeEventListener("gamepaddisconnected", onGamepadDisconnected);
+    };
+  }, [setGamepadActive]);
 
   useLayoutEffect(() => {
     const loop = () => {
       if (!isWindowActiveRef.current) {
-        prevButtonsRef.current = [];
+        prevButtonsByIndexRef.current.clear();
         frameRef.current = requestAnimationFrame(loop);
         return;
       }
@@ -328,67 +369,84 @@ export function useSpatialNavigation() {
         return;
       }
 
-      const gp = gamepads[0];
+      const connectedGamepads = Array.from(gamepads).filter((gp): gp is Gamepad =>
+        Boolean(gp && gp.connected)
+      );
 
-      if (!gp) {
+      if (connectedGamepads.length === 0) {
+        prevButtonsByIndexRef.current.clear();
+        activeGamepadIndexRef.current = null;
+        if (gamepadRef.current.active) {
+          setGamepadActive(null);
+        }
         frameRef.current = requestAnimationFrame(loop);
         return;
       }
 
-      const now = Date.now();
-
-      const axisX = gp.axes[0] ?? 0;
-      const axisY = gp.axes[1] ?? 0;
-
-      const dpadUp = gp.buttons[12]?.pressed;
-      const dpadDown = gp.buttons[13]?.pressed;
-      const dpadLeft = gp.buttons[14]?.pressed;
-      const dpadRight = gp.buttons[15]?.pressed;
-
-      if (now - lastMoveRef.current > MOVE_REPEAT_DELAY) {
-        if (axisX > DEADZONE || dpadRight) {
-          dispatchKey(gp, "ArrowRight");
-          lastMoveRef.current = now;
-        } else if (axisX < -DEADZONE || dpadLeft) {
-          dispatchKey(gp, "ArrowLeft");
-          lastMoveRef.current = now;
-        } else if (axisY > DEADZONE || dpadDown) {
-          dispatchKey(gp, "ArrowDown");
-          lastMoveRef.current = now;
-        } else if (axisY < -DEADZONE || dpadUp) {
-          dispatchKey(gp, "ArrowUp");
-          lastMoveRef.current = now;
+      const connectedIndices = new Set(connectedGamepads.map((gp) => gp.index));
+      for (const index of prevButtonsByIndexRef.current.keys()) {
+        if (!connectedIndices.has(index)) {
+          prevButtonsByIndexRef.current.delete(index);
         }
       }
 
-      const buttons = gp.buttons.map((b) => b.pressed);
+      const now = Date.now();
 
-      buttons.forEach((pressed, index) => {
-        const wasPressed = prevButtonsRef.current[index];
+      for (const gp of connectedGamepads) {
+        const axisX = gp.axes[0] ?? 0;
+        const axisY = gp.axes[1] ?? 0;
 
-        if (pressed && !wasPressed) {
-          console.log("pressed", index);
-          switch (index) {
-            case 0:
-              dispatchKey(gp, "Enter"); // A / Cross
-              break;
-            case 1:
-              dispatchKey(gp, "Escape"); // B / Circle
-              break;
-            case 2:
-              dispatchKey(gp, " "); // X / Square
-              break;
-            case 3:
-              dispatchKey(gp, "Tab"); // Y / Triangle
-              break;
-            case 9:
-              dispatchKey(gp, "Enter"); // Start
-              break;
+        const dpadUp = gp.buttons[12]?.pressed;
+        const dpadDown = gp.buttons[13]?.pressed;
+        const dpadLeft = gp.buttons[14]?.pressed;
+        const dpadRight = gp.buttons[15]?.pressed;
+
+        if (now - lastMoveRef.current > MOVE_REPEAT_DELAY) {
+          if (axisX > DEADZONE || dpadRight) {
+            dispatchKey(gp, "ArrowRight");
+            lastMoveRef.current = now;
+          } else if (axisX < -DEADZONE || dpadLeft) {
+            dispatchKey(gp, "ArrowLeft");
+            lastMoveRef.current = now;
+          } else if (axisY > DEADZONE || dpadDown) {
+            dispatchKey(gp, "ArrowDown");
+            lastMoveRef.current = now;
+          } else if (axisY < -DEADZONE || dpadUp) {
+            dispatchKey(gp, "ArrowUp");
+            lastMoveRef.current = now;
           }
         }
-      });
 
-      prevButtonsRef.current = buttons;
+        const prevButtons = prevButtonsByIndexRef.current.get(gp.index) ?? [];
+        const buttons = gp.buttons.map((b) => b.pressed);
+
+        buttons.forEach((pressed, index) => {
+          const wasPressed = prevButtons[index];
+
+          if (pressed && !wasPressed) {
+            console.log("pressed", index);
+            switch (index) {
+              case 0:
+                dispatchKey(gp, "Enter"); // A / Cross
+                break;
+              case 1:
+                dispatchKey(gp, "Escape"); // B / Circle
+                break;
+              case 2:
+                dispatchKey(gp, " "); // X / Square
+                break;
+              case 3:
+                dispatchKey(gp, "Tab"); // Y / Triangle
+                break;
+              case 9:
+                dispatchKey(gp, "Enter"); // Start
+                break;
+            }
+          }
+        });
+
+        prevButtonsByIndexRef.current.set(gp.index, buttons);
+      }
 
       frameRef.current = requestAnimationFrame(loop);
     };
@@ -398,5 +456,5 @@ export function useSpatialNavigation() {
     return () => {
       if (frameRef.current) cancelAnimationFrame(frameRef.current);
     };
-  }, [dispatchKey]);
+  }, [dispatchKey, setGamepadActive]);
 }
