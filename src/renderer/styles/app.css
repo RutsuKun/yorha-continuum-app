@@ -14,6 +14,19 @@
     height: revert-layer;
     margin: 0;
   }
+
+  .tab-button,
+  .nav-button,
+  .button {
+    &:is(button, [role="menuitem"])[data-focus-visible="true"],
+    &:is([role="menuitem"][data-focused="true"]) {
+      @apply ring-0 ring-offset-0 outline-solid outline-2 outline-offset-2 outline-light;
+
+      &.border-dark {
+        @apply outline-dark!;
+      }
+    }
+  }
 }
 
 @font-face {

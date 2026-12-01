@@ -119,6 +119,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
               onPress={() => setCurrentSubTab("settings")}
               key="nav-settings"
               focusKey="nav-settings"
+              className="h-10"
               pressOnSpatialFocus
             />
           </>
