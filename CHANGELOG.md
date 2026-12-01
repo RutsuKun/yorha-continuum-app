@@ -1,3 +1,10 @@
+## 2.3.5
+
+- Improved controller and keyboard navigation with smoother switching between mouse and gamepad input
+- Refined focus highlights and card outlines on the Browse and Library pages for clearer selection
+- Updated the interface styling and layout across menus, modals, and mod management views for better consistency and readability
+- General stability improvements and bug fixes
+
 ## 2.3.4
 
 - Added visual themes and distinct icons for Beta and Development release channels
