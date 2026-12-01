@@ -552,7 +552,7 @@ export default function ModViewManage({
             <ButtonGroup size="lg">
               {manageModButton}
               <SpatialDropdown
-                popoverClassName={classNames("bg-light p-0 max-w-[400px] min-w-[120px] rounded-xl")}
+                popoverClassName={classNames("bg-light p-0 max-w-[400px] rounded-xl")}
                 placement="top start"
               >
                 <SpatialDropdownTrigger focusKey="mod-manage-actions">
@@ -608,7 +608,7 @@ export default function ModViewManage({
                       textValue="Run multiple instances"
                     >
                       <IconPlayerPlayFilled size={16} />
-                      <Label className="font-bold">Run multiple instances</Label>
+                      <Label className="font-bold whitespace-nowrap">Run multiple instances</Label>
                     </Dropdown.Item>
                   ) : null}
 
