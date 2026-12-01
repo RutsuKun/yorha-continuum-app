@@ -46,6 +46,7 @@
 .browse-card-heading {
   display: flex;
   justify-content: space-between;
+  align-items: start;
   gap: 10px;
   min-width: 0;
 }
@@ -69,13 +70,15 @@
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .browse-card-status {
   flex-shrink: 0;
   background: var(--nier-bg-dark);
   color: var(--nier-bg-light);
-  font-weight: 700;
+  font-weight: 600;
+  padding: 2px 6px;
 }
 
 .browse-card-actions {

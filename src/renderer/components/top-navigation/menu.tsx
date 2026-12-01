@@ -90,7 +90,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
               }}
               key="nav-browse"
               focusKey="nav-browse"
-              className="border-light border-2! aspect-square"
+              className="border-light border-2! aspect-square w-10 h-10 p-0!"
               isIconOnly
               pressOnSpatialFocus={false}
             />
@@ -105,6 +105,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                 onPress={() => setCurrentSubTab(menu.id)}
                 key={menu.id}
                 focusKey={`mod-manifest-nav-${menu.id}`}
+                className="h-10"
                 pressOnSpatialFocus
               />
             ))}

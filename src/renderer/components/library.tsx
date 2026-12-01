@@ -83,7 +83,11 @@ function LibraryCard({ item, uninstallingModId, onOpenMod, onUninstall }: Librar
 
         <div className="library-card-meta">
           {variation ? (
-            <Chip size="sm" variant="secondary" className="border-dark text-dark">
+            <Chip
+              size="sm"
+              variant="secondary"
+              className="border-dark border-2 bg-transparent text-dark"
+            >
               <IconGitBranch size={14} />
               <Chip.Label>{variation.name}</Chip.Label>
             </Chip>

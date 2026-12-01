@@ -90,12 +90,12 @@ export default function ModViewManifestLinks({ manifest }: Props) {
           size="sm"
           isIconOnly
           slot="close"
-          className="top-2 right-4 z-50 absolute rounded-lg"
+          className="top-2 right-4 z-50 absolute rounded-full border-dark border-2 text-dark hover:bg-dark hover:text-light"
         >
           <IconX size={16} />
         </Button>
         <Modal.Body
-          className="gap-2 p-4 pt-2"
+          className="p-4 pt-2 text-dark flex flex-col gap-2 text-sm"
           // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml
           dangerouslySetInnerHTML={{
             __html: manifest.links.find((link) => link.type === "modal")?.modal ?? "",
@@ -116,7 +116,7 @@ interface ManifestLinkProps {
 function ModViewManifestLink({ focusKey, icon, name, onPress }: ManifestLinkProps) {
   return (
     <SpatialButton
-      className={classNames("rounded-full tab-button drop-shadow-lg")}
+      className={classNames("rounded-full tab-button text-xs drop-shadow-lg")}
       variant="primary"
       size="sm"
       onPress={onPress}

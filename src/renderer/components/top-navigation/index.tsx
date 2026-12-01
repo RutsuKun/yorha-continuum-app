@@ -115,7 +115,7 @@ export default function TopNavigation({
         <div className="flex flex-col justify-center items-center gap-3 ml-auto">
           {!api.user && !discordUser ? (
             <Button
-              className="rounded-full w-12 tab-button"
+              className="rounded-full w-12 h-10 tab-button"
               isIconOnly
               onPress={() => void createAuthWindow()}
             >
@@ -128,12 +128,12 @@ export default function TopNavigation({
             >
               <SpatialDropdownTrigger focusKey="top-navigation-account">
                 <Button
-                  className={classNames("nav-button border-light border-2! pl-0!")}
+                  className={classNames("nav-button border-light border-2! pl-0! h-10!")}
                   variant="primary"
                   key="account-button"
                 >
                   <div className="relative">
-                    <Avatar className="relative size-10 transition-transform">
+                    <Avatar className="relative size-9 transition-transform">
                       <Avatar.Image alt={accountName ?? "User avatar"} src={avatarSrc} />
                       <Avatar.Fallback>
                         {(accountName ?? "U").slice(0, 2).toUpperCase()}
@@ -152,7 +152,7 @@ export default function TopNavigation({
                   {accountName}
                 </Button>
               </SpatialDropdownTrigger>
-              <SpatialDropdownMenu aria-label="Profile Actions">
+              <SpatialDropdownMenu aria-label="Profile Actions" className="p-1">
                 <Dropdown.Section>
                   <Header className="flex items-center gap-1 px-2 py-1 font-bold! text-dark text-xs">
                     <IconUserFilled size={12} /> YoRHa Account
