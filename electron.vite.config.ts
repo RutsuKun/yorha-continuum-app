@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { resolve } from "path";
@@ -52,7 +53,7 @@ export default defineConfig(({ command, mode }) => {
   console.log("MODE: ", mode);
   console.log("COMMAND: ", command);
 
-  const rendererPlugins: PluginOption[] = [react()];
+  const rendererPlugins: PluginOption[] = [react(), tailwindcss()];
 
   // if (command === "build" && mode === "production") {
   //     rendererPlugins.push(sentryVitePlugin({

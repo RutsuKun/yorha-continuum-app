@@ -6,21 +6,21 @@ import {
 } from "@components/spatial-dropdown";
 import SpatialModal from "@components/spatial-modal";
 import { core } from "@electron/api";
-import useApi, { CheckDiscordUser } from "@hooks/use-api";
-import useOsType from "@hooks/use-os-type";
-import { useLogto } from "@logto/react";
 import {
   Avatar,
   Button,
-  DropdownItem,
-  DropdownSection,
-  Image,
+  Description,
+  Dropdown,
+  Header,
   Input,
-  ModalBody,
-  ModalContent,
-  ModalHeader,
-  useDisclosure,
-} from "@nextui-org/react";
+  Label,
+  Modal,
+  TextField,
+  useOverlayState,
+} from "@heroui/react";
+import useApi, { CheckDiscordUser } from "@hooks/use-api";
+import useOsType from "@hooks/use-os-type";
+import { useLogto } from "@logto/react";
 import {
   IconBrandDiscordFilled,
   IconCode,
@@ -63,12 +63,7 @@ export default function TopNavigation({
   const api = useApi();
   const { clearAllTokens, signOut } = useLogto();
 
-  const {
-    isOpen: isProfileOpen,
-    onOpen: onProfileOpen,
-    onClose: onProfileClose,
-    onOpenChange: onProfileOpenChange,
-  } = useDisclosure();
+  const profileModal = useOverlayState();
 
   const { control, setValue, watch, handleSubmit, reset } = useForm<ProfileForm>({
     criteriaMode: "firstError",
@@ -96,6 +91,14 @@ export default function TopNavigation({
     await signOut(getSignOutRedirectUri());
   };
 
+  const accountName = api.user
+    ? api.user.name
+      ? api.user.name
+      : api.user.username
+    : discordUser?.user.name;
+
+  const avatarSrc = (api.user ? api.user.picture : discordUser?.user?.avatar) ?? undefined;
+
   return (
     <>
       <div
@@ -104,38 +107,38 @@ export default function TopNavigation({
         })}
       >
         <div className="logo">
-          <Image radius="none" src={appIcon} data-electron-drag-region />
+          <img alt="YoRHa: Continuum" src={appIcon} data-electron-drag-region />
         </div>
 
         <SideNavigationMenu currentManifest={currentManifest} isLoading={isLoading} />
 
-        <div className="ml-auto flex flex-col justify-center items-center gap-3">
+        <div className="flex flex-col justify-center items-center gap-3 ml-auto">
           {!api.user && !discordUser ? (
             <Button
               className="rounded-full w-12 tab-button"
               isIconOnly
-              radius="sm"
-              onPress={() => createAuthWindow()}
+              onPress={() => void createAuthWindow()}
             >
               <IconKey size={18} />
             </Button>
           ) : (
-            <SpatialDropdown placement="bottom-start" className={classNames("bg-light p-0 ")}>
+            <SpatialDropdown
+              placement="bottom start"
+              popoverClassName={classNames("bg-light p-0 rounded-xl")}
+            >
               <SpatialDropdownTrigger focusKey="top-navigation-account">
                 <Button
-                  className={classNames("nav-button border-light !border-2 !pl-0")}
-                  variant="solid"
-                  // isDisabled={isDisabled}
-                  // onPress={onPress}
+                  className={classNames("nav-button border-light border-2! pl-0!")}
+                  variant="primary"
                   key="account-button"
-                  radius="sm"
-                  // onSpatialFocus={onPress}
                 >
                   <div className="relative">
-                    <Avatar
-                      className="relative w-10 h-10 transition-transform"
-                      src={api.user ? api.user.picture : discordUser?.user?.avatar}
-                    />
+                    <Avatar className="relative size-10 transition-transform">
+                      <Avatar.Image alt={accountName ?? "User avatar"} src={avatarSrc} />
+                      <Avatar.Fallback>
+                        {(accountName ?? "U").slice(0, 2).toUpperCase()}
+                      </Avatar.Fallback>
+                    </Avatar>
                     {discordUser && discordUser.hasPatreonRole ? (
                       <div className="right-0 bottom-0 z-10 absolute bg-yellow-600 shadow-lg p-0.5 rounded-full">
                         <IconCrownFilled className="text-yellow-50" size={16} />
@@ -146,88 +149,76 @@ export default function TopNavigation({
                       </div>
                     ) : null}
                   </div>
-                  {api.user
-                    ? api.user.name
-                      ? api.user.name
-                      : api.user.username
-                    : discordUser.user.name}
+                  {accountName}
                 </Button>
               </SpatialDropdownTrigger>
-              <SpatialDropdownMenu aria-label="Profile Actions" variant="faded">
-                <DropdownSection
-                  // @ts-ignore
-                  title={
-                    <>
-                      <IconUserFilled size={12} /> YoRHa Account
-                    </>
-                  }
-                  classNames={{
-                    heading: "flex gap-1 items-center text-dark !font-bold",
-                  }}
-                >
+              <SpatialDropdownMenu aria-label="Profile Actions">
+                <Dropdown.Section>
+                  <Header className="flex items-center gap-1 px-2 py-1 font-bold! text-dark text-xs">
+                    <IconUserFilled size={12} /> YoRHa Account
+                  </Header>
                   {api.user ? (
                     <>
-                      <DropdownItem
-                        as={Button}
-                        className="outline-none text-left tab-button !rounded-md"
-                        onPress={onProfileOpen}
+                      <Dropdown.Item
+                        id="profile-settings"
                         key="profile-settings"
+                        textValue="Profile"
+                        className="outline-hidden text-left tab-button rounded-md!"
+                        onAction={profileModal.open}
                       >
-                        Profile
-                      </DropdownItem>
-                      <DropdownItem
-                        as={Button}
-                        className="outline-none text-left tab-button !rounded-md"
-                        onPress={() => void handleSignOut()}
+                        <Label className="font-bold">Profile</Label>
+                      </Dropdown.Item>
+                      <Dropdown.Item
+                        id="logout"
                         key="logout"
+                        textValue="Logout"
+                        className="outline-hidden text-left tab-button rounded-md!"
+                        onAction={() => void handleSignOut()}
                       >
-                        Logout
-                      </DropdownItem>
+                        <Label className="font-bold">Logout</Label>
+                      </Dropdown.Item>
                     </>
                   ) : (
-                    <DropdownItem
-                      as={Button}
-                      className="outline-none text-left tab-button !rounded-md"
-                      onPress={() => createAuthWindow()}
+                    <Dropdown.Item
+                      id="signin"
                       key="signin"
+                      textValue="Sign in"
+                      className="outline-hidden text-left tab-button rounded-md!"
+                      onAction={() => void createAuthWindow()}
                     >
-                      Sign in
-                    </DropdownItem>
+                      <Label className="font-bold">Sign in</Label>
+                    </Dropdown.Item>
                   )}
-                </DropdownSection>
+                </Dropdown.Section>
 
                 {discordUser ? (
-                  <DropdownSection
-                    // @ts-ignore
-                    title={
-                      <>
-                        <IconBrandDiscordFilled size={12} /> Discord Account
-                      </>
-                    }
-                    classNames={{
-                      base: "mb-0",
-                      heading: "flex gap-1 items-center text-dark !font-bold",
-                    }}
-                  >
-                    <DropdownItem
+                  <Dropdown.Section className="mb-0">
+                    <Header className="flex items-center gap-1 px-2 py-1 font-bold! text-dark text-xs">
+                      <IconBrandDiscordFilled size={12} /> Discord Account
+                    </Header>
+                    <Dropdown.Item
+                      id="discord-info"
                       key="discord-info"
-                      className="gap-2 hover:!bg-transparent border-none cursor-default text-dark"
+                      textValue={`${discordUser.user.name} (${discordUser.user.username})`}
+                      className="flex-col items-start gap-1 hover:bg-transparent! border-none text-dark cursor-default"
                     >
-                      {discordUser.user.name} ({discordUser.user.username})
+                      <span>
+                        {discordUser.user.name} ({discordUser.user.username})
+                      </span>
                       {discordUser.hasPatreonRole ? (
-                        <p className="flex items-center gap-1 bg-yellow-600 mt-2 px-2 py-1 rounded-full w-max font-bold text-yellow-50">
+                        <p className="flex items-center gap-1 bg-yellow-600 mt-1 px-2 py-1 rounded-full w-max font-bold text-yellow-50">
                           <IconCrownFilled className="text-yellow-50" size={16} />
                           Supporter
                         </p>
                       ) : null}
                       {discordUser.hasDeveloperRole ? (
-                        <p className="flex items-center gap-1 bg-dark mt-2 px-2 py-1 rounded-full w-max font-bold text-light">
+                        <p className="flex items-center gap-1 bg-dark mt-1 px-2 py-1 rounded-full w-max font-bold text-light">
                           <IconCode className="text-light" size={16} />
                           Developer
                         </p>
                       ) : null}
-                    </DropdownItem>
-                  </DropdownSection>
+                    </Dropdown.Item>
+                  </Dropdown.Section>
                 ) : null}
               </SpatialDropdownMenu>
             </SpatialDropdown>
@@ -237,90 +228,82 @@ export default function TopNavigation({
 
       {/* PROFILE MODAL */}
       <SpatialModal
-        className="nier-automata"
-        classNames={{ base: "modal !my-2" }}
-        isOpen={isProfileOpen}
-        onOpenChange={onProfileOpenChange}
+        className="nier-automata modal my-2!"
+        isOpen={profileModal.isOpen}
+        onOpenChange={profileModal.setOpen}
         onClose={() => {
-          onProfileClose();
+          profileModal.close();
           api.fetchUser();
         }}
-        scrollBehavior="inside"
+        scroll="inside"
         size="xs"
-        closeButton={
-          <Button
-            variant="bordered"
-            size="sm"
-            isIconOnly
-            className="top-2 right-2 z-50 absolute"
-            style={{ zIndex: "16" }}
-          >
-            <IconX />
-          </Button>
-        }
         focusKey="profile-modal"
       >
-        <ModalContent>
-          {() => (
-            <>
-              <ModalHeader className="flex flex-col justify-center items-center gap-1 p-2 h-12">
-                <span className="h-6">Profile</span>
-              </ModalHeader>
-              <ModalBody className="gap-1 p-4 pt-2">
-                <Controller
-                  control={control}
-                  name="name"
-                  render={({ field }) => (
-                    <Input
-                      label="Name"
-                      size="sm"
-                      type="text"
-                      description={
-                        <span className="font-bold text-dark">
-                          Name overwrites the username in game
-                        </span>
-                      }
-                      {...field}
-                    />
-                  )}
+        <Button
+          variant="outline"
+          size="sm"
+          isIconOnly
+          slot="close"
+          className="top-2 right-2 z-50 absolute rounded-lg"
+          style={{ zIndex: "16" }}
+        >
+          <IconX size={16} />
+        </Button>
+        <Modal.Header className="flex flex-col justify-center items-center gap-1 p-2 h-12">
+          <span className="h-6 font-semibold">Profile</span>
+        </Modal.Header>
+        <Modal.Body className="gap-1 p-4 pt-2">
+          <Controller
+            control={control}
+            name="name"
+            render={({ field }) => (
+              <TextField fullWidth name={field.name} type="text">
+                <Label className="font-bold text-dark text-xs">Name</Label>
+                <Input
+                  {...field}
+                  value={field.value ?? ""}
+                  variant="secondary"
+                  className="bg-white/80 border border-dark/30 text-dark"
                 />
+                <Description className="font-bold text-dark text-xs">
+                  Name overwrites the username in game
+                </Description>
+              </TextField>
+            )}
+          />
 
-                <Button
-                  size="sm"
-                  className="mt-3 active tab-button"
-                  // isDisabled={!formState.isValid}
-                  onPress={() =>
-                    handleSubmit(
-                      async () => {
-                        try {
-                          const result = await api.updateUser(watch());
-                          if (result.stepUpRequired) {
-                            onProfileClose();
-                            toast.info("Please confirm your identity to complete profile update.");
-                            return;
-                          }
-                          onProfileClose();
-                          toast.success("Profile updated successfully");
-                        } catch (error) {
-                          toast.error(
-                            error instanceof Error ? error.message : "Failed to update profile"
-                          );
-                        }
-                      },
-                      (errors) => {
-                        if (errors.name) {
-                          toast.error(errors.name.message);
-                        }
-                      }
-                    )()
+          <Button
+            size="sm"
+            className="mt-3 rounded-lg active tab-button"
+            onPress={() =>
+              void handleSubmit(
+                async () => {
+                  try {
+                    const result = await api.updateUser(watch());
+                    if (result.stepUpRequired) {
+                      profileModal.close();
+                      toast.info("Please confirm your identity to complete profile update.");
+                      return;
+                    }
+                    profileModal.close();
+                    toast.success("Profile updated successfully");
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error ? error.message : "Failed to update profile"
+                    );
                   }
-                >
-                  Save
-                </Button>
-              </ModalBody>
-            </>
-          )}
-        </ModalContent>
+                },
+                (errors) => {
+                  if (errors.name) {
+                    toast.error(errors.name.message);
+                  }
+                }
+              )()
+            }
+          >
+            Save
+          </Button>
+        </Modal.Body>
       </SpatialModal>
     </>
   );

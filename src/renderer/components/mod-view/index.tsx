@@ -1,3 +1,4 @@
+import { Chip } from "@heroui/react";
 import { OnProgressFn } from "@hooks/use-app-data";
 import { useAppContext } from "@hooks/use-context";
 import {
@@ -6,7 +7,6 @@ import {
   isClassicModManifest,
   isNamsModManifest,
 } from "@hooks/use-manifests";
-import { Chip } from "@nextui-org/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { AppConfig } from "@renderer/config";
 import {
@@ -326,10 +326,10 @@ export default function ModView({
       <section className="mod-view" style={style} ref={ref}>
         {currentSubTab === "mod" ? (
           <div className="flex-1 items-start gap-4 grid grid-rows-[1fr_auto] w-full">
-            <div className="relative rounded-xl w-full h-full overflow-hidden select-none'">
+            <div className="relative rounded-xl w-full h-full overflow-hidden select-none">
               <h1 className="text-light mod-name">{manifest.name}</h1>
 
-              <p className="w-full max-w-[800px] text-light text-md text-left mod-description">
+              <p className="w-full max-w-200 text-light text-base text-left mod-description">
                 {manifest?.description}
               </p>
 
@@ -408,7 +408,7 @@ export default function ModView({
                     </>
                   ) : (
                     <>
-                      <div className="flex flex-col bg-light mt-4 p-1 rounded-lg h-auto max-h-[80px] overflow-auto text-dark">
+                      <div className="flex flex-col bg-light mt-4 p-1 rounded-lg h-auto max-h-20 overflow-auto text-dark">
                         <span className="font-bold text-center" style={{ fontSize: "8px" }}>
                           Manifest
                         </span>
@@ -420,31 +420,31 @@ export default function ModView({
                   )}
 
                   <div className="flex gap-2 mt-4">
-                    <Chip color={installedMod ? "success" : "danger"} variant="solid" size="md">
+                    <Chip color={installedMod ? "success" : "danger"} variant="primary" size="md">
                       Mod installed
                     </Chip>
 
                     <Chip
                       color={installedLauncher ? "success" : "danger"}
-                      variant="solid"
+                      variant="primary"
                       size="md"
                     >
                       Launcher installed
                     </Chip>
 
-                    <Chip color={hasUpdate ? "success" : "danger"} variant="solid" size="md">
+                    <Chip color={hasUpdate ? "success" : "danger"} variant="primary" size="md">
                       Mod update
                     </Chip>
 
                     <Chip
                       color={hasLauncherUpdate ? "success" : "danger"}
-                      variant="solid"
+                      variant="primary"
                       size="md"
                     >
                       Launcher update
                     </Chip>
 
-                    <Chip color={isDownloading ? "success" : "danger"} variant="solid" size="md">
+                    <Chip color={isDownloading ? "success" : "danger"} variant="primary" size="md">
                       Downloading
                     </Chip>
                   </div>
@@ -500,14 +500,14 @@ export default function ModView({
                 <h3 className="text-light asset-name">{video.name}</h3>
 
                 {video.description ? (
-                  <p className="w-full max-w-[800px] text-light text-md text-left asset-description">
+                  <p className="w-full max-w-200 text-light text-base text-left asset-description">
                     {video.description}
                   </p>
                 ) : null}
 
                 {video.type === "youtube" ? (
                   <iframe
-                    className="mt-2 rounded-xl aspect-[16/9]"
+                    className="mt-2 rounded-xl aspect-video"
                     width="560"
                     src={video.url}
                     title="YouTube video player"

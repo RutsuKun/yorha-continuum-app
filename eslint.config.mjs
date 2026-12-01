@@ -14,7 +14,6 @@ export default defineConfig([
   {
     ignores: [
       "eslint.config.mjs",
-      "tailwind.config.mjs",
       "app-dist/**",
       "build/**",
       "dist/**",
@@ -40,12 +39,7 @@ export default defineConfig([
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: [
-            "eslint.config.mjs",
-            "postcss.config.js",
-            "tailwind.config.js",
-            "scripts/*.mjs",
-          ],
+          allowDefaultProject: ["eslint.config.mjs", "scripts/*.mjs"],
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 20,
         },
       },

@@ -1,22 +1,31 @@
-import { Button, ButtonProps } from "@nextui-org/react";
+import { Button, type ButtonProps, type PressEvent } from "@heroui/react";
 import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
-import type { PressEvent } from "@react-types/shared";
 
 import { useAppContext } from "../hooks/use-context";
 import { getButtonA } from "../services/spatial-navigation";
 
-interface Props extends ButtonProps {
+export interface SpatialButtonProps extends ButtonProps {
   focusKey?: string;
+  title?: string;
   controllerButton?: "a" | "b" | "x" | "y" | undefined | null;
   controllerButtonClassName?: string;
   onSpatialFocus?: () => void;
 }
 
-export default function SpatialButton(props: Props) {
+export default function SpatialButton({
+  focusKey,
+  title,
+  controllerButton,
+  controllerButtonClassName,
+  onSpatialFocus,
+  children,
+  render,
+  ...buttonProps
+}: SpatialButtonProps) {
   const { ref, focused } = useFocusable({
-    focusKey: props.focusKey ? props.focusKey : "spatial-button",
+    focusKey: focusKey ? focusKey : "spatial-button",
     onEnterPress: () => {
-      props.onPress?.({
+      buttonProps.onPress?.({
         type: "press",
         pointerType: "keyboard",
         target: ref.current ?? document.body,
@@ -30,23 +39,32 @@ export default function SpatialButton(props: Props) {
       } satisfies PressEvent);
     },
     onFocus: () => {
-      if (props.onSpatialFocus) {
-        props.onSpatialFocus();
+      if (onSpatialFocus) {
+        onSpatialFocus();
       }
     },
     onBlur: () => {},
-    focusable: props.isDisabled ? false : true,
+    focusable: buttonProps.isDisabled ? false : true,
   });
 
   const { gamepad } = useAppContext();
 
   return (
-    <Button {...props} data-focus-visible={focused} ref={ref}>
-      {props.children}
+    <Button
+      {...buttonProps}
+      data-focus-visible={focused}
+      ref={ref}
+      render={title ? (domProps) => <button {...domProps} title={title} /> : render}
+    >
+      {(renderProps) => (
+        <>
+          {typeof children === "function" ? children(renderProps) : children}
 
-      {focused && gamepad.active && props.controllerButton && props.controllerButton === "a"
-        ? getButtonA(gamepad.type, props.controllerButtonClassName)
-        : null}
+          {focused && gamepad.active && controllerButton === "a"
+            ? getButtonA(gamepad.type, controllerButtonClassName)
+            : null}
+        </>
+      )}
     </Button>
   );
 }

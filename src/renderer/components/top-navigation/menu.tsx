@@ -90,7 +90,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
               }}
               key="nav-browse"
               focusKey="nav-browse"
-              className="border-light !border-2 aspect-square"
+              className="border-light border-2! aspect-square"
               isIconOnly
               pressOnSpatialFocus={false}
             />

@@ -1,5 +1,5 @@
+import { Spinner } from "@heroui/react";
 import { Prompt, useHandleSignInCallback, useLogto } from "@logto/react";
-import { Spinner } from "@nextui-org/react";
 import { useEffect, useRef } from "react";
 
 import { windows } from "../electron/api";

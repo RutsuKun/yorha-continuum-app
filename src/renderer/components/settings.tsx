@@ -1,4 +1,4 @@
-import { Button, Card, CardBody, CardHeader } from "@nextui-org/react";
+import { Button, type ButtonProps, Card, Spinner } from "@heroui/react";
 import type { EnvironmentInfo } from "@shared/environment";
 import {
   IconAppWindow,
@@ -53,12 +53,12 @@ interface SettingsInfoRowProps {
 
 function SettingsSection({ title, icon, children }: SettingsSectionProps) {
   return (
-    <Card className="bg-light/95 rounded-lg max-w-[760px] !text-dark/80 nier-card">
-      <CardHeader className="flex items-center gap-2 px-3 py-2 font-bold text-xs uppercase tracking-[0.08em]">
+    <Card className="bg-light/95 gap-0 p-0 rounded-lg max-w-190 text-dark/80! nier-card">
+      <Card.Header className="flex flex-row items-center gap-2 px-3 py-2 font-bold text-xs uppercase tracking-[0.08em]">
         {icon}
         <span>{title}</span>
-      </CardHeader>
-      <CardBody className="flex flex-col gap-2 px-2 pt-0 pb-2">{children}</CardBody>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-2 px-2 pt-0 pb-2">{children}</Card.Content>
     </Card>
   );
 }
@@ -88,7 +88,7 @@ function SettingsInfoRow({ label, value, icon, actions, title }: SettingsInfoRow
 }
 
 function EmptyValue({ children }: { children: ReactNode }) {
-  return <span className="!text-dark/90 italic">{children}</span>;
+  return <span className="text-dark/90! italic">{children}</span>;
 }
 
 function formatBytes(bytes?: number | null): string {
@@ -213,7 +213,19 @@ function InstalledItemList({
 }
 
 const iconButtonClassName =
-  "!h-full aspect-square !min-w-0 !w-auto !opacity-1 !text-white !pointer-events-auto active tab-button";
+  "h-full! aspect-square min-w-0! w-auto! text-white! pointer-events-auto! rounded-lg active tab-button";
+
+function SettingsIconButton({ title, render, ...props }: ButtonProps & { title?: string }) {
+  return (
+    <Button
+      {...props}
+      className={iconButtonClassName}
+      size="lg"
+      isIconOnly
+      render={title ? (domProps) => <button {...domProps} title={title} /> : render}
+    />
+  );
+}
 
 export default function Settings({ isEasterEggActive }: ISettings) {
   const {
@@ -401,7 +413,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
   }, [detectWinePath]);
 
   return (
-    <div className="flex flex-col gap-4 w-full max-w-[760px]">
+    <div className="flex flex-col gap-4 w-full max-w-190">
       {isEasterEggActive ? (
         <SettingsSection title="Environment" icon={<IconCode size={18} />}>
           <SettingsInfoRow
@@ -477,8 +489,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
             title={import.meta.env.MODE}
             actions={
               <Button
-                className="h-auto active tab-button"
-                radius="sm"
+                className="h-auto rounded-lg active tab-button"
                 onPress={() => invoke("open_devtools")}
               >
                 Open DevTools
@@ -507,18 +518,14 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           icon={<IconFolderOpen size={20} />}
           title={appDataPath}
           actions={
-            <Button
-              className={iconButtonClassName}
-              size="lg"
-              isIconOnly
-              radius="sm"
+            <SettingsIconButton
               title="Open app data folder"
               aria-label="Open app data folder"
               isDisabled={!appDataPath}
               onPress={() => invoke("open_folder", { path: appDataPath })}
             >
               <IconEyeFilled size={24} />
-            </Button>
+            </SettingsIconButton>
           }
         />
         {hasWineConfiguration ? (
@@ -528,20 +535,14 @@ export default function Settings({ isEasterEggActive }: ISettings) {
             icon={<IconFolderOpen size={20} />}
             title={wineAppDataPath ?? undefined}
             actions={
-              <>
-                <Button
-                  className={iconButtonClassName}
-                  size="lg"
-                  isIconOnly
-                  radius="sm"
-                  title="Open Wine app data folder"
-                  aria-label="Open Wine app data folder"
-                  isDisabled={!wineAppDataPath}
-                  onPress={() => invoke("open_folder", { path: wineAppDataPath })}
-                >
-                  <IconEyeFilled size={24} />
-                </Button>
-              </>
+              <SettingsIconButton
+                title="Open Wine app data folder"
+                aria-label="Open Wine app data folder"
+                isDisabled={!wineAppDataPath}
+                onPress={() => invoke("open_folder", { path: wineAppDataPath })}
+              >
+                <IconEyeFilled size={24} />
+              </SettingsIconButton>
             }
           />
         ) : null}
@@ -555,30 +556,26 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           title={gamePath}
           actions={
             <>
-              <Button
-                className={iconButtonClassName}
-                size="lg"
-                isIconOnly
-                radius="sm"
+              <SettingsIconButton
                 title="Auto-detect game executable"
                 aria-label="Auto-detect game executable"
-                isLoading={isDetectingGamePath}
+                isPending={isDetectingGamePath}
                 isDisabled={isDetectingGamePath}
                 onPress={autoDetectGamePath}
               >
-                <IconSearch size={24} />
-              </Button>
-              <Button
-                className={iconButtonClassName}
-                size="lg"
-                isIconOnly
-                radius="sm"
+                {isDetectingGamePath ? (
+                  <Spinner color="current" size="sm" />
+                ) : (
+                  <IconSearch size={24} />
+                )}
+              </SettingsIconButton>
+              <SettingsIconButton
                 title="Select game executable"
                 aria-label="Select game executable"
                 onPress={openFileDialog}
               >
                 <IconPencil size={24} />
-              </Button>
+              </SettingsIconButton>
             </>
           }
         />
@@ -608,30 +605,26 @@ export default function Settings({ isEasterEggActive }: ISettings) {
             }
             actions={
               <>
-                <Button
-                  className={iconButtonClassName}
-                  size="lg"
-                  isIconOnly
-                  radius="sm"
+                <SettingsIconButton
                   title="Auto-detect Wine runtime"
                   aria-label="Auto-detect Wine runtime"
-                  isLoading={isDetectingWinePath}
+                  isPending={isDetectingWinePath}
                   isDisabled={isDetectingWinePath}
                   onPress={autoDetectWinePath}
                 >
-                  <IconSearch size={24} />
-                </Button>
-                <Button
-                  className={iconButtonClassName}
-                  size="lg"
-                  isIconOnly
-                  radius="sm"
+                  {isDetectingWinePath ? (
+                    <Spinner color="current" size="sm" />
+                  ) : (
+                    <IconSearch size={24} />
+                  )}
+                </SettingsIconButton>
+                <SettingsIconButton
                   title="Select Wine executable"
                   aria-label="Select Wine executable"
                   onPress={openWineFileDialog}
                 >
                   <IconPencil size={24} />
-                </Button>
+                </SettingsIconButton>
               </>
             }
           />
@@ -643,11 +636,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           icon={<IconPuzzle size={20} />}
           title="Run every installed mod when pressing Play"
           actions={
-            <Button
-              className={iconButtonClassName}
-              size="lg"
-              isIconOnly
-              radius="sm"
+            <SettingsIconButton
               title="Toggle run all mods"
               aria-label="Toggle run all mods"
               onPress={() => setRunAllMods(!appConfig?.run_all_mods)}
@@ -657,7 +646,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
               ) : (
                 <IconToggleLeft size={24} />
               )}
-            </Button>
+            </SettingsIconButton>
           }
         />
 
@@ -668,30 +657,22 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           title="Number of game instances to run (1-5)"
           actions={
             <>
-              <Button
-                className={iconButtonClassName}
-                size="lg"
-                isIconOnly
-                radius="sm"
+              <SettingsIconButton
                 title="Decrease instances count"
                 aria-label="Decrease instances count"
                 isDisabled={gameInstancesCount <= 1}
                 onPress={() => setGameInstancesCount(gameInstancesCount - 1)}
               >
                 <IconMinus size={20} />
-              </Button>
-              <Button
-                className={iconButtonClassName}
-                size="lg"
-                isIconOnly
-                radius="sm"
+              </SettingsIconButton>
+              <SettingsIconButton
                 title="Increase instances count"
                 aria-label="Increase instances count"
                 isDisabled={gameInstancesCount >= 5}
                 onPress={() => setGameInstancesCount(gameInstancesCount + 1)}
               >
                 <IconPlus size={20} />
-              </Button>
+              </SettingsIconButton>
             </>
           }
         />
@@ -741,7 +722,7 @@ export default function Settings({ isEasterEggActive }: ISettings) {
 
       {isEasterEggActive ? (
         <SettingsSection title="Configuration" icon={<IconCode size={18} />}>
-          <code className="block bg-light border-2 border-dark/50 p-3 rounded-md max-h-[300px] overflow-auto text-dark text-xs">
+          <code className="block bg-light border-2 border-dark/50 p-3 rounded-md max-h-75 overflow-auto text-dark text-xs">
             <pre className="whitespace-pre-wrap">{JSON.stringify(appConfig, null, 4)}</pre>
           </code>
         </SettingsSection>

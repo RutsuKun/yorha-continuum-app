@@ -167,7 +167,8 @@ div[data-overlay-container] {
     color: var(--nier-bg-dark);
   }
 
-  &:is(button[data-focus-visible="true"]) {
+  &:is(button, [role="menuitem"])[data-focus-visible="true"],
+  &:is([role="menuitem"][data-focused="true"]) {
     background: var(--nier-bg-dark);
     color: var(--nier-bg-light);
     outline-color: var(--nier-bg-light);
@@ -186,7 +187,7 @@ div[data-overlay-container] {
     }
   }
 
-  &:is(button):hover {
+  &:is(button, [role="menuitem"]):hover {
     background: var(--nier-bg-dark);
     color: var(--nier-bg-light);
 
@@ -266,12 +267,13 @@ div[data-overlay-container] {
     color: var(--nier-bg-light);
   }
 
-  &:is(button[data-focus-visible="true"]) {
+  &:is(button, [role="menuitem"])[data-focus-visible="true"],
+  &:is([role="menuitem"][data-focused="true"]) {
     background: rgb(var(--nier-bg-dark-rgb) / 0.9);
     outline-color: var(--nier-bg-dark);
   }
 
-  &:is(button):hover {
+  &:is(button, [role="menuitem"]):hover {
     background: rgb(var(--nier-bg-dark-rgb) / 0.9);
   }
 

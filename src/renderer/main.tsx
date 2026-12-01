@@ -1,5 +1,4 @@
 import { LogtoProvider } from "@logto/react";
-import { NextUIProvider } from "@nextui-org/react";
 import { init } from "@noriginmedia/norigin-spatial-navigation";
 import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
@@ -45,11 +44,9 @@ if (!root) {
 
 ReactDOM.createRoot(root).render(
   <LogtoProvider config={logtoConfig}>
-    <NextUIProvider>
-      <AppContextProvider>
-        <Toaster position="top-center" richColors />
-        <App />
-      </AppContextProvider>
-    </NextUIProvider>
+    <AppContextProvider>
+      <Toaster position="top-center" richColors />
+      <App />
+    </AppContextProvider>
   </LogtoProvider>
 );

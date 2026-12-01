@@ -1,7 +1,7 @@
 import SpatialButton from "@components/spatial-button";
 import SpatialModal from "@components/spatial-modal";
 import * as shell from "@electron/shell";
-import { Button, ModalBody, ModalContent, useDisclosure } from "@nextui-org/react";
+import { Button, Modal, useOverlayState } from "@heroui/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { useAppContext } from "@renderer/hooks/use-context";
 import { PlayableModManifest } from "@renderer/interfaces";
@@ -31,11 +31,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
 
   const { gamepad } = useAppContext();
 
-  const {
-    isOpen: isInfoOpen,
-    onOpen: onInfoOpen,
-    onOpenChange: onInfoOpenChange,
-  } = useDisclosure();
+  const infoModal = useOverlayState();
 
   const openLinkInBrowser = (link: string) => {
     shell.open(link);
@@ -69,7 +65,7 @@ export default function ModViewManifestLinks({ manifest }: Props) {
           <ModViewManifestLink
             icon={getIconByName(link.icon)}
             name={link.name}
-            onPress={() => (link.type === "link" ? openLinkInBrowser(link.link) : onInfoOpen())}
+            onPress={() => (link.type === "link" ? openLinkInBrowser(link.link) : infoModal.open())}
             key={
               link.name || (link.type === "link" ? link.link : link.modal) || link.icon || link.type
             }
@@ -82,30 +78,29 @@ export default function ModViewManifestLinks({ manifest }: Props) {
 
       {/* INFO MODAL */}
       <SpatialModal
-        className="nier-automata"
-        classNames={{ base: "modal" }}
-        isOpen={isInfoOpen}
-        onOpenChange={onInfoOpenChange}
-        scrollBehavior="inside"
-        closeButton={
-          <Button variant="bordered" size="sm" isIconOnly>
-            <IconX />
-          </Button>
-        }
-        size="2xl"
+        className="max-w-2xl nier-automata modal"
+        isOpen={infoModal.isOpen}
+        onOpenChange={infoModal.setOpen}
+        scroll="inside"
+        size="lg"
         focusKey={`mod-info-modal-${manifest.id}`}
       >
-        <ModalContent>
-          {() => (
-            <ModalBody
-              className="gap-2 p-4 pt-2"
-              // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml
-              dangerouslySetInnerHTML={{
-                __html: manifest.links.find((link) => link.type === "modal")?.modal,
-              }}
-            />
-          )}
-        </ModalContent>
+        <Button
+          variant="outline"
+          size="sm"
+          isIconOnly
+          slot="close"
+          className="top-2 right-4 z-50 absolute rounded-lg"
+        >
+          <IconX size={16} />
+        </Button>
+        <Modal.Body
+          className="gap-2 p-4 pt-2"
+          // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml
+          dangerouslySetInnerHTML={{
+            __html: manifest.links.find((link) => link.type === "modal")?.modal ?? "",
+          }}
+        />
       </SpatialModal>
     </FocusContext>
   );
@@ -121,9 +116,8 @@ interface ManifestLinkProps {
 function ModViewManifestLink({ focusKey, icon, name, onPress }: ManifestLinkProps) {
   return (
     <SpatialButton
-      className={classNames("tab-button drop-shadow-lg")}
-      variant="solid"
-      radius="full"
+      className={classNames("rounded-full tab-button drop-shadow-lg")}
+      variant="primary"
       size="sm"
       onPress={onPress}
       isIconOnly={!name}

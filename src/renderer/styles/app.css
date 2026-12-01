@@ -1,6 +1,20 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@theme inline {
+  --color-dark: var(--nier-bg-dark);
+  --color-light: var(--nier-bg-light);
+}
+
+@layer components {
+  .tab-button svg:not([data-slot="spinner"] svg, [data-slot="link-icon"] svg),
+  .tab-button-dark svg:not([data-slot="spinner"] svg, [data-slot="link-icon"] svg),
+  .nav-button svg:not([data-slot="spinner"] svg, [data-slot="link-icon"] svg) {
+    width: revert-layer;
+    height: revert-layer;
+    margin: 0;
+  }
+}
 
 @font-face {
   font-family: "NierLogoFont";

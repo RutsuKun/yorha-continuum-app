@@ -1,4 +1,4 @@
-import { Button, Spinner } from "@nextui-org/react";
+import { Button, Spinner } from "@heroui/react";
 import { IconArrowRight, IconCircleArrowDown, IconCircleCheck, IconX } from "@tabler/icons-react";
 import classNames from "classnames";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -157,27 +157,15 @@ export default function SplashScreen() {
       <h3
         className={classNames(
           "text-nier select-none transition-all text-light text-4xl tracking-wider",
-          shouldShowUpdateInfo || status === "error" ? "text-large absolute" : null
+          shouldShowUpdateInfo || status === "error" ? "text-lg absolute" : null
         )}
         data-electron-drag-region
       >
         YoRHa: Continuum
       </h3>
 
-      {/* {
-                shouldShowUpdateInfo && isManualUpdate ? (
-                    <span className="flex flex-row items-center gap-1 mt-8 py-1 px-1.5 bg-light text-dark text-center font-medium text-medium rounded-md absolute">
-                        <IconInfoCircle /> This update must be downloaded manually.
-                    </span>
-                ) : null
-            } */}
-
       {status === "checking" ? (
-        <Spinner
-          classNames={{ wrapper: "text-light select-none pointer-events-none" }}
-          size="lg"
-          color="current"
-        />
+        <Spinner className="text-light pointer-events-none select-none" size="lg" color="current" />
       ) : null}
 
       {status === "not-available" ? (
@@ -204,7 +192,7 @@ export default function SplashScreen() {
               <span>Update Available</span>
 
               {packageBadge ? (
-                <span className="text-[11px] font-semibold tracking-wide px-2 py-0.5 rounded bg-black/40 text-light border border-light/20">
+                <span className="bg-black/40 px-2 py-0.5 border border-light/20 rounded-sm font-semibold text-[11px] text-light tracking-wide">
                   {packageBadge}
                 </span>
               ) : null}
@@ -215,7 +203,7 @@ export default function SplashScreen() {
             </span>
           </div>
 
-          <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-[200px] max-w-[300px] max-h-[130px] overflow-x-hidden overflow-y-auto text-dark text-small break-words">
+          <div className="flex flex-col gap-1 bg-light p-2 rounded-md min-w-50 max-w-75 max-h-32.5 overflow-x-hidden overflow-y-auto text-dark text-sm wrap-break-word">
             <p>
               <b>Notes:</b>
             </p>
@@ -226,18 +214,8 @@ export default function SplashScreen() {
           <div className="right-4 bottom-4 absolute flex flex-row items-center gap-2">
             {info.updateAction === "store" || info.updateAction === "manual" ? (
               <>
-                {
-                  //   <Button
-                  //   size="sm"
-                  //   variant="flat"
-                  //   className="rounded-full tab-button"
-                  //   onPress={onUpToDate}
-                  // >
-                  //   Launch Anyway
-                  // </Button>
-                }
                 <Button
-                  color="primary"
+                  variant="primary"
                   size="sm"
                   className="rounded-full tab-button"
                   onPress={() => exit()}
@@ -246,7 +224,7 @@ export default function SplashScreen() {
                 </Button>
 
                 <Button
-                  color="primary"
+                  variant="primary"
                   size="sm"
                   className="rounded-full tab-button"
                   onPress={() => openStore(info.storeUrl, info.storeFallbackUrl)}
@@ -262,12 +240,13 @@ export default function SplashScreen() {
               </>
             ) : (
               <Button
-                color="primary"
+                variant="primary"
                 size="sm"
                 className="rounded-full tab-button"
                 onPress={updateLauncher}
-                isLoading={!!progress}
+                isPending={!!progress}
               >
+                {progress ? <Spinner color="current" size="sm" /> : null}
                 {progress ? `Updating ${Math.round(progress)}%` : "Update Launcher"}
               </Button>
             )}
@@ -282,7 +261,7 @@ export default function SplashScreen() {
             <span>An error occurred</span>
           </span>
 
-          <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-[300px] max-h-[130px] overflow-auto text-dark text-small">
+          <div className="flex flex-col gap-1 bg-light p-2 rounded-md max-w-75 max-h-32.5 overflow-auto text-dark text-sm">
             <p>
               Check your Internet connection, if the problem persists report it on the&nbsp;
               <a
@@ -308,11 +287,21 @@ export default function SplashScreen() {
           </div>
 
           <div className="flex gap-2 mt-4">
-            <Button color="primary" size="sm" className="tab-button" onPress={() => relaunch()}>
+            <Button
+              variant="primary"
+              size="sm"
+              className="rounded-lg tab-button"
+              onPress={() => relaunch()}
+            >
               Restart Launcher
             </Button>
 
-            <Button color="primary" size="sm" className="tab-button" onPress={() => exit()}>
+            <Button
+              variant="primary"
+              size="sm"
+              className="rounded-lg tab-button"
+              onPress={() => exit()}
+            >
               Exit Launcher
             </Button>
           </div>

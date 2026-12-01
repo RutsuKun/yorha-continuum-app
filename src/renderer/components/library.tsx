@@ -1,6 +1,6 @@
 import { invoke } from "@electron/core";
+import { Card, Chip, Spinner } from "@heroui/react";
 import { isClassicModManifest } from "@hooks/use-manifests";
-import { Card, CardBody, CardFooter, Chip, Image, Spinner } from "@nextui-org/react";
 import {
   FocusContext,
   SpatialNavigation,
@@ -55,8 +55,7 @@ function LibraryCard({ item, uninstallingModId, onOpenMod, onUninstall }: Librar
   return (
     <Card className="library-card">
       {manifest?.assets.backgroundImage ? (
-        <Image
-          removeWrapper
+        <img
           alt={`${manifest.name} background`}
           className="library-card-image"
           src={manifest.assets.backgroundImage}
@@ -67,7 +66,7 @@ function LibraryCard({ item, uninstallingModId, onOpenMod, onUninstall }: Librar
         </div>
       )}
 
-      <CardBody className="library-card-body">
+      <Card.Content className="library-card-body">
         <div className="library-card-heading">
           <div className="min-w-0">
             <h3 className="library-card-title">{manifest?.name ?? installedMod.id}</h3>
@@ -77,67 +76,55 @@ function LibraryCard({ item, uninstallingModId, onOpenMod, onUninstall }: Librar
             </p>
           </div>
 
-          <Chip className="library-card-version" size="sm" variant="solid">
+          <Chip className="library-card-version" size="sm" variant="primary">
             v{installedMod.version}
           </Chip>
         </div>
 
         <div className="library-card-meta">
           {variation ? (
-            <Chip
-              startContent={<IconGitBranch size={14} />}
-              size="sm"
-              variant="bordered"
-              className="border-dark text-dark"
-            >
-              {variation.name}
+            <Chip size="sm" variant="secondary" className="border-dark text-dark">
+              <IconGitBranch size={14} />
+              <Chip.Label>{variation.name}</Chip.Label>
             </Chip>
           ) : null}
 
           {!manifest ? (
-            <Chip
-              color="warning"
-              startContent={<IconAlertTriangle size={14} />}
-              size="sm"
-              variant="solid"
-            >
-              Manifest unavailable
+            <Chip color="warning" size="sm" variant="primary">
+              <IconAlertTriangle size={14} />
+              <Chip.Label>Manifest unavailable</Chip.Label>
             </Chip>
           ) : null}
         </div>
-      </CardBody>
+      </Card.Content>
 
-      <CardFooter className="library-card-actions">
+      <Card.Footer className="library-card-actions">
         <SpatialButton
-          className="tab-button-dark"
+          className="rounded-full tab-button-dark"
           // controllerButton="a"
           focusKey={`mod-library-${installedMod.id}-view`}
           isDisabled={!manifest || !!uninstallingModId}
-          radius="full"
           size="sm"
-          startContent={<IconArrowRight size={16} />}
           onPress={openMod}
         >
+          <IconArrowRight size={16} />
           View
         </SpatialButton>
 
         <SpatialButton
-          className="tab-button-dark"
-          color="danger"
+          className="rounded-full tab-button-dark"
           // controllerButton="a"
           focusKey={`mod-library-${installedMod.id}-uninstall`}
           isDisabled={!manifest || (!!uninstallingModId && !isUninstalling)}
-          isLoading={isUninstalling}
-          radius="full"
+          isPending={isUninstalling}
           size="sm"
-          startContent={
-            isUninstalling ? <Spinner color="current" size="sm" /> : <IconTrashFilled size={16} />
-          }
+          variant="danger"
           onPress={() => onUninstall(item)}
         >
+          {isUninstalling ? <Spinner color="current" size="sm" /> : <IconTrashFilled size={16} />}
           {isUninstalling ? "Uninstalling" : "Uninstall"}
         </SpatialButton>
-      </CardFooter>
+      </Card.Footer>
     </Card>
   );
 }
@@ -227,10 +214,9 @@ export default function Library({ setLoading }: Props) {
             <h3>No installed mods</h3>
             <p>Installed mods will appear here.</p>
             <SpatialButton
-              className="tab-button-dark"
+              className="rounded-full tab-button-dark"
               controllerButton="a"
               focusKey="mod-library-browse"
-              radius="full"
               onPress={() => void setCurrentTab("browse")}
             >
               Browse mods

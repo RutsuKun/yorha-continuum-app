@@ -13,11 +13,11 @@ import { listen, UnlistenFn } from "@electron/event";
 import { exists } from "@electron/fs";
 import { resolve } from "@electron/path";
 import { ElectronWindow } from "@electron/windows";
+import { Modal, Spinner, useOverlayState } from "@heroui/react";
 import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import { fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
 import useOsType from "@hooks/use-os-type";
 import { useUpdater } from "@hooks/use-updater";
-import { ModalBody, ModalContent, Spinner, useDisclosure } from "@nextui-org/react";
 import { PlayerInfo } from "@renderer/interfaces";
 import { IconX } from "@tabler/icons-react";
 import { buildModLauncherArgs, buildPlayerInfoLauncherArgs } from "@utils/launcher-args";
@@ -63,12 +63,7 @@ export default function MainScreen() {
 
   // const [appConfig, setAppConfig] = useState<AppConfig>();
 
-  const {
-    isOpen: isInitializationOpen,
-    onOpen: onInitializationOpen,
-    onOpenChange: onInitializationChange,
-    onClose: onInitializationClose,
-  } = useDisclosure();
+  const initializationModal = useOverlayState();
   const [_gameStatus, setGameStatus] = useState<"opened" | "closed">("closed");
 
   const [isEasterEggActive, setIsEasterEggActive] = useState(false);
@@ -605,11 +600,11 @@ export default function MainScreen() {
 
   useEffect(() => {
     if (initialization.inProgress) {
-      onInitializationOpen();
+      initializationModal.open();
     } else {
-      onInitializationClose();
+      initializationModal.close();
     }
-  }, [initialization, onInitializationClose, onInitializationOpen]);
+  }, [initialization, initializationModal.close, initializationModal.open]);
 
   const createAuthWindow = useCallback((flow?: "sign-in" | "sign-out" | "re-auth") => {
     return appWindow.openAuthWindow(flow);
@@ -694,7 +689,7 @@ export default function MainScreen() {
         {osType !== "macos" ? (
           <div className="top-4 right-4 z-30 absolute flex gap-2">
             <SpatialButton
-              className="tab-button"
+              className="rounded-lg tab-button"
               focusKey="window-minimize"
               isIconOnly
               size="sm"
@@ -717,7 +712,7 @@ export default function MainScreen() {
               </svg>
             </SpatialButton>
             <SpatialButton
-              className="tab-button"
+              className="rounded-lg tab-button"
               focusKey="window-close"
               isIconOnly
               size="sm"
@@ -766,7 +761,7 @@ export default function MainScreen() {
 
         {appVersion ? (
           <div
-            className="right-0 bottom-0 fixed flex items-center px-[8px] py-[0.5px] text-[var(--nier-bg-light)] text-xs select-none"
+            className="right-0 bottom-0 fixed flex items-center px-2 py-[0.5px] text-light text-xs select-none"
             style={{ lineHeight: "20px" }}
             onDoubleClick={() => setIsEasterEggActive(true)}
           >
@@ -777,27 +772,20 @@ export default function MainScreen() {
 
       {/* INITIALIZATION MODAL */}
       <SpatialModal
-        className="nier-automata"
-        classNames={{ base: "modal" }}
-        isOpen={isInitializationOpen}
-        onOpenChange={onInitializationChange}
-        scrollBehavior="inside"
-        hideCloseButton
+        className="nier-automata modal"
+        isOpen={initializationModal.isOpen}
+        onOpenChange={initializationModal.setOpen}
+        scroll="inside"
         isDismissable={false}
+        isKeyboardDismissDisabled
         focusKey="initialization-modal"
       >
-        <ModalContent>
-          {() => (
-            <>
-              <ModalBody className="p-4 pt-2">
-                <div className="flex flex-col justify-center items-center gap-5 min-h-[150px] text-center">
-                  <Spinner color="current" />
-                  {initialization.message}
-                </div>
-              </ModalBody>
-            </>
-          )}
-        </ModalContent>
+        <Modal.Body className="p-4 pt-2">
+          <div className="flex flex-col justify-center items-center gap-5 min-h-37.5 text-center">
+            <Spinner color="current" />
+            {initialization.message}
+          </div>
+        </Modal.Body>
       </SpatialModal>
 
       {/* WINE SELECTION MODAL */}

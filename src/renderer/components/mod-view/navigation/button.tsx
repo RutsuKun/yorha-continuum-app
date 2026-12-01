@@ -20,11 +20,10 @@ export default function ModViewNavigationButton({
 }: Props) {
   return (
     <SpatialButton
-      className={classNames("tab-button drop-shadow-lg", {
+      className={classNames("rounded-full tab-button drop-shadow-lg", {
         active: isActive,
       })}
-      variant="solid"
-      radius="full"
+      variant="primary"
       size="sm"
       onPress={onPress}
       focusKey={focusKey}

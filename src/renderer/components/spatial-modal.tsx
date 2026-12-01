@@ -1,12 +1,19 @@
-import { Modal, type ModalProps } from "@nextui-org/react";
+import {
+  Modal,
+  type ModalBackdropProps,
+  type ModalContainerProps,
+  type ModalDialogProps,
+} from "@heroui/react";
 import {
   FocusContext,
   SpatialNavigation,
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
+import classNames from "classnames";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
+  type Ref,
+  type RefCallback,
   useCallback,
   useEffect,
   useId,
@@ -14,6 +21,18 @@ import {
   useRef,
   useState,
 } from "react";
+
+function mergeRefs<T>(...refs: Array<Ref<T> | undefined>): RefCallback<T> {
+  return (value: T | null) => {
+    for (const ref of refs) {
+      if (typeof ref === "function") {
+        ref(value);
+      } else if (ref && typeof ref === "object") {
+        ref.current = value;
+      }
+    }
+  };
+}
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -31,16 +50,25 @@ const HANDLED_KEYS = [...DIRECTION_KEYS, "Enter", " ", "Escape"];
 
 type Direction = "up" | "down" | "left" | "right";
 
-interface SpatialModalProps extends Omit<
-  ModalProps,
-  "children" | "defaultOpen" | "isOpen" | "onOpenChange"
-> {
-  children: ReactNode;
+export interface SpatialModalProps {
+  backdropClassName?: ModalBackdropProps["className"];
+  backdropVariant?: ModalBackdropProps["variant"];
+  children: ModalDialogProps["children"];
+  className?: string;
+  containerClassName?: ModalContainerProps["className"];
   defaultOpen?: boolean;
+  dialogClassName?: string;
   focusKey?: string;
+  isDismissable?: boolean;
+  isKeyboardDismissDisabled?: boolean;
   isOpen?: boolean;
+  onClose?: () => void;
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLElement>) => void;
   onOpenChange?: (isOpen: boolean) => void;
+  placement?: ModalContainerProps["placement"];
   restoreFocus?: boolean;
+  scroll?: ModalContainerProps["scroll"];
+  size?: ModalContainerProps["size"];
 }
 
 const isVisibleFocusable = (element: HTMLElement) => {
@@ -184,16 +212,24 @@ const getNextElement = (elements: HTMLElement[], direction: Direction) => {
 };
 
 export default function SpatialModal({
+  backdropClassName,
+  backdropVariant,
   children,
+  className,
+  containerClassName,
   defaultOpen,
+  dialogClassName,
   focusKey: providedFocusKey,
+  isDismissable,
   isOpen: controlledOpen,
   isKeyboardDismissDisabled,
   onClose,
   onKeyDown: onModalKeyDown,
   onOpenChange,
+  placement,
   restoreFocus = true,
-  ...props
+  scroll = "inside",
+  size,
 }: SpatialModalProps) {
   const reactId = useId();
   const generatedFocusKey = useMemo(
@@ -223,8 +259,12 @@ export default function SpatialModal({
       }
 
       onOpenChange?.(nextOpen);
+
+      if (!nextOpen) {
+        onClose?.();
+      }
     },
-    [isControlled, onOpenChange]
+    [isControlled, onClose, onOpenChange]
   );
 
   const getModalElement = useCallback(() => {
@@ -348,7 +388,6 @@ export default function SpatialModal({
 
       if (event.key === "Escape" && !isKeyboardDismissDisabled) {
         setOpen(false);
-        onClose?.();
       }
     };
 
@@ -357,10 +396,10 @@ export default function SpatialModal({
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [focusElement, getModalElement, isKeyboardDismissDisabled, isOpen, onClose, setOpen]);
+  }, [focusElement, getModalElement, isKeyboardDismissDisabled, isOpen, setOpen]);
 
   const onKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    (event: ReactKeyboardEvent<HTMLElement>) => {
       if (HANDLED_KEYS.includes(event.key)) {
         event.stopPropagation();
       }
@@ -372,18 +411,38 @@ export default function SpatialModal({
 
   return (
     <FocusContext value={focusKey}>
-      <Modal
-        {...props}
-        data-spatial-modal={focusKey}
+      <Modal.Backdrop
+        className={backdropClassName}
+        isDismissable={isDismissable}
         isKeyboardDismissDisabled={isKeyboardDismissDisabled}
         isOpen={isOpen}
-        onClose={onClose}
-        onKeyDown={onKeyDown}
         onOpenChange={setOpen}
-        ref={ref}
+        variant={backdropVariant}
       >
-        {children}
-      </Modal>
+        <Modal.Container
+          className={containerClassName}
+          placement={placement}
+          scroll={scroll}
+          size={size}
+        >
+          <Modal.Dialog
+            className={classNames("p-0 rounded-2xl", className, dialogClassName)}
+            data-spatial-modal={focusKey}
+            render={(domProps) => (
+              <section
+                {...domProps}
+                onKeyDown={(event) => {
+                  domProps.onKeyDown?.(event);
+                  onKeyDown(event);
+                }}
+                ref={mergeRefs(ref, domProps.ref)}
+              />
+            )}
+          >
+            {children}
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
     </FocusContext>
   );
 }

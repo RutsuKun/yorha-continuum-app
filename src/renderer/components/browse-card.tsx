@@ -1,4 +1,4 @@
-import { Button, Card, CardBody, CardFooter, Chip, Image } from "@nextui-org/react";
+import { Button, Card, Chip } from "@heroui/react";
 import { SpatialNavigation, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { IconArrowRight, IconCheck, IconPackage } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
@@ -38,19 +38,14 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
   return (
     <Card ref={ref} className="browse-card" data-focus-visible={focused}>
       {image ? (
-        <Image
-          removeWrapper
-          alt={`${manifest.name} background`}
-          className="browse-card-image"
-          src={image}
-        />
+        <img alt={`${manifest.name} background`} className="browse-card-image" src={image} />
       ) : (
         <div className="browse-card-image browse-card-image-empty">
           <IconPackage size={42} />
         </div>
       )}
 
-      <CardBody className="browse-card-body">
+      <Card.Content className="browse-card-body">
         <div className="browse-card-heading">
           <div className="min-w-0">
             <h3 className="browse-card-title">{manifest.name}</h3>
@@ -58,30 +53,25 @@ export default function BrowseCard({ manifest }: IBrowseCard) {
           </div>
 
           {installedMod ? (
-            <Chip
-              className="browse-card-status"
-              size="sm"
-              startContent={<IconCheck size={14} />}
-              variant="solid"
-            >
-              Installed
+            <Chip className="browse-card-status" size="sm" variant="primary">
+              <IconCheck size={14} />
+              <Chip.Label>Installed</Chip.Label>
             </Chip>
           ) : null}
         </div>
-      </CardBody>
+      </Card.Content>
 
-      <CardFooter className="browse-card-actions">
+      <Card.Footer className="browse-card-actions">
         <Button
-          className="tab-button-dark"
-          color="primary"
-          radius="full"
+          className="rounded-full tab-button-dark"
           size="sm"
-          startContent={<IconArrowRight size={16} />}
+          variant="primary"
           onPress={openManifest}
         >
+          <IconArrowRight size={16} />
           {installedMod ? "Manage" : "View"}
         </Button>
-      </CardFooter>
+      </Card.Footer>
     </Card>
   );
 }

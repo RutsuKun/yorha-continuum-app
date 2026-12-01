@@ -1,5 +1,5 @@
 import SpatialButton from "@components/spatial-button";
-import { ButtonProps } from "@nextui-org/react";
+import { type ButtonProps } from "@heroui/react";
 import classNames from "classnames";
 import { ReactNode } from "react";
 
@@ -32,13 +32,12 @@ export default function TopNavigationMenuButton({
       className={classNames("nav-button", props.className, {
         active: isActive,
       })}
-      variant="solid"
+      variant="primary"
       isDisabled={isDisabled}
       onPress={onPress}
-      radius="sm"
       title={title}
       focusKey={focusKey}
-      onSpatialFocus={pressOnSpatialFocus ? onPress : null}
+      onSpatialFocus={pressOnSpatialFocus ? onPress : undefined}
     >
       {icon}
       {name}

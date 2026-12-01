@@ -5,17 +5,18 @@ import {
   SpatialDropdownTrigger,
 } from "@components/spatial-dropdown";
 import { invoke } from "@electron/core";
-import { getManifestLauncherId, isClassicModManifest } from "@hooks/use-manifests";
 import {
   Button,
   ButtonGroup,
   Chip,
-  CircularProgress,
-  Divider,
-  DropdownItem,
-  DropdownSection,
+  Dropdown,
+  Header,
+  Label,
+  ProgressCircle,
+  Separator,
   Spinner,
-} from "@nextui-org/react";
+} from "@heroui/react";
+import { getManifestLauncherId, isClassicModManifest } from "@hooks/use-manifests";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { AppConfig, InstalledMod } from "@renderer/config";
 import {
@@ -57,20 +58,24 @@ const DownloadProgressIndicator = ({ progress }: { progress: DownloadProgress | 
   }
 
   return (
-    <CircularProgress
-      classNames={{
-        svg: "w-8 h-8 drop-shadow-md",
-        indicator: "stroke-current",
-        track: "stroke-white/20",
-        value: "text-xs font-bold text-current",
-      }}
-      strokeWidth={2}
-      showValueLabel={true}
+    <ProgressCircle
+      aria-label="Download progress"
+      className="relative inline-flex justify-center items-center size-8 text-current"
       formatOptions={{
         style: "decimal",
       }}
       value={Math.round(progress.percent)}
-    />
+    >
+      {({ valueText }) => (
+        <>
+          <ProgressCircle.Track className="drop-shadow-md size-8" strokeWidth={2}>
+            <ProgressCircle.TrackCircle className="stroke-white/20" strokeWidth={2} />
+            <ProgressCircle.FillCircle className="stroke-current" strokeWidth={2} />
+          </ProgressCircle.Track>
+          <span className="absolute font-bold text-current text-xs">{valueText}</span>
+        </>
+      )}
+    </ProgressCircle>
   );
 };
 
@@ -389,7 +394,7 @@ export default function ModViewManage({
     return (
       <SpatialButton
         size="lg"
-        className="px-[10px] w-[250px] lg tab-button"
+        className="px-2.5 rounded-l-lg rounded-r-none w-62.5 lg tab-button"
         isDisabled={(isGameOpened && !isEasterEggActive) || isUninstalling || !gamePath}
         focusKey="run-game"
         controllerButton={
@@ -406,11 +411,9 @@ export default function ModViewManage({
           {manageModButtonText}
 
           {downloadProgress && downloadProgress.downloaded ? (
-            <>
-              <div className="text-xs">
-                {downloadProgress.downloaded} / {downloadProgress.total}
-              </div>
-            </>
+            <div className="text-xs">
+              {downloadProgress.downloaded} / {downloadProgress.total}
+            </div>
           ) : null}
         </div>
       </SpatialButton>
@@ -419,6 +422,7 @@ export default function ModViewManage({
     downloadProgress,
     gamePath,
     isDownloading,
+    isEasterEggActive,
     isGameOpened,
     isUninstalling,
     manageModButtonIcon,
@@ -435,7 +439,7 @@ export default function ModViewManage({
             {appConfig && (installedMod || installedLauncher) ? (
               <div className="flex flex-col justify-end items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 select-none">
                 {appConfig && installedLauncher ? (
-                  <div className="flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md">
+                  <div className="flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-base text-dark">
                     <IconCpu size={20} />
                     <div className="overflow-hidden text-sm text-ellipsis whitespace-nowrap">
                       Launcher: {installedLauncher.version}
@@ -447,9 +451,9 @@ export default function ModViewManage({
 
                 {appConfig && manifest && isClassicModManifest(manifest) && variation ? (
                   <>
-                    {installedLauncher ? <Divider className="bg-dark opacity-30" /> : null}
+                    {installedLauncher ? <Separator className="bg-dark opacity-30" /> : null}
                     <div
-                      className="flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md"
+                      className="flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-base text-dark"
                       title={variation.name}
                     >
                       <IconGitBranch size={20} style={{ flexShrink: "0" }} />
@@ -460,8 +464,8 @@ export default function ModViewManage({
                   </>
                 ) : appConfig && manifest && !isClassicModManifest(manifest) && installedMod ? (
                   <>
-                    {installedLauncher ? <Divider className="bg-dark opacity-30" /> : null}
-                    <div className="flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-dark text-md">
+                    {installedLauncher ? <Separator className="bg-dark opacity-30" /> : null}
+                    <div className="flex justify-start items-center gap-1 rounded-full min-w-0 font-semibold text-base text-dark">
                       <IconGitBranch size={20} style={{ flexShrink: "0" }} />
                       <div className="overflow-hidden text-sm text-ellipsis whitespace-nowrap">
                         Mod: {installedMod.version}
@@ -473,14 +477,13 @@ export default function ModViewManage({
             ) : null}
 
             {appConfig && !gamePath ? (
-              <div className="flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-lg min-w-0 font-semibold text-dark text-md">
+              <div className="flex justify-start items-center gap-1 bg-light px-2 py-1 rounded-lg min-w-0 font-semibold text-base text-dark">
                 <IconInfoCircleFilled size={20} />
                 <div className="flex items-center text-sm">
                   Set game path in
                   <SpatialButton
-                    className="ml-2 h-[18px] active tab-button"
+                    className="ml-2 rounded-full h-4.5 active tab-button"
                     size="sm"
-                    radius="full"
                     onPress={openSettings}
                   >
                     Settings
@@ -513,7 +516,7 @@ export default function ModViewManage({
 
                       <Chip
                         color={requiredMod.installed ? "success" : "warning"}
-                        variant="solid"
+                        variant="primary"
                         size="sm"
                       >
                         {requiredMod.installed ? "Installed" : "Will install"}
@@ -525,7 +528,7 @@ export default function ModViewManage({
             ) : null}
 
             {actionError && !isDownloading && !isUninstalling ? (
-              <div className="flex flex-col items-start gap-1 bg-danger-50 p-4 rounded-lg max-w-[400px] text-danger-700 select-none">
+              <div className="flex flex-col items-start gap-1 bg-danger-soft p-4 rounded-lg max-w-100 text-danger-soft-foreground select-none">
                 <div className="flex items-center gap-1 font-semibold text-sm">
                   <IconAlertSquareRounded size={18} />
                   {actionError.action === "install"
@@ -534,73 +537,65 @@ export default function ModViewManage({
                       ? "Update failed"
                       : "Uninstall failed"}
                 </div>
-                <div className="w-full text-xs break-words">{actionError.message}</div>
+                <div className="w-full text-xs wrap-break-word">{actionError.message}</div>
                 <div className="flex gap-2 mt-1">
-                  <Button size="sm" color="danger" variant="solid" onPress={onRetry}>
+                  <Button size="sm" variant="danger" onPress={onRetry}>
                     Retry
                   </Button>
-                  <Button size="sm" variant="flat" onPress={onDismissError}>
+                  <Button size="sm" variant="secondary" onPress={onDismissError}>
                     Dismiss
                   </Button>
                 </div>
               </div>
             ) : null}
 
-            <ButtonGroup variant="flat" radius="sm" size="lg">
+            <ButtonGroup size="lg">
               {manageModButton}
               <SpatialDropdown
-                classNames={{ content: "max-w-[400px] min-w-[120px]" }}
-                className={classNames("bg-light p-0 ")}
-                placement="top-start"
+                popoverClassName={classNames("bg-light p-0 max-w-[400px] min-w-[120px] rounded-xl")}
+                placement="top start"
               >
                 <SpatialDropdownTrigger focusKey="mod-manage-actions">
                   <Button
                     size="lg"
-                    className="z-[5] rounded-r-lg active lg tab-button"
+                    className="z-5 rounded-l-none rounded-r-lg active lg tab-button"
                     isDisabled={isGameOpened || isDownloading || isUninstalling}
                     isIconOnly
                   >
                     <IconMenu2 size={26} />
                   </Button>
                 </SpatialDropdownTrigger>
-                <SpatialDropdownMenu variant="faded" aria-label="Dropdown menu with description">
+                <SpatialDropdownMenu aria-label="Dropdown menu with description">
                   {isClassicModManifest(manifest) && manifest.variations.length > 1 && variation ? (
-                    <DropdownSection
-                      title="Switch to"
-                      classNames={{
-                        heading: "text-light font-bold text-center",
-                        base: "bg-dark rounded-lg p-1 text-center gap-1",
-                        group: "flex flex-col gap-1",
-                      }}
-                    >
+                    <Dropdown.Section className="flex flex-col gap-1 bg-dark p-1 rounded-lg text-center">
+                      <Header className="py-1 font-bold text-center text-light text-xs">
+                        Switch to
+                      </Header>
                       {manifest.variations
                         .filter((v) => v.id !== variation.id)
-                        .map((variation) => (
-                          <DropdownItem
-                            key={variation.id}
-                            className="outline-none text-left outlined tab-button-dark !rounded-md"
-                            as={Button}
+                        .map((targetVariation) => (
+                          <Dropdown.Item
+                            id={targetVariation.id}
+                            key={targetVariation.id}
+                            className="justify-center outline-hidden text-center outlined tab-button-dark rounded-md!"
                             isDisabled={isDownloading}
-                            onPress={() => onAction("install", manifest, variation, appConfig)}
-                            textValue={variation.name}
+                            onAction={() =>
+                              void onAction("install", manifest, targetVariation, appConfig)
+                            }
+                            textValue={targetVariation.name}
                           >
-                            <div className="flex flex-col">
-                              <span className="font-bold text-center">{variation.name}</span>
-                              {/* <span className='font-bold text-[12px] text-center'>
-                                                                Version: { }
-                                                            </span> */}
-                            </div>
-                          </DropdownItem>
+                            <Label className="font-bold text-center">{targetVariation.name}</Label>
+                          </Dropdown.Item>
                         ))}
-                    </DropdownSection>
+                    </Dropdown.Section>
                   ) : null}
 
                   {installedMod && installedLauncher && (appConfig?.gameInstancesCount ?? 1) > 1 ? (
-                    <DropdownItem
-                      className="outline-none text-left tab-button !rounded-md"
-                      as={Button}
-                      startContent={<IconPlayerPlayFilled size={16} />}
-                      onPress={onRunMultipleInstances}
+                    <Dropdown.Item
+                      id="run-multiple-instances"
+                      key="run-multiple-instances"
+                      className="outline-hidden text-left tab-button rounded-md!"
+                      onAction={onRunMultipleInstances}
                       isDisabled={
                         !canRunGame ||
                         isGameOpened ||
@@ -611,50 +606,52 @@ export default function ModViewManage({
                         hasLauncherUpdate
                       }
                       textValue="Run multiple instances"
-                      key={"run-multiple-instances"}
                     >
-                      <b>Run multiple instances</b>
-                    </DropdownItem>
+                      <IconPlayerPlayFilled size={16} />
+                      <Label className="font-bold">Run multiple instances</Label>
+                    </Dropdown.Item>
                   ) : null}
 
                   {installedMod ? (
-                    <DropdownItem
-                      className="outline-none text-left tab-button !rounded-md"
-                      as={Button}
-                      startContent={<IconTrashFilled size={16} />}
-                      onPress={uninstallMod}
+                    <Dropdown.Item
+                      id="uninstall"
+                      key="uninstall"
+                      className="outline-hidden text-left tab-button rounded-md!"
+                      onAction={() => void uninstallMod()}
                       isDisabled={isDownloading || isUninstalling}
                       textValue="Uninstall"
-                      key={"uninstall"}
                     >
-                      <b>Uninstall</b>
-                    </DropdownItem>
+                      <IconTrashFilled size={16} />
+                      <Label className="font-bold">Uninstall</Label>
+                    </Dropdown.Item>
                   ) : null}
 
                   {installedMod && installedLauncher ? (
-                    <DropdownItem
-                      className="outline-none text-left tab-button !rounded-md"
-                      as={Button}
-                      startContent={<IconDeviceDesktopPlus size={16} />}
-                      onPress={createDesktopShortcut}
+                    <Dropdown.Item
+                      id="create-desktop-shortcut"
+                      key="create-desktop-shortcut"
+                      className="outline-hidden text-left tab-button rounded-md!"
+                      onAction={() => void createDesktopShortcut()}
                       isDisabled={isCreatingShortcut || isDownloading || !gamePath}
                       textValue="Create desktop shortcut"
-                      key={"create-desktop-shortcut"}
                     >
-                      <b>{isCreatingShortcut ? "Creating shortcut" : "Shortcut"}</b>
-                    </DropdownItem>
+                      <IconDeviceDesktopPlus size={16} />
+                      <Label className="font-bold">
+                        {isCreatingShortcut ? "Creating shortcut" : "Shortcut"}
+                      </Label>
+                    </Dropdown.Item>
                   ) : null}
 
-                  <DropdownItem
-                    className="outline-none text-left tab-button !rounded-md"
-                    as={Button}
-                    startContent={<IconSettingsFilled size={16} />}
-                    onPress={openSettings}
+                  <Dropdown.Item
+                    id="settings"
+                    key="settings"
+                    className="outline-hidden text-left tab-button rounded-md!"
+                    onAction={openSettings}
                     textValue="Settings"
-                    key={"settings"}
                   >
-                    <b>Settings</b>
-                  </DropdownItem>
+                    <IconSettingsFilled size={16} />
+                    <Label className="font-bold">Settings</Label>
+                  </Dropdown.Item>
                 </SpatialDropdownMenu>
               </SpatialDropdown>
             </ButtonGroup>

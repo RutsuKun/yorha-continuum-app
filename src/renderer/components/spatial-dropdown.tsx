@@ -1,20 +1,18 @@
 import {
   Dropdown,
-  DropdownMenu,
   type DropdownMenuProps,
+  type DropdownPopoverProps,
   type DropdownProps,
-  DropdownTrigger,
-  type DropdownTriggerProps,
-} from "@nextui-org/react";
-import { mergeRefs } from "@nextui-org/react-utils";
+} from "@heroui/react";
 import { useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import {
   Children,
   cloneElement,
   createContext,
-  ReactElement,
-  ReactNode,
+  type ReactElement,
+  type ReactNode,
   type Ref,
+  type RefCallback,
   use,
   useCallback,
   useEffect,
@@ -30,10 +28,24 @@ const MENU_ITEM_SELECTOR = [
   '[role="menuitemradio"]',
 ].join(",");
 
+function mergeRefs<T>(...refs: Array<Ref<T> | undefined>): RefCallback<T> {
+  return (value: T | null) => {
+    for (const ref of refs) {
+      if (typeof ref === "function") {
+        ref(value);
+      } else if (ref && typeof ref === "object") {
+        ref.current = value;
+      }
+    }
+  };
+}
+
 interface SpatialDropdownContextValue {
   menuId: string;
   isOpen: boolean;
   setOpen: (isOpen: boolean) => void;
+  placement?: DropdownPopoverProps["placement"];
+  popoverClassName?: string;
 }
 
 const SpatialDropdownContext = createContext<SpatialDropdownContextValue | null>(null);
@@ -67,7 +79,9 @@ const getMenuItems = (menu: HTMLElement | null) => {
 };
 
 type SpatialDropdownProps = Omit<DropdownProps, "children"> & {
-  children: ReactNode[];
+  children: ReactNode;
+  placement?: DropdownPopoverProps["placement"];
+  popoverClassName?: string;
 };
 
 export function SpatialDropdown({
@@ -75,6 +89,8 @@ export function SpatialDropdown({
   isOpen: controlledOpen,
   defaultOpen,
   onOpenChange,
+  placement,
+  popoverClassName,
   ...props
 }: SpatialDropdownProps) {
   const reactId = useId();
@@ -199,8 +215,10 @@ export function SpatialDropdown({
       menuId,
       isOpen,
       setOpen,
+      placement,
+      popoverClassName,
     }),
-    [isOpen, menuId, setOpen]
+    [isOpen, menuId, placement, popoverClassName, setOpen]
   );
 
   return (
@@ -212,7 +230,7 @@ export function SpatialDropdown({
   );
 }
 
-interface SpatialDropdownTriggerProps extends DropdownTriggerProps {
+interface SpatialDropdownTriggerProps {
   children: ReactElement<SpatialDropdownTriggerChildProps>;
   focusKey: string;
 }
@@ -224,11 +242,7 @@ interface SpatialDropdownTriggerChildProps {
   tabIndex?: number;
 }
 
-export function SpatialDropdownTrigger({
-  children,
-  focusKey,
-  ...props
-}: SpatialDropdownTriggerProps) {
+export function SpatialDropdownTrigger({ children, focusKey }: SpatialDropdownTriggerProps) {
   const { isOpen, setOpen } = useSpatialDropdownContext();
   const child = Children.only(children) as ReactElement<SpatialDropdownTriggerChildProps> & {
     ref?: Ref<HTMLElement>;
@@ -240,19 +254,19 @@ export function SpatialDropdownTrigger({
     focusable: !childProps.isDisabled,
   });
 
-  return (
-    <DropdownTrigger {...props}>
-      {cloneElement(child, {
-        ref: mergeRefs(ref, childProps.ref ?? child.ref),
-        tabIndex: childProps.tabIndex ?? 0,
-        "data-focus-visible": focused || childProps["data-focus-visible"],
-      })}
-    </DropdownTrigger>
-  );
+  return cloneElement(child, {
+    ref: mergeRefs(ref, childProps.ref ?? child.ref),
+    tabIndex: childProps.tabIndex ?? 0,
+    "data-focus-visible": focused || childProps["data-focus-visible"],
+  });
 }
 
 export function SpatialDropdownMenu<T extends object>(props: DropdownMenuProps<T>) {
-  const { menuId } = useSpatialDropdownContext();
+  const { menuId, placement, popoverClassName } = useSpatialDropdownContext();
 
-  return <DropdownMenu {...props} data-spatial-dropdown-menu={menuId} />;
+  return (
+    <Dropdown.Popover className={popoverClassName} placement={placement}>
+      <Dropdown.Menu {...props} data-spatial-dropdown-menu={menuId} />
+    </Dropdown.Popover>
+  );
 }
