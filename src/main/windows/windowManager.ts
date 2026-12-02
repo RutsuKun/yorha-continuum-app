@@ -144,7 +144,6 @@ export class WindowManager {
         }
 
         emitToAll(this.windows, "signed-out");
-        this.reloadMainWindow();
 
         if (!win.isDestroyed()) {
           win.close();
@@ -462,15 +461,5 @@ export class WindowManager {
         reloadCallbackUrl(target);
       }
     );
-  }
-
-  private reloadMainWindow(): void {
-    const main = this.windows.get("main");
-
-    if (!main || main.isDestroyed()) {
-      return;
-    }
-
-    main.webContents.reload();
   }
 }

@@ -47,6 +47,14 @@ export default function AuthScreen() {
       return;
     }
 
+    if (!isReAuthFlow && !isLogtoCallbackUrl() && isAuthenticated && !isLoading && !error) {
+      const current = windows.getByLabel("auth");
+      void emit("authenticated").finally(() => {
+        void current.close();
+      });
+      return;
+    }
+
     if (isLogtoCallbackUrl() || (!isReAuthFlow && isAuthenticated) || isLoading || error) {
       return;
     }

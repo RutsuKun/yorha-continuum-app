@@ -590,26 +590,6 @@ export default function MainScreen() {
 
     mainRef.current = core.isElectron() ? windows.getCurrentWindow() : null;
 
-    const authEventUnlisteners: UnlistenFn[] = [];
-    let areAuthEventListenersDisposed = false;
-
-    if (core.isElectron()) {
-      const reloadWindow = () => location.reload();
-      const subscribeAuthEvent = (event: "authenticated" | "signed-out") => {
-        void listen(event, reloadWindow).then((unlisten) => {
-          if (areAuthEventListenersDisposed) {
-            unlisten();
-            return;
-          }
-
-          authEventUnlisteners.push(unlisten);
-        });
-      };
-
-      subscribeAuthEvent("authenticated");
-      subscribeAuthEvent("signed-out");
-    }
-
     window.addEventListener("focus", onWindowFocus);
     window.addEventListener("blur", onWindowBlur);
     document.addEventListener("visibilitychange", syncWindowActiveState);
@@ -621,8 +601,6 @@ export default function MainScreen() {
       window.removeEventListener("focus", onWindowFocus);
       window.removeEventListener("blur", onWindowBlur);
       document.removeEventListener("visibilitychange", syncWindowActiveState);
-      areAuthEventListenersDisposed = true;
-      authEventUnlisteners.forEach((unlisten) => unlisten());
 
       if (!import.meta.env.PROD) {
         return;

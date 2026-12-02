@@ -1,11 +1,10 @@
-import { LogtoProvider } from "@logto/react";
 import { init } from "@noriginmedia/norigin-spatial-navigation";
 import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
 
 import App from "./App";
+import LogtoAuthProvider from "./components/logto-auth-provider";
 import AppContextProvider from "./context";
-import { logtoConfig } from "./logto";
 
 init({
   debug: false,
@@ -43,10 +42,10 @@ if (!root) {
 }
 
 ReactDOM.createRoot(root).render(
-  <LogtoProvider config={logtoConfig}>
+  <LogtoAuthProvider>
     <AppContextProvider>
       <Toaster position="top-center" richColors />
       <App />
     </AppContextProvider>
-  </LogtoProvider>
+  </LogtoAuthProvider>
 );
