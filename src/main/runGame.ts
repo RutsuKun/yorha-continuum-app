@@ -30,6 +30,12 @@ function formatWindowsLauncherArg(arg: string): string {
   return arg;
 }
 
+function redactLauncherArgs(args: string[]): string[] {
+  return args.map((arg) =>
+    arg.startsWith("mp-player-access-token=") ? 'mp-player-access-token="[REDACTED]"' : arg
+  );
+}
+
 export function runGame(
   launcherExePath: string,
   gameExePath: string,
@@ -46,7 +52,7 @@ export function runGame(
   console.log("[RUN GAME] gamePath: ", [gamePath]);
   console.log("[RUN GAME] gameDir: ", [gameDir]);
   console.log("[RUN GAME] winePath: ", [winePath]);
-  console.log("[RUN GAME] extraLauncherArgs: ", extraLauncherArgs);
+  console.log("[RUN GAME] extraLauncherArgs: ", redactLauncherArgs(extraLauncherArgs));
 
   if (!existsSync(launcherPath)) {
     throw new Error(`Launcher not found at: ${launcherExePath}`);
@@ -79,7 +85,7 @@ export function runGame(
 
   console.log(
     `[RUN GAME] Running via ${launchCommand.label}: ${launchCommand.command} with cwd: ${launchCommand.cwd} with args:`,
-    spawnArgs
+    redactLauncherArgs(spawnArgs)
   );
 
   const child = spawn(launchCommand.command, spawnArgs, {

@@ -226,11 +226,13 @@ export default function useApi() {
 
   return useMemo(
     () => ({
+      isAuthenticated,
+      getAccessToken,
       fetchUser,
       updateUser,
       checkDiscordUserById,
       user,
     }),
-    [checkDiscordUserById, fetchUser, updateUser, user]
+    [checkDiscordUserById, fetchUser, getAccessToken, isAuthenticated, updateUser, user]
   );
 }

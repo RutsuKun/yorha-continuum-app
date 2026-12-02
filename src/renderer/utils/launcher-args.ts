@@ -37,6 +37,16 @@ export function buildPlayerInfoLauncherArgs(playerInfo: PlayerInfo): string[] {
   return ["--plugin-arg", `mp-player-info="${base64}"`];
 }
 
+export function buildPlayerAccessTokenLauncherArgs(accessToken: string): string[] {
+  return ["--plugin-arg", `mp-player-access-token="${accessToken}"`];
+}
+
+export function redactLauncherArgs(args: string[]): string[] {
+  return args.map((arg) =>
+    arg.startsWith("mp-player-access-token=") ? 'mp-player-access-token="[REDACTED]"' : arg
+  );
+}
+
 export function buildModLauncherArgs(
   manifest: PlayableModManifest,
   manifests: PlayableModManifest[],
@@ -44,6 +54,7 @@ export function buildModLauncherArgs(
     includeSelectedClassicMod: boolean;
     count?: number;
     playerInfo?: PlayerInfo;
+    playerAccessToken?: string | null;
     multinier?: boolean;
   }
 ): string[] {
@@ -69,6 +80,11 @@ export function buildModLauncherArgs(
 
   if (options.playerInfo) {
     args.push(...buildPlayerInfoLauncherArgs(options.playerInfo));
+  }
+
+  const trimmedAccessToken = options.playerAccessToken?.trim();
+  if (trimmedAccessToken) {
+    args.push(...buildPlayerAccessTokenLauncherArgs(trimmedAccessToken));
   }
 
   if (options.multinier) {

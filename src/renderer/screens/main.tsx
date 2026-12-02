@@ -20,7 +20,12 @@ import useOsType from "@hooks/use-os-type";
 import { useUpdater } from "@hooks/use-updater";
 import { PlayerInfo } from "@renderer/interfaces";
 import { IconX } from "@tabler/icons-react";
-import { buildModLauncherArgs, buildPlayerInfoLauncherArgs } from "@utils/launcher-args";
+import {
+  buildModLauncherArgs,
+  buildPlayerAccessTokenLauncherArgs,
+  buildPlayerInfoLauncherArgs,
+  redactLauncherArgs,
+} from "@utils/launcher-args";
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -199,9 +204,25 @@ export default function MainScreen() {
 
         const playerInfo = getPlayerInfo();
         const hasPlayerInfoArg = extraLauncherArgs.some((arg) => arg.includes("mp-player-info"));
+        const hasPlayerAccessTokenArg = extraLauncherArgs.some((arg) =>
+          arg.includes("mp-player-access-token")
+        );
         const finalLauncherArgs = hasPlayerInfoArg
-          ? extraLauncherArgs
+          ? [...extraLauncherArgs]
           : [...extraLauncherArgs, ...buildPlayerInfoLauncherArgs(playerInfo)];
+
+        if (!hasPlayerAccessTokenArg && api.isAuthenticated) {
+          try {
+            const accessToken = await api.getAccessToken();
+            const trimmedAccessToken = accessToken?.trim();
+
+            if (trimmedAccessToken) {
+              finalLauncherArgs.push(...buildPlayerAccessTokenLauncherArgs(trimmedAccessToken));
+            }
+          } catch (tokenError) {
+            console.warn("[RUN GAME] Failed to get player access token", tokenError);
+          }
+        }
 
         const config = {
           os: osType,
@@ -211,7 +232,10 @@ export default function MainScreen() {
           extraLauncherArgs: finalLauncherArgs,
         };
 
-        console.log("[RUN GAME] ", config);
+        console.log("[RUN GAME] ", {
+          ...config,
+          extraLauncherArgs: redactLauncherArgs(config.extraLauncherArgs),
+        });
 
         setIsGameInitializing(true);
         await invoke("run_game", config);
@@ -227,7 +251,7 @@ export default function MainScreen() {
         setIsGameInitializing(false);
       }
     },
-    [appDataPath, gamePath, getLauncherById, getPlayerInfo, osType, winePath]
+    [api, appDataPath, gamePath, getLauncherById, getPlayerInfo, osType, winePath]
   );
 
   const consumeLaunchModRequest = useCallback(async () => {
