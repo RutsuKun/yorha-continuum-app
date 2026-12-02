@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { useApiProvider } from "./hooks/use-api";
 import useAppData from "./hooks/use-app-data";
 import { AppContext } from "./hooks/use-context";
 import useManifests from "./hooks/use-manifests";
@@ -11,6 +12,7 @@ type GamepadData = {
 };
 
 type InternalContext = {
+  api: ReturnType<typeof useApiProvider>;
   gamepad: GamepadData;
   setGamepad: (gamepad: GamepadData) => void;
 };
@@ -29,11 +31,13 @@ export default function AppContextProvider({ children }: Props) {
     type: null,
   });
 
+  const api = useApiProvider();
   const { manifests, manifestsState, launchers, fetchManifests } = useManifests();
 
   const appData = useAppData({ init: true, manifests, launchers });
   const value = useMemo<TAppContext>(
     () => ({
+      api,
       gamepad,
       setGamepad,
       manifests,
@@ -42,7 +46,7 @@ export default function AppContextProvider({ children }: Props) {
       fetchManifests,
       ...appData,
     }),
-    [gamepad, manifests, manifestsState, launchers, fetchManifests, appData]
+    [api, gamepad, manifests, manifestsState, launchers, fetchManifests, appData]
   );
 
   return <AppContext value={value}>{children}</AppContext>;

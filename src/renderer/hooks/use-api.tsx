@@ -4,6 +4,18 @@ import { toast } from "sonner";
 
 import { appWindow, core } from "../electron/api";
 import { fetch as electronFetch } from "../electron/http";
+import { useAppContext } from "./use-context";
+
+// const API_GRAPHQL_ENDPOINT = "https://gitlab.yasupa.de/api-graphql";
+const API_GRAPHQL_ENDPOINT = "http://localhost:3001/api-graphql";
+
+const SYNC_DATA_MUTATION = `
+  mutation {
+    syncData {
+      id
+    }
+  }
+`;
 
 const fetchApi: typeof window.fetch = (input, init) => {
   return core.isElectron() ? electronFetch(input, init) : window.fetch(input, init);
@@ -51,10 +63,70 @@ interface CheckDiscordUserResponse {
   };
 }
 
-export default function useApi() {
-  const { isAuthenticated, getAccessToken, fetchUserInfo, signIn } = useLogto();
+interface SyncDataResponse {
+  data?: {
+    syncData?: {
+      id?: string | null;
+    } | null;
+  } | null;
+  errors?: Array<{ message?: string }>;
+}
+
+export function useApiProvider() {
+  const {
+    isAuthenticated,
+    getAccessToken: getLogtoAccessToken,
+    fetchUserInfo,
+    signIn,
+  } = useLogto();
   const [user, setUser] = useState<UserInfoResponse>();
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   const isApplyingPendingRef = useRef(false);
+
+  const getAccessToken = useCallback(async () => {
+    const token = await getLogtoAccessToken();
+    const normalizedToken = token?.trim() || null;
+
+    setAccessToken((previous) => (previous === normalizedToken ? previous : normalizedToken));
+
+    return token;
+  }, [getLogtoAccessToken]);
+
+  const syncData = useCallback(async (token: string): Promise<string | null> => {
+    try {
+      const response = await fetchApi(API_GRAPHQL_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: SYNC_DATA_MUTATION,
+        }),
+      });
+
+      if (!response.ok) {
+        console.warn("[API] syncData failed with status:", response.status);
+        return null;
+      }
+
+      const payload = (await response.json()) as SyncDataResponse;
+
+      if (payload.errors?.length) {
+        console.warn("[API] syncData GraphQL errors:", payload.errors);
+      }
+
+      const id = payload.data?.syncData?.id ?? null;
+
+      console.log("[API] syncData: ", id);
+
+      return id;
+    } catch (error) {
+      console.error("[API] syncData error:", error);
+      return null;
+    }
+  }, []);
 
   const fetchUser = useCallback(async () => {
     const data = await fetchUserInfo();
@@ -71,8 +143,66 @@ export default function useApi() {
 
     if (!isAuthenticated) {
       setUser(null);
+      setAccessToken(null);
+      setSyncedUserId(null);
     }
   }, [fetchUser, isAuthenticated, user]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+
+    let isDisposed = false;
+
+    const refreshAccessToken = async () => {
+      try {
+        const token = await getLogtoAccessToken();
+        if (isDisposed) {
+          return;
+        }
+
+        const normalizedToken = token?.trim() || null;
+        setAccessToken((previous) => (previous === normalizedToken ? previous : normalizedToken));
+      } catch (error) {
+        console.warn("[API] Failed to get access token:", error);
+      }
+    };
+
+    void refreshAccessToken();
+
+    const handleTokenCheck = () => {
+      void refreshAccessToken();
+    };
+
+    window.addEventListener("storage", handleTokenCheck);
+    window.addEventListener("focus", handleTokenCheck);
+
+    return () => {
+      isDisposed = true;
+      window.removeEventListener("storage", handleTokenCheck);
+      window.removeEventListener("focus", handleTokenCheck);
+    };
+  }, [getLogtoAccessToken, isAuthenticated]);
+
+  useEffect(() => {
+    if (!accessToken) {
+      setSyncedUserId(null);
+      return;
+    }
+
+    let isDisposed = false;
+
+    void syncData(accessToken).then((id) => {
+      if (!isDisposed) {
+        setSyncedUserId(id);
+      }
+    });
+
+    return () => {
+      isDisposed = true;
+    };
+  }, [accessToken, syncData]);
 
   const updateUser = useCallback(
     async (
@@ -199,7 +329,7 @@ export default function useApi() {
   }, [isAuthenticated, updateUser]);
 
   const checkDiscordUserById = useCallback(async (id: string): Promise<CheckDiscordUser> => {
-    const response = await fetchApi("https://gitlab.yasupa.de/api-graphql", {
+    const response = await fetchApi(API_GRAPHQL_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -227,12 +357,29 @@ export default function useApi() {
   return useMemo(
     () => ({
       isAuthenticated,
+      accessToken,
+      syncedUserId,
       getAccessToken,
       fetchUser,
+      syncData,
       updateUser,
       checkDiscordUserById,
       user,
     }),
-    [checkDiscordUserById, fetchUser, getAccessToken, isAuthenticated, updateUser, user]
+    [
+      accessToken,
+      checkDiscordUserById,
+      fetchUser,
+      getAccessToken,
+      isAuthenticated,
+      syncData,
+      syncedUserId,
+      updateUser,
+      user,
+    ]
   );
+}
+
+export default function useApi() {
+  return useAppContext().api;
 }

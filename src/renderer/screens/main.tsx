@@ -162,7 +162,7 @@ export default function MainScreen() {
         (typeof customData?.country === "string" ? customData.country : null);
 
       return {
-        id: api.user.sub,
+        id: api.syncedUserId,
         name,
         avatar: api.user.picture ?? null,
         country,
@@ -187,7 +187,7 @@ export default function MainScreen() {
       avatar: null,
       country: null,
     };
-  }, [api.user, discordUser]);
+  }, [api.syncedUserId, api.user, discordUser]);
 
   const playerInfo = useMemo(() => getPlayerInfo(), [getPlayerInfo]);
 
