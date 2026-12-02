@@ -58,6 +58,7 @@ export default function MainScreen() {
 
   const api = useApi();
   const isOpeningUpdateSplashRef = useRef(false);
+  const lastCheckedDiscordUserIdRef = useRef<string | null>(null);
   const { status: updaterStatus, info: updaterInfo, check: checkUpdater } = useUpdater();
 
   const [isLoading, setIsLoading] = useState(false);
@@ -83,53 +84,62 @@ export default function MainScreen() {
   );
 
   const subscribeDiscordUser = useCallback(async () => {
-    let currentDiscordUser = discordUser;
-
     const unlisten = await listen<{
       id: string;
       avatar: string | null;
       username: string;
-    }>("discord-user", async (event) => {
+    } | null>("discord-user", async (event) => {
       console.log("discord-user", event);
-      if (event.payload) {
-        if (currentDiscordUser && currentDiscordUser.user.username === event.payload.username) {
-          return;
+      const payload = event.payload;
+
+      if (!payload?.id) {
+        if (lastCheckedDiscordUserIdRef.current !== null) {
+          lastCheckedDiscordUserIdRef.current = null;
+          setDiscordUser(null);
         }
+        return;
+      }
 
-        console.log("[DISCORD USER] IPC", event.payload);
+      if (lastCheckedDiscordUserIdRef.current === payload.id) {
+        return;
+      }
 
-        const user = await api.checkDiscordUserById(event.payload.id);
+      lastCheckedDiscordUserIdRef.current = payload.id;
+      console.log("[DISCORD USER] IPC", payload);
 
-        console.log("[DISCORD USER] checkDiscordUserById", user);
+      let user: CheckDiscordUser | null = null;
+      try {
+        user = await api.checkDiscordUserById(payload.id);
+      } catch (error) {
+        console.error("[DISCORD USER] checkDiscordUserById failed", error);
+      }
 
-        if (user && user.user) {
-          setDiscordUser(() => user);
-          currentDiscordUser = user;
-        } else {
-          console.log("ELSSSSSSEEEEE", user, event.payload);
+      if (lastCheckedDiscordUserIdRef.current !== payload.id) {
+        return;
+      }
 
-          const newUser = {
-            user: {
-              id: event.payload.id,
-              name: null,
-              username: event.payload.username,
-              avatar: event.payload.avatar,
-            },
-            hasPatreonRole: false,
-            hasDeveloperRole: false,
-          };
+      console.log("[DISCORD USER] checkDiscordUserById", user);
 
-          setDiscordUser(() => newUser);
-          currentDiscordUser = newUser;
-        }
+      if (user && user.user) {
+        setDiscordUser(user);
       } else {
-        setDiscordUser(() => null);
-        currentDiscordUser = null;
+        const newUser = {
+          user: {
+            id: payload.id,
+            name: null,
+            username: payload.username,
+            avatar: payload.avatar,
+          },
+          hasPatreonRole: false,
+          hasDeveloperRole: false,
+        };
+
+        setDiscordUser(newUser);
       }
     });
 
     return unlisten;
-  }, [api, discordUser]);
+  }, [api.checkDiscordUserById]);
 
   const subscribeGameStatus = useCallback(async () => {
     const unlisten = await listen("game-status", (event) => {

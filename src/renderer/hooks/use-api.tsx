@@ -351,7 +351,7 @@ export function useApiProvider() {
 
     console.log("[API] fetchDiscordUserById: ", data);
 
-    return data.checkDiscordUser;
+    return data?.checkDiscordUser ?? null;
   }, []);
 
   return useMemo(
