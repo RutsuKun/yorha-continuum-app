@@ -1,3 +1,9 @@
+## 2.3.7
+
+- Added support for the new Moderator role badge and player tag across the navigation bar, profile modal, PvP leaderboard, and in-game player info
+- Displayed user role badges and avatar indicators on the PvP leaderboard
+- Improved Discord account and role synchronization with real-time updates when your Discord status changes
+
 ## 2.3.6
 
 - Added a new Ranked section with Leaderboard, Matches, and Stats views, including player search, filtering, and pagination
