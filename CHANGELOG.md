@@ -1,3 +1,9 @@
+## 2.3.6
+
+- Added a new Ranked section with Leaderboard, Matches, and Stats views, including player search, filtering, and pagination
+- Redesigned the profile management modal with Discord profile sync and improved feedback notifications
+- Updated modal headers, close buttons, and interactive styling across the app for better usability
+
 ## 2.3.5
 
 - Improved controller and keyboard navigation with smoother switching between mouse and gamepad input
