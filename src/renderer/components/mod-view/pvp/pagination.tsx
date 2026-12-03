@@ -92,9 +92,7 @@ export default function PvpPagination({
                   onPress={() => onPageChange(token)}
                   className={classNames(
                     "px-2.5 rounded-lg min-w-8 h-8 font-semibold text-xs cursor-pointer",
-                    token === page
-                      ? "bg-light text-dark"
-                      : "text-light/85 hover:bg-light/15"
+                    token === page ? "bg-light text-dark" : "text-light/85 hover:bg-light/15"
                   )}
                 >
                   {token}

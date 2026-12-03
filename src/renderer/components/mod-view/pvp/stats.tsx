@@ -54,9 +54,7 @@ function ModeStatsCard({ title, icon, stats }: ModeStatsCardProps) {
 
             <div className="bg-black/35 p-3 border border-light/10 rounded-lg">
               <div className="text-light/60 text-xs uppercase tracking-wider">Win Rate</div>
-              <div className="mt-1 font-bold text-light text-2xl">
-                {stats.winRate.toFixed(1)}%
-              </div>
+              <div className="mt-1 font-bold text-light text-2xl">{stats.winRate.toFixed(1)}%</div>
             </div>
 
             <div className="col-span-2 sm:col-span-1 bg-black/35 p-3 border border-light/10 rounded-lg">
@@ -122,9 +120,7 @@ export default function PvpStats({
 }: PvpStatsProps) {
   const api = useApi();
 
-  const isViewingSelectedPlayer = Boolean(
-    selectedPlayer && selectedPlayer.id !== api.syncedUserId
-  );
+  const isViewingSelectedPlayer = Boolean(selectedPlayer && selectedPlayer.id !== api.syncedUserId);
   const targetUserId = selectedPlayer?.id ?? api.syncedUserId ?? null;
 
   const [seasonId, setSeasonId] = useState<number | null>(null);
@@ -209,9 +205,7 @@ export default function PvpStats({
         <div className="flex items-center gap-2.5 h-10">
           <IconChartBar size={26} className="text-light shrink-0" />
           <h2 className="text-light text-2xl font-bold text-nier tracking-wide leading-none translate-y-1">
-            {isViewingSelectedPlayer && selectedPlayer
-              ? `${selectedPlayer.name}'s Stats`
-              : "Stats"}
+            {isViewingSelectedPlayer && selectedPlayer ? `${selectedPlayer.name}'s Stats` : "Stats"}
           </h2>
 
           {isViewingSelectedPlayer ? (
@@ -335,11 +329,7 @@ export default function PvpStats({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <ModeStatsCard
-              title="Duel"
-              icon={<IconSwords size={20} />}
-              stats={stats.duel}
-            />
+            <ModeStatsCard title="Duel" icon={<IconSwords size={20} />} stats={stats.duel} />
             <ModeStatsCard
               title="Battle Royale"
               icon={<IconUsers size={20} />}

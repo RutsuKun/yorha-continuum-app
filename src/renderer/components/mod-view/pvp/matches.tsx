@@ -62,9 +62,7 @@ export default function PvpMatches({
 }: PvpMatchesProps) {
   const api = useApi();
 
-  const isViewingSelectedPlayer = Boolean(
-    selectedPlayer && selectedPlayer.id !== api.syncedUserId
-  );
+  const isViewingSelectedPlayer = Boolean(selectedPlayer && selectedPlayer.id !== api.syncedUserId);
   const targetUserId = selectedPlayer?.id ?? api.syncedUserId ?? null;
 
   const [mode, setMode] = useState<RankedMode | null>(null);
@@ -442,4 +440,3 @@ export default function PvpMatches({
     </div>
   );
 }
-

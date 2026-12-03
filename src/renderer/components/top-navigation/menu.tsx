@@ -38,9 +38,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
   const isNaoPvp = currentManifest?.id === "nao-pvp";
   const isRankedSubTab =
     isNaoPvp &&
-    (currentSubTab === "leaderboard" ||
-      currentSubTab === "matches" ||
-      currentSubTab === "stats");
+    (currentSubTab === "leaderboard" || currentSubTab === "matches" || currentSubTab === "stats");
 
   const rankedMenu = useMemo(
     (): ModViewNavigationItem[] => [
