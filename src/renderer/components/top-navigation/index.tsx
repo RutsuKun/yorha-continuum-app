@@ -102,6 +102,7 @@ export default function TopNavigation({
                     <RoleAvatarBadge
                       hasPatreonRole={discordUser?.hasPatreonRole}
                       hasDeveloperRole={discordUser?.hasDeveloperRole}
+                      hasModeratorRole={discordUser?.hasModeratorRole}
                       size={12}
                     />
                   </div>
@@ -164,6 +165,7 @@ export default function TopNavigation({
                       <RoleBadges
                         hasPatreonRole={discordUser.hasPatreonRole}
                         hasDeveloperRole={discordUser.hasDeveloperRole}
+                        hasModeratorRole={discordUser.hasModeratorRole}
                         className="mt-1"
                       />
                     </Dropdown.Item>

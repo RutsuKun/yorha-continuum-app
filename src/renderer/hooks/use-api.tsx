@@ -225,6 +225,7 @@ export interface CheckDiscordUser {
   };
   hasPatreonRole: boolean;
   hasDeveloperRole: boolean;
+  hasModeratorRole: boolean;
 }
 
 export type RankedMode = "DUEL" | "BATTLE_ROYALE";
@@ -783,7 +784,7 @@ export function useApiProvider() {
       body: JSON.stringify({
         query: `
                 {
-                    checkDiscordUser(userId: "${id}") { user { id name username avatar } hasPatreonRole hasDeveloperRole }
+                    checkDiscordUser(userId: "${id}") { user { id name username avatar } hasPatreonRole hasDeveloperRole hasModeratorRole }
                 }
                 `,
       }),

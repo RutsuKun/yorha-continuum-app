@@ -132,6 +132,7 @@ export default function MainScreen() {
           },
           hasPatreonRole: false,
           hasDeveloperRole: false,
+          hasModeratorRole: false,
         };
 
         setDiscordUser(newUser);
@@ -160,7 +161,8 @@ export default function MainScreen() {
   const getPlayerInfo = useCallback((): PlayerInfo => {
     const isVip = Boolean(discordUser?.hasPatreonRole);
     const isDev = Boolean(discordUser?.hasDeveloperRole);
-    const roleTag = isVip ? " (VIP)" : isDev ? " (DEV)" : "";
+    const isMod = Boolean(discordUser?.hasModeratorRole);
+    const roleTag = isVip ? " (VIP)" : isDev ? " (DEV)" : isMod ? " (MOD)" : "";
 
     if (api.user) {
       const baseName = api.user.name ?? api.user.username ?? "";

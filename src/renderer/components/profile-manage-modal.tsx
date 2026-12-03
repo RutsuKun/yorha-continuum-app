@@ -211,6 +211,7 @@ export default function ProfileManageModal({
               <RoleAvatarBadge
                 hasPatreonRole={discordUser?.hasPatreonRole}
                 hasDeveloperRole={discordUser?.hasDeveloperRole}
+                hasModeratorRole={discordUser?.hasModeratorRole}
                 size={14}
               />
             </div>
@@ -221,6 +222,7 @@ export default function ProfileManageModal({
               <RoleBadges
                 hasPatreonRole={discordUser?.hasPatreonRole}
                 hasDeveloperRole={discordUser?.hasDeveloperRole}
+                hasModeratorRole={discordUser?.hasModeratorRole}
                 className="mt-1"
               />
             </div>
