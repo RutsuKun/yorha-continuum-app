@@ -52,6 +52,7 @@ const LEADERBOARD_QUERY = `
           name
           username
           avatar
+          roles
         }
       }
       totalCount
@@ -234,6 +235,7 @@ export interface RankedUser {
   name: string;
   username: string;
   avatar: string | null;
+  roles?: string[];
 }
 
 export interface RankedSeason {

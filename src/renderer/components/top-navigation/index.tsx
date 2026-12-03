@@ -1,5 +1,6 @@
 import appIcon from "@assets/app-icon.svg";
 import ProfileManageModal from "@components/profile-manage-modal";
+import RoleBadges, { RoleAvatarBadge } from "@components/role-badges";
 import {
   SpatialDropdown,
   SpatialDropdownMenu,
@@ -10,13 +11,7 @@ import { Avatar, Button, Dropdown, Header, Label, useOverlayState } from "@herou
 import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import useOsType from "@hooks/use-os-type";
 import { useLogto } from "@logto/react";
-import {
-  IconBrandDiscordFilled,
-  IconCode,
-  IconCrownFilled,
-  IconKey,
-  IconUserFilled,
-} from "@tabler/icons-react";
+import { IconBrandDiscordFilled, IconKey, IconUserFilled } from "@tabler/icons-react";
 import classNames from "classnames";
 
 import { PlayableModManifest } from "@/renderer/interfaces";
@@ -104,15 +99,11 @@ export default function TopNavigation({
                         {(accountName ?? "U").slice(0, 2).toUpperCase()}
                       </Avatar.Fallback>
                     </Avatar>
-                    {discordUser && discordUser.hasPatreonRole ? (
-                      <div className="right-0 bottom-0 z-10 absolute bg-yellow-600 shadow-lg p-0.5 rounded-full">
-                        <IconCrownFilled className="text-yellow-50" size={16} />
-                      </div>
-                    ) : discordUser && discordUser.hasDeveloperRole ? (
-                      <div className="right-0 bottom-0 z-10 absolute bg-light shadow-lg p-0.5 rounded-full">
-                        <IconCode className="text-dark" size={16} />
-                      </div>
-                    ) : null}
+                    <RoleAvatarBadge
+                      hasPatreonRole={discordUser?.hasPatreonRole}
+                      hasDeveloperRole={discordUser?.hasDeveloperRole}
+                      size={12}
+                    />
                   </div>
                   {accountName}
                 </Button>
@@ -170,18 +161,11 @@ export default function TopNavigation({
                       <span>
                         {discordUser.user.name} ({discordUser.user.username})
                       </span>
-                      {discordUser.hasPatreonRole ? (
-                        <p className="flex items-center gap-1 bg-yellow-600 mt-1 px-2 py-1 rounded-full w-max font-bold text-yellow-50">
-                          <IconCrownFilled className="text-yellow-50" size={16} />
-                          Supporter
-                        </p>
-                      ) : null}
-                      {discordUser.hasDeveloperRole ? (
-                        <p className="flex items-center gap-1 bg-dark mt-1 px-2 py-1 rounded-full w-max font-bold text-light">
-                          <IconCode className="text-light" size={16} />
-                          Developer
-                        </p>
-                      ) : null}
+                      <RoleBadges
+                        hasPatreonRole={discordUser.hasPatreonRole}
+                        hasDeveloperRole={discordUser.hasDeveloperRole}
+                        className="mt-1"
+                      />
                     </Dropdown.Item>
                   </Dropdown.Section>
                 ) : null}

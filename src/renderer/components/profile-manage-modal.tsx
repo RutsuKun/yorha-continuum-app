@@ -1,3 +1,4 @@
+import RoleBadges, { RoleAvatarBadge } from "@components/role-badges";
 import SpatialModal from "@components/spatial-modal";
 import {
   Avatar,
@@ -13,8 +14,6 @@ import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import {
   IconBrandDiscordFilled,
   IconCheck,
-  IconCode,
-  IconCrownFilled,
   IconTrash,
   IconUpload,
   IconUserFilled,
@@ -209,34 +208,21 @@ export default function ProfileManageModal({
                   {displayName.slice(0, 2).toUpperCase()}
                 </Avatar.Fallback>
               </Avatar>
-              {discordUser?.hasPatreonRole ? (
-                <div className="right-0 bottom-0 z-10 absolute bg-yellow-600 shadow-md p-0.5 rounded-full">
-                  <IconCrownFilled className="text-yellow-50" size={14} />
-                </div>
-              ) : discordUser?.hasDeveloperRole ? (
-                <div className="right-0 bottom-0 z-10 absolute bg-dark shadow-md p-0.5 rounded-full">
-                  <IconCode className="text-light" size={14} />
-                </div>
-              ) : null}
+              <RoleAvatarBadge
+                hasPatreonRole={discordUser?.hasPatreonRole}
+                hasDeveloperRole={discordUser?.hasDeveloperRole}
+                size={14}
+              />
             </div>
 
             <div className="flex flex-col flex-1 gap-0.5 min-w-0">
               <span className="font-bold text-dark text-sm truncate">{displayName}</span>
               {username ? <span className="text-dark/65 text-xs truncate">@{username}</span> : null}
-              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                {discordUser?.hasPatreonRole ? (
-                  <span className="inline-flex items-center gap-1 bg-yellow-600 px-2 py-0.5 rounded-full font-bold text-[10px] text-yellow-50">
-                    <IconCrownFilled size={11} />
-                    Supporter
-                  </span>
-                ) : null}
-                {discordUser?.hasDeveloperRole ? (
-                  <span className="inline-flex items-center gap-1 bg-dark px-2 py-0.5 rounded-full font-bold text-[10px] text-light">
-                    <IconCode size={11} />
-                    Developer
-                  </span>
-                ) : null}
-              </div>
+              <RoleBadges
+                hasPatreonRole={discordUser?.hasPatreonRole}
+                hasDeveloperRole={discordUser?.hasDeveloperRole}
+                className="mt-1"
+              />
             </div>
 
             {discordUser?.user ? (
@@ -353,4 +339,3 @@ export default function ProfileManageModal({
     </SpatialModal>
   );
 }
-

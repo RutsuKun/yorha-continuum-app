@@ -1,3 +1,4 @@
+import RoleBadges, { RoleAvatarBadge } from "@components/role-badges";
 import { Avatar, Button, Chip, Spinner, Table, Tooltip } from "@heroui/react";
 import useApi, {
   LeaderboardEntry,
@@ -262,17 +263,20 @@ export default function PvpLeaderboard({
 
                         <Table.Cell>
                           <div className="flex items-center gap-2.5">
-                            <Avatar className="size-8 shrink-0">
-                              <Avatar.Image
-                                alt={displayName}
-                                src={entry.user.avatar ?? undefined}
-                              />
-                              <Avatar.Fallback className="bg-dark text-light text-xs font-bold">
-                                {displayName.slice(0, 2).toUpperCase()}
-                              </Avatar.Fallback>
-                            </Avatar>
+                            <div className="relative shrink-0">
+                              <Avatar className="size-8 shrink-0">
+                                <Avatar.Image
+                                  alt={displayName}
+                                  src={entry.user.avatar ?? undefined}
+                                />
+                                <Avatar.Fallback className="bg-dark text-light text-xs font-bold">
+                                  {displayName.slice(0, 2).toUpperCase()}
+                                </Avatar.Fallback>
+                              </Avatar>
+                              <RoleAvatarBadge roles={entry.user.roles} size={11} />
+                            </div>
                             <div className="flex flex-col min-w-0">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-semibold text-light text-sm truncate">
                                   {displayName}
                                 </span>
@@ -286,6 +290,7 @@ export default function PvpLeaderboard({
                                     You
                                   </Chip>
                                 ) : null}
+                                <RoleBadges roles={entry.user.roles} variant="dark" />
                               </div>
                               {entry.user.username && entry.user.username !== displayName ? (
                                 <span className="text-light/60 text-xs truncate">
@@ -406,4 +411,3 @@ export default function PvpLeaderboard({
     </div>
   );
 }
-
