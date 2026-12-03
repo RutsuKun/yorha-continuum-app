@@ -5,14 +5,15 @@ import { toast } from "sonner";
 import { currentReleaseProfile } from "@/renderer/release-profiles";
 
 import { appWindow, core } from "../electron/api";
+import { listen, UnlistenFn } from "../electron/event";
 import { fetch as electronFetch } from "../electron/http";
 import { useAppContext } from "./use-context";
 
 const API_GRAPHQL_ENDPOINT = currentReleaseProfile.apiGraphqlEndpoint;
 
 const SYNC_DATA_MUTATION = `
-  mutation {
-    syncData {
+  mutation SyncData($discordUserId: String) {
+    syncData(discordUserId: $discordUserId) {
       id
     }
   }
@@ -397,9 +398,45 @@ export function useApiProvider() {
   } = useLogto();
   const [user, setUser] = useState<UserInfoResponse>();
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [discordUserId, setDiscordUserId] = useState<string | null>(null);
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   const [profileVersion, setProfileVersion] = useState(0);
   const isApplyingPendingRef = useRef(false);
+  const discordUserIdRef = useRef<string | null>(null);
+  const lastSyncedRef = useRef<{ token: string; discordUserId: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!core.isElectron()) {
+      return;
+    }
+
+    let isDisposed = false;
+    let unlisten: UnlistenFn | undefined;
+
+    void listen<{
+      id: string;
+      avatar: string | null;
+      username: string;
+    } | null>("discord-user", (event) => {
+      const nextDiscordUserId = event.payload?.id?.trim() || null;
+      discordUserIdRef.current = nextDiscordUserId;
+      setDiscordUserId((previous) =>
+        previous === nextDiscordUserId ? previous : nextDiscordUserId
+      );
+    }).then((nextUnlisten) => {
+      if (isDisposed) {
+        nextUnlisten();
+        return;
+      }
+
+      unlisten = nextUnlisten;
+    });
+
+    return () => {
+      isDisposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   const getAccessToken = useCallback(async () => {
     const token = await getLogtoAccessToken();
@@ -410,40 +447,58 @@ export function useApiProvider() {
     return token;
   }, [getLogtoAccessToken]);
 
-  const syncData = useCallback(async (token: string): Promise<string | null> => {
-    try {
-      const response = await fetchApi(API_GRAPHQL_ENDPOINT, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          query: SYNC_DATA_MUTATION,
-        }),
-      });
+  const syncData = useCallback(
+    async (token: string, targetDiscordUserId?: string | null): Promise<string | null> => {
+      const resolvedDiscordUserId =
+        (targetDiscordUserId === undefined
+          ? discordUserIdRef.current
+          : targetDiscordUserId
+        )?.trim() || null;
 
-      if (!response.ok) {
-        console.warn("[API] syncData failed with status:", response.status);
+      try {
+        const requestPayload = resolvedDiscordUserId
+          ? {
+              query: SYNC_DATA_MUTATION,
+              variables: {
+                discordUserId: resolvedDiscordUserId,
+              },
+            }
+          : {
+              query: SYNC_DATA_MUTATION,
+            };
+
+        const response = await fetchApi(API_GRAPHQL_ENDPOINT, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(requestPayload),
+        });
+
+        if (!response.ok) {
+          console.warn("[API] syncData failed with status:", response.status);
+          return null;
+        }
+
+        const payload = (await response.json()) as SyncDataResponse;
+
+        if (payload.errors?.length) {
+          console.warn("[API] syncData GraphQL errors:", payload.errors);
+        }
+
+        const id = payload.data?.syncData?.id ?? null;
+
+        console.log("[API] syncData: ", id);
+
+        return id;
+      } catch (error) {
+        console.error("[API] syncData error:", error);
         return null;
       }
-
-      const payload = (await response.json()) as SyncDataResponse;
-
-      if (payload.errors?.length) {
-        console.warn("[API] syncData GraphQL errors:", payload.errors);
-      }
-
-      const id = payload.data?.syncData?.id ?? null;
-
-      console.log("[API] syncData: ", id);
-
-      return id;
-    } catch (error) {
-      console.error("[API] syncData error:", error);
-      return null;
-    }
-  }, []);
+    },
+    []
+  );
 
   const fetchUser = useCallback(async () => {
     const data = await fetchUserInfo();
@@ -504,22 +559,38 @@ export function useApiProvider() {
 
   useEffect(() => {
     if (!accessToken) {
+      lastSyncedRef.current = null;
       setSyncedUserId(null);
+      return;
+    }
+
+    const lastSynced = lastSyncedRef.current;
+    if (
+      lastSynced?.token === accessToken &&
+      (!discordUserId || lastSynced.discordUserId === discordUserId)
+    ) {
       return;
     }
 
     let isDisposed = false;
 
-    void syncData(accessToken).then((id) => {
-      if (!isDisposed) {
+    void syncData(accessToken, discordUserId).then((id) => {
+      if (isDisposed) {
+        return;
+      }
+
+      if (id !== null) {
+        lastSyncedRef.current = { token: accessToken, discordUserId };
         setSyncedUserId(id);
+      } else if (lastSynced?.token !== accessToken) {
+        setSyncedUserId(null);
       }
     });
 
     return () => {
       isDisposed = true;
     };
-  }, [accessToken, syncData]);
+  }, [accessToken, discordUserId, syncData]);
 
   const uploadAvatar = useCallback(
     async (file: File): Promise<string> => {
