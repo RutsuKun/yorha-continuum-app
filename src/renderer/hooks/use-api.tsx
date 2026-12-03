@@ -2,12 +2,13 @@ import { Prompt, useLogto, UserInfoResponse } from "@logto/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { currentReleaseProfile } from "@/renderer/release-profiles";
+
 import { appWindow, core } from "../electron/api";
 import { fetch as electronFetch } from "../electron/http";
 import { useAppContext } from "./use-context";
 
-// const API_GRAPHQL_ENDPOINT = "https://gitlab.yasupa.de/api-graphql";
-const API_GRAPHQL_ENDPOINT = "http://localhost:3001/api-graphql";
+const API_GRAPHQL_ENDPOINT = currentReleaseProfile.apiGraphqlEndpoint;
 
 const SYNC_DATA_MUTATION = `
   mutation {

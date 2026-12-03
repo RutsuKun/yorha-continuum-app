@@ -440,7 +440,9 @@ export default function SpatialModal({
 
   const hasHeader = Boolean(title || subtitle);
   const shouldShowCloseButton = showCloseButton ?? (hasHeader && isDismissable !== false);
-  const extendedSizeClass = isExtendedModalSize(size) ? EXTENDED_MODAL_SIZE_CLASSES[size] : undefined;
+  const extendedSizeClass = isExtendedModalSize(size)
+    ? EXTENDED_MODAL_SIZE_CLASSES[size]
+    : undefined;
   const heroUiSize: ModalContainerProps["size"] = isExtendedModalSize(size) ? undefined : size;
 
   const modalChrome = (
@@ -452,11 +454,11 @@ export default function SpatialModal({
           isIconOnly
           slot="close"
           isDisabled={isCloseDisabled}
-          className="top-3 right-3 z-50 absolute rounded-lg"
+          className="top-3.5! right-3 z-50 absolute hover:bg-dark hover:text-light rounded-lg"
           style={{ zIndex: "16" }}
           onPress={() => setOpen(false)}
         >
-          <IconX size={16} />
+          <IconX size={16} className="text-current" />
         </Button>
       ) : null}
 

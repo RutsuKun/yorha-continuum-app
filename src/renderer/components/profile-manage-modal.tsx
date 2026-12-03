@@ -275,7 +275,7 @@ export default function ProfileManageModal({
             )}
           />
 
-          <div className="flex flex-col gap-2">
+          <div className="flex-col gap-2 hidden">
             <span className="font-bold text-dark text-xs uppercase tracking-wider">Avatar</span>
 
             <input
@@ -325,7 +325,7 @@ export default function ProfileManageModal({
             size="sm"
             variant="outline"
             isDisabled={isSaving}
-            className="px-4 border-dark/30 rounded-lg font-semibold text-dark cursor-pointer"
+            className="px-4 border-dark/30 rounded-lg font-semibold text-dark cursor-pointer hover:bg-dark hover:text-light!"
             onPress={handleClose}
           >
             Cancel
@@ -334,7 +334,7 @@ export default function ProfileManageModal({
             size="sm"
             type="submit"
             isDisabled={isSaving || !hasChanges}
-            className="gap-1.5 px-4 rounded-lg active tab-button cursor-pointer"
+            className="gap-1.5 px-4 rounded-lg active tab-button cursor-pointer not-disabled:hover:bg-dark/90!"
           >
             {isSaving ? (
               <>

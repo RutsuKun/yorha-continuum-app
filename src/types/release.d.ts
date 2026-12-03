@@ -6,6 +6,7 @@ export interface ReleaseProfile {
   appDataDirectory: string;
   electronAppDataDirectory: string;
   updateUrl: string;
+  apiGraphqlEndpoint: string;
   artifactPrefix: string;
   iconDirectory: string;
   snapStoreAppId?: string;
