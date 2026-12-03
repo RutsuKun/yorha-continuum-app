@@ -1,23 +1,12 @@
 import appIcon from "@assets/app-icon.svg";
+import ProfileManageModal from "@components/profile-manage-modal";
 import {
   SpatialDropdown,
   SpatialDropdownMenu,
   SpatialDropdownTrigger,
 } from "@components/spatial-dropdown";
-import SpatialModal from "@components/spatial-modal";
 import { core } from "@electron/api";
-import {
-  Avatar,
-  Button,
-  Description,
-  Dropdown,
-  Header,
-  Input,
-  Label,
-  Modal,
-  TextField,
-  useOverlayState,
-} from "@heroui/react";
+import { Avatar, Button, Dropdown, Header, Label, useOverlayState } from "@heroui/react";
 import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import useOsType from "@hooks/use-os-type";
 import { useLogto } from "@logto/react";
@@ -27,20 +16,12 @@ import {
   IconCrownFilled,
   IconKey,
   IconUserFilled,
-  IconX,
 } from "@tabler/icons-react";
 import classNames from "classnames";
-import { useCallback, useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
 
 import { PlayableModManifest } from "@/renderer/interfaces";
 
 import SideNavigationMenu from "./menu";
-
-interface ProfileForm {
-  name: string;
-}
 
 function getSignOutRedirectUri(): string {
   return window.location.origin;
@@ -64,22 +45,6 @@ export default function TopNavigation({
   const { clearAllTokens, signOut } = useLogto();
 
   const profileModal = useOverlayState();
-
-  const { control, setValue, watch, handleSubmit, reset } = useForm<ProfileForm>({
-    criteriaMode: "firstError",
-    mode: "onChange",
-  });
-
-  const updateForm = useCallback(() => {
-    if (api.user) {
-      reset();
-      setValue("name", api.user.name ?? "");
-    }
-  }, [api.user, reset, setValue]);
-
-  useEffect(() => {
-    updateForm();
-  }, [api.user, discordUser, updateForm]);
 
   const handleSignOut = async () => {
     if (core.isElectron()) {
@@ -226,85 +191,12 @@ export default function TopNavigation({
         </div>
       </div>
 
-      {/* PROFILE MODAL */}
-      <SpatialModal
-        className="nier-automata modal my-2!"
+      <ProfileManageModal
         isOpen={profileModal.isOpen}
         onOpenChange={profileModal.setOpen}
-        onClose={() => {
-          profileModal.close();
-          api.fetchUser();
-        }}
-        scroll="inside"
-        size="xs"
-        focusKey="profile-modal"
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          isIconOnly
-          slot="close"
-          className="top-2 right-2 z-50 absolute rounded-lg"
-          style={{ zIndex: "16" }}
-        >
-          <IconX size={16} />
-        </Button>
-        <Modal.Header className="flex flex-col justify-center items-center gap-1 p-2 h-12">
-          <span className="h-6 font-semibold">Profile</span>
-        </Modal.Header>
-        <Modal.Body className="gap-1 p-4 pt-2">
-          <Controller
-            control={control}
-            name="name"
-            render={({ field }) => (
-              <TextField fullWidth name={field.name} type="text">
-                <Label className="font-bold text-dark text-xs">Name</Label>
-                <Input
-                  {...field}
-                  value={field.value ?? ""}
-                  variant="secondary"
-                  className="bg-white/80 border border-dark/30 text-dark"
-                />
-                <Description className="font-bold text-dark text-xs">
-                  Name overwrites the username in game
-                </Description>
-              </TextField>
-            )}
-          />
-
-          <Button
-            size="sm"
-            className="mt-3 rounded-lg active tab-button"
-            onPress={() =>
-              void handleSubmit(
-                async () => {
-                  try {
-                    const result = await api.updateUser(watch());
-                    if (result.stepUpRequired) {
-                      profileModal.close();
-                      toast.info("Please confirm your identity to complete profile update.");
-                      return;
-                    }
-                    profileModal.close();
-                    toast.success("Profile updated successfully");
-                  } catch (error) {
-                    toast.error(
-                      error instanceof Error ? error.message : "Failed to update profile"
-                    );
-                  }
-                },
-                (errors) => {
-                  if (errors.name) {
-                    toast.error(errors.name.message);
-                  }
-                }
-              )()
-            }
-          >
-            Save
-          </Button>
-        </Modal.Body>
-      </SpatialModal>
+        onClose={profileModal.close}
+        discordUser={discordUser}
+      />
     </>
   );
 }

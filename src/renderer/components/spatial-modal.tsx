@@ -1,4 +1,5 @@
 import {
+  Button,
   Modal,
   type ModalBackdropProps,
   type ModalContainerProps,
@@ -9,9 +10,11 @@ import {
   SpatialNavigation,
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
+import { IconX } from "@tabler/icons-react";
 import classNames from "classnames";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   type Ref,
   type RefCallback,
   useCallback,
@@ -49,6 +52,20 @@ const DIRECTION_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const HANDLED_KEYS = [...DIRECTION_KEYS, "Enter", " ", "Escape"];
 
 type Direction = "up" | "down" | "left" | "right";
+type ExtendedModalSize = "xl" | "2xl" | "3xl" | "4xl" | "5xl";
+type SpatialModalSize = ModalContainerProps["size"] | ExtendedModalSize;
+
+const EXTENDED_MODAL_SIZE_CLASSES: Record<ExtendedModalSize, string> = {
+  xl: "w-full max-w-xl!",
+  "2xl": "w-full max-w-2xl!",
+  "3xl": "w-full max-w-3xl!",
+  "4xl": "w-full max-w-4xl!",
+  "5xl": "w-full max-w-5xl!",
+};
+
+function isExtendedModalSize(size: SpatialModalSize): size is ExtendedModalSize {
+  return typeof size === "string" && size in EXTENDED_MODAL_SIZE_CLASSES;
+}
 
 export interface SpatialModalProps {
   backdropClassName?: ModalBackdropProps["className"];
@@ -59,6 +76,9 @@ export interface SpatialModalProps {
   defaultOpen?: boolean;
   dialogClassName?: string;
   focusKey?: string;
+  headerClassName?: string;
+  icon?: ReactNode;
+  isCloseDisabled?: boolean;
   isDismissable?: boolean;
   isKeyboardDismissDisabled?: boolean;
   isOpen?: boolean;
@@ -68,7 +88,10 @@ export interface SpatialModalProps {
   placement?: ModalContainerProps["placement"];
   restoreFocus?: boolean;
   scroll?: ModalContainerProps["scroll"];
-  size?: ModalContainerProps["size"];
+  showCloseButton?: boolean;
+  size?: SpatialModalSize;
+  subtitle?: ReactNode;
+  title?: ReactNode;
 }
 
 const isVisibleFocusable = (element: HTMLElement) => {
@@ -220,6 +243,9 @@ export default function SpatialModal({
   defaultOpen,
   dialogClassName,
   focusKey: providedFocusKey,
+  headerClassName,
+  icon,
+  isCloseDisabled = false,
   isDismissable,
   isOpen: controlledOpen,
   isKeyboardDismissDisabled,
@@ -229,7 +255,10 @@ export default function SpatialModal({
   placement,
   restoreFocus = true,
   scroll = "inside",
+  showCloseButton,
   size,
+  subtitle,
+  title,
 }: SpatialModalProps) {
   const reactId = useId();
   const generatedFocusKey = useMemo(
@@ -409,10 +438,54 @@ export default function SpatialModal({
     [onModalKeyDown]
   );
 
+  const hasHeader = Boolean(title || subtitle);
+  const shouldShowCloseButton = showCloseButton ?? (hasHeader && isDismissable !== false);
+  const extendedSizeClass = isExtendedModalSize(size) ? EXTENDED_MODAL_SIZE_CLASSES[size] : undefined;
+  const heroUiSize: ModalContainerProps["size"] = isExtendedModalSize(size) ? undefined : size;
+
+  const modalChrome = (
+    <>
+      {shouldShowCloseButton ? (
+        <Button
+          variant="outline"
+          size="sm"
+          isIconOnly
+          slot="close"
+          isDisabled={isCloseDisabled}
+          className="top-3 right-3 z-50 absolute rounded-lg"
+          style={{ zIndex: "16" }}
+          onPress={() => setOpen(false)}
+        >
+          <IconX size={16} />
+        </Button>
+      ) : null}
+
+      {hasHeader ? (
+        <Modal.Header
+          className={classNames(
+            "flex flex-col gap-1 p-5 pb-3 border-b border-dark/15 text-left shrink-0",
+            { "pr-12": shouldShowCloseButton },
+            headerClassName
+          )}
+        >
+          {title ? (
+            <div className="flex items-center gap-2">
+              {icon ? <span className="text-dark shrink-0">{icon}</span> : null}
+              <span className="font-bold text-base text-dark tracking-wider uppercase">
+                {title}
+              </span>
+            </div>
+          ) : null}
+          {subtitle ? <span className="font-normal text-dark/70 text-xs">{subtitle}</span> : null}
+        </Modal.Header>
+      ) : null}
+    </>
+  );
+
   return (
     <FocusContext value={focusKey}>
       <Modal.Backdrop
-        className={backdropClassName}
+        className={classNames("p-2!", backdropClassName)}
         isDismissable={isDismissable}
         isKeyboardDismissDisabled={isKeyboardDismissDisabled}
         isOpen={isOpen}
@@ -420,13 +493,22 @@ export default function SpatialModal({
         variant={backdropVariant}
       >
         <Modal.Container
-          className={containerClassName}
+          className={classNames(
+            "w-full max-w-[94vw]! max-h-[calc(100vh-16px)]! p-0!",
+            extendedSizeClass,
+            containerClassName
+          )}
           placement={placement}
           scroll={scroll}
-          size={size}
+          size={heroUiSize}
         >
           <Modal.Dialog
-            className={classNames("p-0 rounded-2xl", className, dialogClassName)}
+            className={classNames(
+              "nier-automata modal flex flex-col p-0 rounded-2xl max-h-[calc(100vh-24px)]! overflow-hidden",
+              extendedSizeClass,
+              className,
+              dialogClassName
+            )}
             data-spatial-modal={focusKey}
             render={(domProps) => (
               <section
@@ -439,7 +521,23 @@ export default function SpatialModal({
               />
             )}
           >
-            {children}
+            {typeof children === "function" ? (
+              (dialogOpts) => (
+                <>
+                  {modalChrome}
+                  <div className="flex flex-col flex-1 min-h-0 overflow-x-hidden overflow-y-auto">
+                    {children(dialogOpts)}
+                  </div>
+                </>
+              )
+            ) : (
+              <>
+                {modalChrome}
+                <div className="flex flex-col flex-1 min-h-0 overflow-x-hidden overflow-y-auto">
+                  {children}
+                </div>
+              </>
+            )}
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

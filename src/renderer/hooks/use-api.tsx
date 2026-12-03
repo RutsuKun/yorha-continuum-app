@@ -17,6 +17,168 @@ const SYNC_DATA_MUTATION = `
   }
 `;
 
+const SEASONS_QUERY = `
+  query Seasons {
+    seasons {
+      id
+      name
+      startedAt
+      endedAt
+      isActive
+    }
+  }
+`;
+
+const LEADERBOARD_QUERY = `
+  query Leaderboard($mode: RankedMode, $seasonId: Int, $page: Int, $pageSize: Int) {
+    leaderboard(mode: $mode, seasonId: $seasonId, page: $page, pageSize: $pageSize) {
+      items {
+        rank
+        mode
+        rating
+        games
+        wins
+        losses
+        draws
+        winRate
+        streak
+        bestStreak
+        lastPlayedAt
+        user {
+          id
+          externalUserId
+          name
+          username
+          avatar
+        }
+      }
+      totalCount
+      page
+      pageSize
+      totalPages
+      hasNextPage
+      hasPreviousPage
+    }
+  }
+`;
+
+const MATCH_HISTORY_BY_USER_ID_QUERY = `
+  query MatchHistoryByUserId(
+    $userId: String!
+    $mode: RankedMode
+    $seasonId: Int
+    $page: Int
+    $pageSize: Int
+  ) {
+    matchHistoryByUserId(
+      userId: $userId
+      mode: $mode
+      seasonId: $seasonId
+      page: $page
+      pageSize: $pageSize
+    ) {
+      items {
+        matchId
+        seasonId
+        mode
+        status
+        startedAt
+        endedAt
+        durationSecs
+        ratingBefore
+        ratingAfter
+        ratingDelta
+        participants {
+          userId
+          outcome
+          ratingBefore
+          ratingAfter
+          ratingDelta
+          placement
+          user {
+            id
+            externalUserId
+            name
+            username
+            avatar
+          }
+        }
+      }
+      totalCount
+      page
+      pageSize
+      totalPages
+      hasNextPage
+      hasPreviousPage
+    }
+  }
+`;
+
+const STATS_BY_USER_ID_QUERY = `
+  query StatsByUserId($userId: String!, $seasonId: Int) {
+    statsByUserId(userId: $userId, seasonId: $seasonId) {
+      userId
+      seasonId
+      rating
+      games
+      wins
+      losses
+      draws
+      winRate
+      bestStreak
+      lastPlayedAt
+      duel {
+        rank
+        seasonId
+        mode
+        rating
+        games
+        wins
+        losses
+        draws
+        winRate
+        streak
+        bestStreak
+        lastPlayedAt
+      }
+      battleRoyale {
+        rank
+        seasonId
+        mode
+        rating
+        games
+        wins
+        losses
+        draws
+        winRate
+        streak
+        bestStreak
+        lastPlayedAt
+      }
+    }
+  }
+`;
+
+const SEARCH_USER_QUERY = `
+  query SearchUser($query: String!, $page: Int, $pageSize: Int) {
+    searchUser(query: $query, page: $page, pageSize: $pageSize) {
+      items {
+        id
+        externalUserId
+        name
+        username
+        avatar
+      }
+      totalCount
+      page
+      pageSize
+      totalPages
+      hasNextPage
+      hasPreviousPage
+    }
+  }
+`;
+
 const fetchApi: typeof window.fetch = (input, init) => {
   return core.isElectron() ? electronFetch(input, init) : window.fetch(input, init);
 };
@@ -30,6 +192,10 @@ function getMyAccountEndpoint(): string {
   return `${base}/api/my-account`;
 }
 
+function getMyAccountAvatarEndpoint(): string {
+  return `${getMyAccountEndpoint()}/user-assets/avatar`;
+}
+
 function getSignInRedirectUri(): string {
   return new URL("/auth.html", window.location.origin).toString();
 }
@@ -38,6 +204,7 @@ const PENDING_PROFILE_UPDATE_KEY = "pendingProfileUpdate";
 
 export interface ProfileUpdatePayload {
   name?: string;
+  avatar?: string | null;
 }
 
 export interface UpdateUserResult {
@@ -55,6 +222,154 @@ export interface CheckDiscordUser {
   };
   hasPatreonRole: boolean;
   hasDeveloperRole: boolean;
+}
+
+export type RankedMode = "DUEL" | "BATTLE_ROYALE";
+
+export interface RankedUser {
+  id: string;
+  externalUserId: string;
+  name: string;
+  username: string;
+  avatar: string | null;
+}
+
+export interface RankedSeason {
+  id: number;
+  name: string;
+  startedAt: number;
+  endedAt: number | null;
+  isActive: boolean;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  user: RankedUser;
+  mode: string | null;
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number;
+  streak: number;
+  bestStreak: number;
+  lastPlayedAt: number;
+}
+
+export interface LeaderboardPage {
+  items: LeaderboardEntry[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+export interface MatchParticipantEntry {
+  userId: string;
+  user: RankedUser | null;
+  outcome: string;
+  ratingBefore: number;
+  ratingAfter: number;
+  ratingDelta: number;
+  placement: number | null;
+}
+
+export interface MatchHistoryEntry {
+  matchId: string;
+  seasonId: number;
+  mode: string;
+  status: string;
+  startedAt: number;
+  endedAt: number;
+  durationSecs: number;
+  ratingBefore: number;
+  ratingAfter: number;
+  ratingDelta: number;
+  participants: MatchParticipantEntry[];
+}
+
+export interface MatchHistoryPage {
+  items: MatchHistoryEntry[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+export interface LeaderboardQueryParams {
+  mode?: RankedMode | null;
+  seasonId?: number | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface MatchHistoryQueryParams {
+  userId: string;
+  mode?: RankedMode | null;
+  seasonId?: number | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PlayerModeStats {
+  rank: number;
+  seasonId: number | null;
+  mode: string;
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number;
+  streak: number;
+  bestStreak: number;
+  lastPlayedAt: number;
+}
+
+export interface PlayerRankedStats {
+  userId: string;
+  seasonId: number | null;
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number;
+  bestStreak: number;
+  lastPlayedAt: number;
+  duel: PlayerModeStats | null;
+  battleRoyale: PlayerModeStats | null;
+}
+
+export interface StatsByUserIdQueryParams {
+  userId: string;
+  seasonId?: number | null;
+}
+
+export interface UserPage {
+  items: RankedUser[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+export interface SearchUserQueryParams {
+  query: string;
+  page?: number;
+  pageSize?: number;
+}
+
+interface GraphQLResponse<T> {
+  data?: T | null;
+  errors?: Array<{ message?: string }>;
 }
 
 interface CheckDiscordUserResponse {
@@ -82,6 +397,7 @@ export function useApiProvider() {
   const [user, setUser] = useState<UserInfoResponse>();
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
+  const [profileVersion, setProfileVersion] = useState(0);
   const isApplyingPendingRef = useRef(false);
 
   const getAccessToken = useCallback(async () => {
@@ -204,6 +520,43 @@ export function useApiProvider() {
     };
   }, [accessToken, syncData]);
 
+  const uploadAvatar = useCallback(
+    async (file: File): Promise<string> => {
+      const token = await getAccessToken();
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetchApi(getMyAccountAvatarEndpoint(), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        let errorMessage = "Failed to upload avatar";
+        try {
+          const errorData = (await response.json()) as { message?: string };
+          if (errorData?.message) {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          // fallback
+        }
+        throw new Error(errorMessage);
+      }
+
+      const payload = (await response.json()) as { url?: string };
+      if (!payload?.url) {
+        throw new Error("Logto did not return an avatar URL");
+      }
+
+      return payload.url;
+    },
+    [getAccessToken]
+  );
+
   const updateUser = useCallback(
     async (
       payload: ProfileUpdatePayload,
@@ -214,6 +567,9 @@ export function useApiProvider() {
       const requestBody: Record<string, unknown> = {};
       if (payload.name !== undefined) {
         requestBody.name = payload.name;
+      }
+      if (payload.avatar !== undefined) {
+        requestBody.avatar = payload.avatar;
       }
 
       const response = await fetchApi(getMyAccountEndpoint(), {
@@ -273,9 +629,14 @@ export function useApiProvider() {
       }
 
       if (!response.ok) {
-        let errorMessage = "Failed to update profile";
+        let errorMessage = `Failed to update profile (${response.status})`;
         try {
-          const errorData = (await response.json()) as { message?: string };
+          const errorData = (await response.json()) as {
+            code?: string;
+            message?: string;
+            details?: unknown;
+          };
+          console.error("[API] updateUser error response:", response.status, errorData);
           if (errorData?.message) {
             errorMessage = errorData.message;
           }
@@ -289,9 +650,20 @@ export function useApiProvider() {
 
       console.log("[API] updateUser: ", data);
       await fetchUser();
+
+      const normalizedToken = token?.trim();
+      if (normalizedToken) {
+        const syncedId = await syncData(normalizedToken);
+        if (syncedId) {
+          setSyncedUserId(syncedId);
+        }
+      }
+
+      setProfileVersion((version) => version + 1);
+
       return { success: true, data };
     },
-    [fetchUser, getAccessToken, signIn]
+    [fetchUser, getAccessToken, signIn, syncData]
   );
 
   useEffect(() => {
@@ -354,16 +726,135 @@ export function useApiProvider() {
     return data?.checkDiscordUser ?? null;
   }, []);
 
+  const executeGraphqlQuery = useCallback(
+    async <T,>(query: string, variables?: Record<string, unknown>): Promise<T> => {
+      const response = await fetchApi(API_GRAPHQL_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query,
+          variables,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`GraphQL request failed with status ${response.status}`);
+      }
+
+      const payload = (await response.json()) as GraphQLResponse<T>;
+
+      if (payload.errors?.length) {
+        const message = payload.errors
+          .map((error) => error.message)
+          .filter(Boolean)
+          .join(", ");
+        throw new Error(message || "GraphQL query failed");
+      }
+
+      if (!payload.data) {
+        throw new Error("Empty GraphQL response");
+      }
+
+      return payload.data;
+    },
+    []
+  );
+
+  const getRankedSeasons = useCallback(async (): Promise<RankedSeason[]> => {
+    const data = await executeGraphqlQuery<{ seasons: RankedSeason[] }>(SEASONS_QUERY);
+    return data.seasons ?? [];
+  }, [executeGraphqlQuery]);
+
+  const getLeaderboard = useCallback(
+    async ({
+      mode = null,
+      seasonId = null,
+      page = 1,
+      pageSize = 20,
+    }: LeaderboardQueryParams = {}): Promise<LeaderboardPage> => {
+      const data = await executeGraphqlQuery<{ leaderboard: LeaderboardPage }>(LEADERBOARD_QUERY, {
+        mode: mode ?? null,
+        seasonId: seasonId ?? null,
+        page,
+        pageSize,
+      });
+
+      return data.leaderboard;
+    },
+    [executeGraphqlQuery]
+  );
+
+  const getMatchHistoryByUserId = useCallback(
+    async ({
+      userId,
+      mode = null,
+      seasonId = null,
+      page = 1,
+      pageSize = 20,
+    }: MatchHistoryQueryParams): Promise<MatchHistoryPage> => {
+      const data = await executeGraphqlQuery<{ matchHistoryByUserId: MatchHistoryPage }>(
+        MATCH_HISTORY_BY_USER_ID_QUERY,
+        {
+          userId,
+          mode: mode ?? null,
+          seasonId: seasonId ?? null,
+          page,
+          pageSize,
+        }
+      );
+
+      return data.matchHistoryByUserId;
+    },
+    [executeGraphqlQuery]
+  );
+
+  const getStatsByUserId = useCallback(
+    async ({ userId, seasonId = null }: StatsByUserIdQueryParams): Promise<PlayerRankedStats> => {
+      const data = await executeGraphqlQuery<{ statsByUserId: PlayerRankedStats }>(
+        STATS_BY_USER_ID_QUERY,
+        {
+          userId,
+          seasonId: seasonId ?? null,
+        }
+      );
+
+      return data.statsByUserId;
+    },
+    [executeGraphqlQuery]
+  );
+
+  const searchUser = useCallback(
+    async ({ query, page = 1, pageSize = 10 }: SearchUserQueryParams): Promise<UserPage> => {
+      const data = await executeGraphqlQuery<{ searchUser: UserPage }>(SEARCH_USER_QUERY, {
+        query,
+        page,
+        pageSize,
+      });
+
+      return data.searchUser;
+    },
+    [executeGraphqlQuery]
+  );
+
   return useMemo(
     () => ({
       isAuthenticated,
       accessToken,
       syncedUserId,
+      profileVersion,
       getAccessToken,
       fetchUser,
       syncData,
+      uploadAvatar,
       updateUser,
       checkDiscordUserById,
+      getRankedSeasons,
+      getLeaderboard,
+      getMatchHistoryByUserId,
+      getStatsByUserId,
+      searchUser,
       user,
     }),
     [
@@ -371,10 +862,17 @@ export function useApiProvider() {
       checkDiscordUserById,
       fetchUser,
       getAccessToken,
+      getLeaderboard,
+      getMatchHistoryByUserId,
+      getRankedSeasons,
+      getStatsByUserId,
       isAuthenticated,
+      profileVersion,
+      searchUser,
       syncData,
       syncedUserId,
       updateUser,
+      uploadAvatar,
       user,
     ]
   );

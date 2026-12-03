@@ -1,5 +1,5 @@
 import { Button, Modal } from "@heroui/react";
-import { IconCheck, IconTerminal2, IconX } from "@tabler/icons-react";
+import { IconCheck, IconTerminal2 } from "@tabler/icons-react";
 
 import SpatialModal from "../components/spatial-modal";
 import type { WineRuntimeInfo } from "../hooks/use-app-data";
@@ -21,7 +21,7 @@ export default function WineSelectionModal({
 }: WineSelectionModalProps) {
   return (
     <SpatialModal
-      className="nier-automata modal my-2! max-w-xl"
+      className="max-w-xl"
       isOpen={isOpen}
       onOpenChange={(open) => {
         if (!open) {
@@ -31,25 +31,11 @@ export default function WineSelectionModal({
       scroll="inside"
       size="lg"
       focusKey="wine-selection-modal"
+      icon={<IconTerminal2 size={18} />}
+      title="Select Wine Runtime"
+      subtitle="Multiple Wine runtimes were detected. Please select which runtime you would like to use:"
     >
-      <Button
-        variant="outline"
-        size="sm"
-        isIconOnly
-        slot="close"
-        className="top-2 right-2 z-50 absolute rounded-lg"
-        style={{ zIndex: "16" }}
-        onPress={onClose}
-      >
-        <IconX size={16} />
-      </Button>
-      <Modal.Header className="flex flex-col gap-1 p-4 pb-2 text-left">
-        <span className="font-bold text-base tracking-wider uppercase">Select Wine Runtime</span>
-        <span className="text-xs font-normal opacity-75">
-          Multiple Wine runtimes were detected. Please select which runtime you would like to use:
-        </span>
-      </Modal.Header>
-      <Modal.Body className="flex flex-col gap-2 p-4 pt-1 max-h-[60vh] overflow-y-auto">
+      <Modal.Body className="flex flex-col gap-2 p-5">
         {candidates.map((candidate) => {
           const isSelected = Boolean(
             candidate.path && currentWinePath && candidate.path === currentWinePath

@@ -21,6 +21,10 @@ import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } f
 
 import ModViewManage, { RequiredModStatus } from "./manage";
 import ModViewManifestLinks from "./navigation/manifest-links";
+import PvpLeaderboard from "./pvp/leaderboard";
+import PvpMatches from "./pvp/matches";
+import PvpStats from "./pvp/stats";
+import { SelectedPvpPlayer } from "./pvp/utils";
 
 export interface ModViewNavigationItem {
   id: string;
@@ -77,6 +81,7 @@ export default function ModView({
 
   const {
     currentSubTab,
+    setCurrentSubTab,
     appConfig,
     gamePath,
     manifests,
@@ -85,6 +90,44 @@ export default function ModView({
     updateMod,
     uninstallMod,
   } = useAppContext();
+
+  const isNaoPvp = manifest.id === "nao-pvp";
+  const [selectedPvpPlayer, setSelectedPvpPlayer] = useState<SelectedPvpPlayer | null>(null);
+
+  useEffect(() => {
+    if (
+      !isNaoPvp &&
+      (currentSubTab === "leaderboard" || currentSubTab === "matches" || currentSubTab === "stats")
+    ) {
+      setCurrentSubTab("mod");
+    }
+  }, [currentSubTab, isNaoPvp, setCurrentSubTab]);
+
+  useEffect(() => {
+    if (currentSubTab !== "matches" && currentSubTab !== "stats") {
+      setSelectedPvpPlayer(null);
+    }
+  }, [currentSubTab]);
+
+  const handleSelectPvpPlayerMatches = useCallback(
+    (player: SelectedPvpPlayer) => {
+      setSelectedPvpPlayer(player);
+      setCurrentSubTab("matches");
+    },
+    [setCurrentSubTab]
+  );
+
+  const handleSelectPvpPlayerStats = useCallback(
+    (player: SelectedPvpPlayer) => {
+      setSelectedPvpPlayer(player);
+      setCurrentSubTab("stats");
+    },
+    [setCurrentSubTab]
+  );
+
+  const handleClearSelectedPvpPlayer = useCallback(() => {
+    setSelectedPvpPlayer(null);
+  }, []);
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [isUninstalling, setIsUninstalling] = useState(false);
@@ -488,6 +531,30 @@ export default function ModView({
               isEasterEggActive={isEasterEggActive}
             />
           </div>
+        ) : null}
+
+        {isNaoPvp && currentSubTab === "leaderboard" ? (
+          <PvpLeaderboard
+            onSelectPlayerMatches={handleSelectPvpPlayerMatches}
+            onSelectPlayerStats={handleSelectPvpPlayerStats}
+          />
+        ) : null}
+
+        {isNaoPvp && currentSubTab === "matches" ? (
+          <PvpMatches
+            selectedPlayer={selectedPvpPlayer}
+            onClearSelectedPlayer={handleClearSelectedPvpPlayer}
+            onSelectPlayerMatches={handleSelectPvpPlayerMatches}
+            onSelectPlayerStats={handleSelectPvpPlayerStats}
+          />
+        ) : null}
+
+        {isNaoPvp && currentSubTab === "stats" ? (
+          <PvpStats
+            selectedPlayer={selectedPvpPlayer}
+            onClearSelectedPlayer={handleClearSelectedPvpPlayer}
+            onSelectPlayerStats={handleSelectPvpPlayerStats}
+          />
         ) : null}
 
         {currentSubTab === "videos" ? (

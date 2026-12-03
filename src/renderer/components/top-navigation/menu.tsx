@@ -2,10 +2,13 @@ import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-naviga
 import { getButtonDPadX } from "@services/spatial-navigation";
 import {
   IconBooks,
+  IconChartBar,
   IconChevronLeft,
   IconHome,
   IconLayoutGridFilled,
   IconSettingsFilled,
+  IconSwords,
+  IconTrophy,
   IconVideo,
 } from "@tabler/icons-react";
 import { useMemo } from "react";
@@ -32,9 +35,36 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
     useAppContext();
 
   const isManifestTab = currentTab.includes("mod-");
+  const isNaoPvp = currentManifest?.id === "nao-pvp";
+  const isRankedSubTab =
+    isNaoPvp &&
+    (currentSubTab === "leaderboard" ||
+      currentSubTab === "matches" ||
+      currentSubTab === "stats");
+
+  const rankedMenu = useMemo(
+    (): ModViewNavigationItem[] => [
+      {
+        id: "leaderboard",
+        icon: <IconTrophy size={20} />,
+        name: "Leaderboard",
+      },
+      {
+        id: "matches",
+        icon: <IconSwords size={20} />,
+        name: "Matches",
+      },
+      {
+        id: "stats",
+        icon: <IconChartBar size={20} />,
+        name: "Stats",
+      },
+    ],
+    []
+  );
 
   const manifestMenu = useMemo((): ModViewNavigationItem[] => {
-    const list = [
+    const list: ModViewNavigationItem[] = [
       {
         id: "mod",
         icon: <IconHome size={20} />,
@@ -42,21 +72,13 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
       },
     ];
 
-    // if (manifest) {
-    //     list.push({
-    //         id: "news",
-    //         icon: <IconNews size={20} />,
-    //         name: `News`
-    //     });
-    // }
-
-    // if (manifest) {
-    //     list.push({
-    //         id: "updates",
-    //         icon: <IconCircleArrowDown size={20} />,
-    //         name: `Updates`
-    //     });
-    // }
+    if (isNaoPvp) {
+      list.push({
+        id: "leaderboard",
+        icon: <IconTrophy size={20} />,
+        name: "Ranked",
+      });
+    }
 
     if (currentManifest && currentManifest.assets.videos.length) {
       list.push({
@@ -67,7 +89,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
     }
 
     return list;
-  }, [currentManifest]);
+  }, [currentManifest, isNaoPvp]);
 
   const installedManifestIds = useMemo(
     () => new Set(appConfig?.installed.mods.map((installedMod) => installedMod.id) ?? []),
@@ -77,7 +99,37 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
   return (
     <FocusContext value={focusKey}>
       <div className="wrapper" ref={ref}>
-        {isManifestTab ? (
+        {isManifestTab && isRankedSubTab ? (
+          <>
+            <TopNavigationMenuButton
+              icon={<IconChevronLeft />}
+              title="Back"
+              isActive={false}
+              isDisabled={isLoading}
+              onPress={() => setCurrentSubTab("mod")}
+              key="nav-ranked-back"
+              focusKey="nav-ranked-back"
+              className="border-light border-2! aspect-square w-10 h-10 p-0!"
+              isIconOnly
+              pressOnSpatialFocus={false}
+            />
+
+            {rankedMenu.map((menu) => (
+              <TopNavigationMenuButton
+                icon={menu.icon}
+                title={menu.name}
+                name={menu.name}
+                isActive={currentSubTab === menu.id}
+                isDisabled={isLoading}
+                onPress={() => setCurrentSubTab(menu.id)}
+                key={menu.id}
+                focusKey={`mod-manifest-nav-${menu.id}`}
+                className="h-10"
+                pressOnSpatialFocus
+              />
+            ))}
+          </>
+        ) : isManifestTab ? (
           <>
             <TopNavigationMenuButton
               icon={<IconChevronLeft />}
@@ -106,7 +158,7 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
                 key={menu.id}
                 focusKey={`mod-manifest-nav-${menu.id}`}
                 className="h-10"
-                pressOnSpatialFocus
+                pressOnSpatialFocus={menu.id !== "leaderboard"}
               />
             ))}
 

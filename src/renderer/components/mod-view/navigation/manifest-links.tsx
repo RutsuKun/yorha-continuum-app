@@ -1,10 +1,10 @@
 import SpatialButton from "@components/spatial-button";
 import SpatialModal from "@components/spatial-modal";
 import * as shell from "@electron/shell";
-import { Button, Modal, useOverlayState } from "@heroui/react";
+import { Modal, useOverlayState } from "@heroui/react";
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
 import { useAppContext } from "@renderer/hooks/use-context";
-import { PlayableModManifest } from "@renderer/interfaces";
+import { ModManifestModal, PlayableModManifest } from "@renderer/interfaces";
 import { getButtonDPadX } from "@services/spatial-navigation";
 import {
   IconBook,
@@ -14,10 +14,9 @@ import {
   IconBrandYoutube,
   IconCash,
   IconInfoCircle,
-  IconX,
 } from "@tabler/icons-react";
 import classNames from "classnames";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 interface Props {
   manifest: PlayableModManifest;
@@ -32,6 +31,11 @@ export default function ModViewManifestLinks({ manifest }: Props) {
   const { gamepad } = useAppContext();
 
   const infoModal = useOverlayState();
+  const [selectedModalLink, setSelectedModalLink] = useState<ModManifestModal | null>(null);
+
+  const defaultModalLink =
+    manifest.links.find((link): link is ModManifestModal => link.type === "modal") ?? null;
+  const activeModalLink = selectedModalLink ?? defaultModalLink;
 
   const openLinkInBrowser = (link: string) => {
     shell.open(link);
@@ -65,7 +69,14 @@ export default function ModViewManifestLinks({ manifest }: Props) {
           <ModViewManifestLink
             icon={getIconByName(link.icon)}
             name={link.name}
-            onPress={() => (link.type === "link" ? openLinkInBrowser(link.link) : infoModal.open())}
+            onPress={() => {
+              if (link.type === "link") {
+                openLinkInBrowser(link.link);
+              } else {
+                setSelectedModalLink(link);
+                infoModal.open();
+              }
+            }}
             key={
               link.name || (link.type === "link" ? link.link : link.modal) || link.icon || link.type
             }
@@ -78,27 +89,25 @@ export default function ModViewManifestLinks({ manifest }: Props) {
 
       {/* INFO MODAL */}
       <SpatialModal
-        className="max-w-2xl nier-automata modal"
+        className="max-w-2xl"
         isOpen={infoModal.isOpen}
         onOpenChange={infoModal.setOpen}
         scroll="inside"
         size="lg"
         focusKey={`mod-info-modal-${manifest.id}`}
+        icon={
+          getIconByName(activeModalLink?.icon ?? "info-square-rounded") ?? (
+            <IconInfoCircle size={18} />
+          )
+        }
+        title={activeModalLink?.name || manifest.name}
+        // subtitle={manifest.description}
       >
-        <Button
-          variant="outline"
-          size="sm"
-          isIconOnly
-          slot="close"
-          className="top-2 right-4 z-50 absolute rounded-full border-dark border-2 text-dark hover:bg-dark hover:text-light"
-        >
-          <IconX size={16} />
-        </Button>
         <Modal.Body
-          className="p-4 pt-2 text-dark flex flex-col gap-2 text-sm"
+          className="flex flex-col gap-2 p-5 text-dark text-sm"
           // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml
           dangerouslySetInnerHTML={{
-            __html: manifest.links.find((link) => link.type === "modal")?.modal ?? "",
+            __html: activeModalLink?.modal ?? "",
           }}
         />
       </SpatialModal>
