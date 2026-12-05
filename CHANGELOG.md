@@ -1,3 +1,8 @@
+## 2.3.8
+
+- Added a "Login with Discord" option in the account menu for direct Discord sign-in
+- Updated account menu icons and labels, with a username fallback when a Discord display name is not set
+
 ## 2.3.7
 
 - Added support for the new Moderator role badge and player tag across the navigation bar, profile modal, PvP leaderboard, and in-game player info

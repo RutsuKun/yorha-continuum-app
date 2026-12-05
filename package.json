@@ -3,7 +3,7 @@
   "productName": "YoRHa Continuum",
   "desktopName": "yorha.continuum.app",
   "private": true,
-  "version": "2.3.7",
+  "version": "2.3.8",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "description": "YoRHa: Continuum",
