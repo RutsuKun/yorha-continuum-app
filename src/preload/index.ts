@@ -343,7 +343,7 @@ void webFrame.executeJavaScript(rendererConsoleFormatter).catch((error) => {
 
 contextBridge.exposeInMainWorld("electronAPI", {
   currentWindowLabel,
-  openAuthWindow: (flow?: "sign-in" | "sign-out" | "re-auth") =>
+  openAuthWindow: (flow?: "sign-in" | "sign-in-discord" | "sign-out" | "re-auth") =>
     ipcRenderer.invoke("window:open-auth", flow),
   openUpdateSplash: () => ipcRenderer.invoke("window:open-update-splash"),
   showMainWindow: () => ipcRenderer.invoke("window:show-main"),

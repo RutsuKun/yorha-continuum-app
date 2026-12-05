@@ -11,7 +11,7 @@ import { Avatar, Button, Dropdown, Header, Label, useOverlayState } from "@herou
 import useApi, { CheckDiscordUser } from "@hooks/use-api";
 import useOsType from "@hooks/use-os-type";
 import { useLogto } from "@logto/react";
-import { IconBrandDiscordFilled, IconKey, IconUserFilled } from "@tabler/icons-react";
+import { IconBrandDiscord, IconKey, IconLogout, IconUser } from "@tabler/icons-react";
 import classNames from "classnames";
 
 import { PlayableModManifest } from "@/renderer/interfaces";
@@ -25,7 +25,9 @@ function getSignOutRedirectUri(): string {
 interface Props {
   currentManifest: PlayableModManifest;
   isLoading: boolean;
-  createAuthWindow: (flow?: "sign-in" | "sign-out" | "re-auth") => Promise<unknown>;
+  createAuthWindow: (
+    flow?: "sign-in" | "sign-in-discord" | "sign-out" | "re-auth"
+  ) => Promise<unknown>;
   discordUser: CheckDiscordUser;
 }
 
@@ -55,7 +57,9 @@ export default function TopNavigation({
     ? api.user.name
       ? api.user.name
       : api.user.username
-    : discordUser?.user.name;
+    : discordUser?.user.name
+      ? discordUser?.user.name
+      : discordUser?.user.username;
 
   const avatarSrc = (api.user ? api.user.picture : discordUser?.user?.avatar) ?? undefined;
 
@@ -111,9 +115,7 @@ export default function TopNavigation({
               </SpatialDropdownTrigger>
               <SpatialDropdownMenu aria-label="Profile Actions" className="p-1">
                 <Dropdown.Section>
-                  <Header className="flex items-center gap-1 px-2 py-1 font-bold! text-dark text-xs">
-                    <IconUserFilled size={12} /> YoRHa Account
-                  </Header>
+                  <Header className="px-2 py-1 font-bold! text-dark text-xs">YoRHa Account</Header>
                   {api.user ? (
                     <>
                       <Dropdown.Item
@@ -123,7 +125,10 @@ export default function TopNavigation({
                         className="outline-hidden text-left tab-button rounded-md!"
                         onAction={profileModal.open}
                       >
-                        <Label className="font-bold">Profile</Label>
+                        <Label className="flex items-center gap-1.5 font-bold">
+                          <IconUser size={14} />
+                          Profile
+                        </Label>
                       </Dropdown.Item>
                       <Dropdown.Item
                         id="logout"
@@ -132,26 +137,48 @@ export default function TopNavigation({
                         className="outline-hidden text-left tab-button rounded-md!"
                         onAction={() => void handleSignOut()}
                       >
-                        <Label className="font-bold">Logout</Label>
+                        <Label className="flex items-center gap-1.5 font-bold">
+                          <IconLogout size={14} />
+                          Logout
+                        </Label>
                       </Dropdown.Item>
                     </>
                   ) : (
-                    <Dropdown.Item
-                      id="signin"
-                      key="signin"
-                      textValue="Sign in"
-                      className="outline-hidden text-left tab-button rounded-md!"
-                      onAction={() => void createAuthWindow()}
-                    >
-                      <Label className="font-bold">Sign in</Label>
-                    </Dropdown.Item>
+                    <>
+                      <Dropdown.Item
+                        id="signin"
+                        key="signin"
+                        textValue="Sign in"
+                        className="outline-hidden text-left tab-button rounded-md!"
+                        onAction={() => void createAuthWindow()}
+                      >
+                        <Label className="flex items-center gap-1.5 font-bold">
+                          <IconKey size={14} />
+                          Login
+                        </Label>
+                      </Dropdown.Item>
+                      {discordUser ? (
+                        <Dropdown.Item
+                          id="signin-discord"
+                          key="signin-discord"
+                          textValue="Login with Discord"
+                          className="outline-hidden text-left tab-button rounded-md!"
+                          onAction={() => void createAuthWindow("sign-in-discord")}
+                        >
+                          <Label className="flex items-center gap-1.5 font-bold">
+                            <IconBrandDiscord size={14} />
+                            Login with Discord
+                          </Label>
+                        </Dropdown.Item>
+                      ) : null}
+                    </>
                   )}
                 </Dropdown.Section>
 
                 {discordUser ? (
                   <Dropdown.Section className="mb-0">
-                    <Header className="flex items-center gap-1 px-2 py-1 font-bold! text-dark text-xs">
-                      <IconBrandDiscordFilled size={12} /> Discord Account
+                    <Header className="gap-1 px-2 py-1 font-bold! text-dark text-xs">
+                      Discord Account
                     </Header>
                     <Dropdown.Item
                       id="discord-info"

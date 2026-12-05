@@ -24,7 +24,7 @@ import {
   verifyGameInWineRuntime,
 } from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate, openStoreUrl } from "../updater";
-import type { WindowManager } from "../windows/windowManager";
+import type { AuthWindowFlow, WindowManager } from "../windows/windowManager";
 
 export interface RegisterIpcOptions {
   windowManager: WindowManager;
@@ -211,8 +211,8 @@ export function registerIpc({
     void openStoreUrl(targetUrl, fallbackUrl);
   });
 
-  ipcMain.handle("window:open-auth", (_event, flow?: unknown) => {
-    const authFlow = flow === "sign-out" ? "sign-out" : flow === "re-auth" ? "re-auth" : "sign-in";
+  ipcMain.handle("window:open-auth", (_event, flow?: AuthWindowFlow) => {
+    const authFlow = flow ? flow : "sign-in";
     windowManager.createAuthWindow(authFlow);
   });
   ipcMain.handle("window:open-update-splash", () => windowManager.openSplashForUpdate());

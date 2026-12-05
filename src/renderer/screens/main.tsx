@@ -620,9 +620,12 @@ export default function MainScreen() {
     }
   }, [initialization, initializationModal.close, initializationModal.open]);
 
-  const createAuthWindow = useCallback((flow?: "sign-in" | "sign-out" | "re-auth") => {
-    return appWindow.openAuthWindow(flow);
-  }, []);
+  const createAuthWindow = useCallback(
+    (flow?: "sign-in" | "sign-in-discord" | "sign-out" | "re-auth") => {
+      return appWindow.openAuthWindow(flow);
+    },
+    []
+  );
 
   // const onGameStatus = useCallback(async (status: "opened" | "closed") => {
   //     switch (status) {

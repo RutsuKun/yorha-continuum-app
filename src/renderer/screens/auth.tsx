@@ -22,6 +22,7 @@ export default function AuthScreen() {
   const flow = new URLSearchParams(window.location.search).get("flow");
   const isSignOutFlow = flow === "sign-out";
   const isReAuthFlow = flow === "re-auth";
+  const isDiscordSignInFlow = flow === "sign-in-discord";
 
   const { isLoading, isAuthenticated, error } = useHandleSignInCallback(async () => {
     const current = windows.getByLabel("auth");
@@ -73,13 +74,30 @@ export default function AuthScreen() {
             max_age: "600",
           },
         });
+      } else if (isDiscordSignInFlow) {
+        void signIn({
+          redirectUri: getSignInRedirectUri(),
+          directSignIn: {
+            method: "social",
+            target: "discord",
+          },
+        });
       } else {
         void signIn(getSignInRedirectUri());
       }
     }, 1000);
 
     return () => window.clearTimeout(signInTimeout);
-  }, [error, isAuthenticated, isLoading, isReAuthFlow, isSignOutFlow, signIn, signOut]);
+  }, [
+    error,
+    isAuthenticated,
+    isDiscordSignInFlow,
+    isLoading,
+    isReAuthFlow,
+    isSignOutFlow,
+    signIn,
+    signOut,
+  ]);
 
   return (
     <div className="flex justify-center items-center bg-light w-screen h-screen text-dark nier-automata">

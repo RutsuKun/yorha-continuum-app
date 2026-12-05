@@ -8,7 +8,7 @@ import { emitToAll, type WindowRegistry } from "../events";
 import { getIconPath } from "../utils";
 import { getRendererDocumentUrl, getRendererUrl } from "./rendererUrl";
 
-type AuthWindowFlow = "sign-in" | "sign-out" | "re-auth";
+export type AuthWindowFlow = "sign-in" | "sign-in-discord" | "sign-out" | "re-auth";
 
 const MACOS_TRAFFIC_LIGHT_POSITION = { x: 16, y: 24 };
 
@@ -111,7 +111,7 @@ export class WindowManager {
     const authWindowUrl = this.getAuthWindowUrl(flow);
 
     if (existing && !existing.isDestroyed()) {
-      if (flow === "sign-out" || flow === "re-auth") {
+      if (flow === "sign-out" || flow === "re-auth" || flow === "sign-in-discord") {
         void existing.loadURL(authWindowUrl);
       }
 
@@ -367,6 +367,8 @@ export class WindowManager {
       url.searchParams.set("flow", "sign-out");
     } else if (flow === "re-auth") {
       url.searchParams.set("flow", "re-auth");
+    } else if (flow === "sign-in-discord") {
+      url.searchParams.set("flow", "sign-in-discord");
     }
 
     return url.toString();
