@@ -256,6 +256,7 @@
     "electron-winstaller@5.4.0": true,
     "@sentry/cli@2.39.1": true,
     "@clerk/shared@3.47.7": true,
-    "esbuild@*": true
+    "esbuild@*": true,
+    "fsevents@2.3.3": true
   }
 }
