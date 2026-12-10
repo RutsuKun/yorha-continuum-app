@@ -50,14 +50,14 @@
   {
     "channel": "nexus",
     "distribution": "nexus",
-    "appId": "yorha.continuum.nexus",
-    "appName": "YoRHa: Continuum",
-    "productName": "YoRHa Continuum",
-    "appDataDirectory": "yorha-continuum-nexus",
-    "electronAppDataDirectory": "yorha-continuum-nexus-core",
+    "appId": "yorha.network.app",
+    "appName": "YoRHa: Network",
+    "productName": "YoRHa Network",
+    "appDataDirectory": "yorha-network-app",
+    "electronAppDataDirectory": "yorha-network-app-core",
     "updateUrl": "",
     "apiGraphqlEndpoint": "https://gitlab.yasupa.de/api-graphql",
-    "artifactPrefix": "yorha-continuum-nexus",
+    "artifactPrefix": "yorha-network-app",
     "iconDirectory": "icons",
     "nexusMods": {
       "version": "2.3.9.0",
@@ -75,3 +75,4 @@
     }
   }
 ]
+
