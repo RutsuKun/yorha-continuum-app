@@ -72,7 +72,10 @@ const artifactName = isNexusBuild
   : `${releaseProfile.artifactPrefix}_${platform}_\${version}_\${arch}.\${ext}`;
 const nexusRevisionMatch = isNexusBuild ? effectiveAppVersion.match(/^\d+\.\d+\.\d+\.(\d+)$/) : null;
 const buildVersionOptions = nexusRevisionMatch
-  ? [`--config.buildVersion=${nexusRevisionMatch[1]}`]
+  ? [
+      `--config.buildVersion=${effectiveAppVersion}`,
+      `--config.buildNumber=${nexusRevisionMatch[1]}`,
+    ]
   : [];
 const iconDirectory = `build/${releaseProfile.iconDirectory}`;
 const platformArtifactOptions =

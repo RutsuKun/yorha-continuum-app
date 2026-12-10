@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -34,13 +35,15 @@ Usage:
 
 Commands:
   status                 Show current Nexus Mods file entries for win, mac-x64, mac-arm64, and linux
-  pack                   Package the Nexus release artifact into a .zip (zips win-unpacked on win)
+  audit                  Inspect packaged binaries (SHA-256 for VirusTotal, code signatures, PE metadata)
+  pack                   Package the Nexus release artifact into an archive (zips win-unpacked on win)
   init                   Create a brand-new file entry on Nexus Mods (POST /v3/mod-files)
   upload                 Upload a new version to an existing file entry (POST /v3/mod-files/{id}/versions)
 
 Common Options:
   --platform <target>          win | mac-x64 | mac-arm64 | linux (defaults to current OS/arch)
   --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> package.json version)
+  --format <zip|7z>            Archive format to create when packing (default: zip; uses 7-Zip when available)
   --file <path>                Explicit file/archive/directory to upload (auto-detected if omitted)
   --name <displayName>         Display name on Nexus Mods
   --description <text>         File description (max 255 chars)
@@ -175,18 +178,70 @@ function requireCategory(options) {
   return category;
 }
 
-async function zipPathToArchive(sourcePath, outputZipPath) {
-  await fs.mkdir(path.dirname(outputZipPath), { recursive: true });
-  await fs.rm(outputZipPath, { force: true });
+function requireArchiveFormat(options) {
+  const format = typeof options.format === "string" ? options.format.trim().toLowerCase() : "zip";
+  if (format !== "zip" && format !== "7z") {
+    throw new Error(`Invalid archive format "${format}". Expected: zip or 7z`);
+  }
+  return format;
+}
+
+function find7ZipExecutable() {
+  const candidates =
+    process.platform === "win32"
+      ? [
+          "7z",
+          "C:\\Program Files\\7-Zip\\7z.exe",
+          "C:\\Program Files (x86)\\7-Zip\\7z.exe",
+        ]
+      : ["7z", "7zz", "7za"];
+
+  for (const candidate of candidates) {
+    if (path.isAbsolute(candidate) && !existsSync(candidate)) {
+      continue;
+    }
+    const probe = spawnSync(candidate, ["i"], { stdio: "ignore" });
+    if (probe.status === 0) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+async function zipPathToArchive(sourcePath, outputArchivePath) {
+  await fs.mkdir(path.dirname(outputArchivePath), { recursive: true });
+  await fs.rm(outputArchivePath, { force: true });
 
   const stats = await fs.stat(sourcePath);
   const isDirectory = stats.isDirectory();
+  const is7z = outputArchivePath.toLowerCase().endsWith(".7z");
+  const sevenZip = find7ZipExecutable();
 
-  console.log(`[Nexus CI] Creating archive ${outputZipPath} from ${sourcePath}...`);
+  console.log(
+    `[Nexus CI] Creating archive ${outputArchivePath} from ${sourcePath}${sevenZip ? " (using 7-Zip)" : ""}...`
+  );
+
+  if (sevenZip) {
+    const cwd = isDirectory ? sourcePath : path.dirname(sourcePath);
+    const target = isDirectory ? "." : path.basename(sourcePath);
+    const formatArgs = is7z ? ["-t7z", "-mx=5"] : ["-tzip", "-mx=5", "-mm=Deflate"];
+    const result = spawnSync(sevenZip, ["a", ...formatArgs, "-bso0", "-bsp1", outputArchivePath, target], {
+      cwd,
+      stdio: "inherit",
+    });
+    if (result.status !== 0) {
+      throw new Error(`7-Zip failed with exit code ${result.status}`);
+    }
+    return outputArchivePath;
+  }
+
+  if (is7z) {
+    throw new Error("Creating a .7z archive requires 7-Zip (7z) to be installed.");
+  }
 
   if (process.platform === "win32") {
     const escapedSource = sourcePath.replace(/'/g, "''");
-    const escapedOutput = outputZipPath.replace(/'/g, "''");
+    const escapedOutput = outputArchivePath.replace(/'/g, "''");
     const psScript = isDirectory
       ? `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $root = (Get-Item -LiteralPath '${escapedSource}').FullName.TrimEnd('\\'); $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $rel = $_.FullName.Substring($root.Length + 1).Replace('\\', '/'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }`
       : `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, '${escapedSource}', '${path.basename(sourcePath).replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } finally { $zip.Dispose() }`;
@@ -199,19 +254,19 @@ async function zipPathToArchive(sourcePath, outputZipPath) {
     if (result.status !== 0) {
       throw new Error(`PowerShell ZipFile failed with exit code ${result.status}`);
     }
-    return outputZipPath;
+    return outputArchivePath;
   }
 
   const zipArgs = isDirectory
-    ? ["-r", "-q", outputZipPath, "."]
-    : ["-q", outputZipPath, path.basename(sourcePath)];
+    ? ["-r", "-q", outputArchivePath, "."]
+    : ["-q", outputArchivePath, path.basename(sourcePath)];
   const cwd = isDirectory ? sourcePath : path.dirname(sourcePath);
 
   const result = spawnSync("zip", zipArgs, { cwd, stdio: "inherit" });
   if (result.status !== 0) {
     throw new Error(`zip failed with exit code ${result.status}`);
   }
-  return outputZipPath;
+  return outputArchivePath;
 }
 
 async function resolveAndPackArtifact(
@@ -219,10 +274,11 @@ async function resolveAndPackArtifact(
   version,
   explicitFile,
   outZipPath,
-  skipPackIfExists = false
+  skipPackIfExists = false,
+  format = "zip"
 ) {
   const releaseDir = path.join(rootDir, "releases", "nexus", version);
-  const defaultZipName = `yorha-network_${platform}_${version}.zip`;
+  const defaultZipName = `yorha-network_${platform}_${version}.${format}`;
   const targetZip = outZipPath ? path.resolve(outZipPath) : path.join(releaseDir, defaultZipName);
 
   if (explicitFile) {
@@ -485,15 +541,120 @@ async function handleStatus(appVersion) {
 
 async function handlePack(options, appVersion) {
   const platform = requirePlatform(options);
+  const format = requireArchiveFormat(options);
   const { nexusProfile } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
     typeof options.file === "string" ? options.file : undefined,
-    typeof options.out === "string" ? options.out : undefined
+    typeof options.out === "string" ? options.out : undefined,
+    false,
+    format
   );
   console.log(`[Nexus CI] Packed archive ready: ${archivePath}`);
+}
+
+async function collectFilesRecursive(dir) {
+  const results = [];
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...(await collectFilesRecursive(fullPath)));
+    } else if (entry.isFile()) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+async function sha256File(filePath) {
+  const buffer = await fs.readFile(filePath);
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+function inspectWindowsBinaries(filePaths) {
+  const results = new Map();
+  if (process.platform !== "win32" || filePaths.length === 0) {
+    return results;
+  }
+
+  const pathsLiteral = filePaths.map((p) => `'${p.replace(/'/g, "''")}'`).join(",");
+  const psScript = `@(${pathsLiteral}) | ForEach-Object { $f = Get-Item -LiteralPath $_; $s = Get-AuthenticodeSignature -LiteralPath $_; [PSCustomObject]@{ Path = $_; SigStatus = [string]$s.Status; Signer = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' }; FileVersion = $f.VersionInfo.FileVersion; ProductName = $f.VersionInfo.ProductName; CompanyName = $f.VersionInfo.CompanyName } } | ConvertTo-Json -Compress`;
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psScript], {
+    encoding: "utf8",
+  });
+  if (result.status !== 0 || !result.stdout?.trim()) {
+    return results;
+  }
+  try {
+    const parsed = JSON.parse(result.stdout.trim());
+    const items = Array.isArray(parsed) ? parsed : [parsed];
+    for (const item of items) {
+      if (item?.Path) {
+        results.set(item.Path, item);
+      }
+    }
+  } catch {
+    return results;
+  }
+  return results;
+}
+
+async function handleAudit(options, appVersion) {
+  const platform = requirePlatform(options);
+  const { nexusProfile } = getNexusProfile();
+  const version = resolveNexusVersion(options, nexusProfile, appVersion);
+  const releaseDir = path.join(rootDir, "releases", "nexus", version);
+  const targetDir = platform === "win" ? path.join(releaseDir, "win-unpacked") : releaseDir;
+
+  if (!existsSync(targetDir)) {
+    throw new Error(`Release directory not found: ${targetDir}. Run "npm run release:nexus" first.`);
+  }
+
+  const allFiles = await collectFilesRecursive(targetDir);
+  const binaryFiles = allFiles.filter((f) => /\.(exe|dll|node|bat|cmd|ps1|vbs|msi)$/i.test(f));
+  const peFiles = binaryFiles.filter((f) => /\.(exe|dll)$/i.test(f));
+  const winMetaByPath = inspectWindowsBinaries(peFiles);
+
+  console.log(`[Nexus Audit] Platform: ${platform} | Version: ${version}`);
+  console.log(`[Nexus Audit] Directory: ${targetDir}`);
+  console.log(`[Nexus Audit] Found ${binaryFiles.length} binary/script file(s):\n`);
+
+  const warnings = [];
+
+  for (const filePath of binaryFiles) {
+    const rel = path.relative(targetDir, filePath).replace(/\\/g, "/");
+    const sizeMb = (statSync(filePath).size / (1024 * 1024)).toFixed(2);
+    const sha256 = await sha256File(filePath);
+    const winMeta = winMetaByPath.get(filePath) ?? null;
+
+    console.log(`  ${rel} (${sizeMb} MB)`);
+    console.log(`    SHA-256 : ${sha256}`);
+    console.log(`    VT URL  : https://www.virustotal.com/gui/file/${sha256}`);
+    if (winMeta) {
+      console.log(`    Signed  : ${winMeta.SigStatus}${winMeta.Signer ? ` (${winMeta.Signer})` : ""}`);
+      console.log(
+        `    PE Info : Product="${winMeta.ProductName || ""}" | Company="${winMeta.CompanyName || ""}" | FileVersion="${winMeta.FileVersion || ""}"`
+      );
+      if (winMeta.SigStatus !== "Valid") {
+        warnings.push(`${rel}: unsigned (${winMeta.SigStatus})`);
+      }
+      if (!winMeta.ProductName && !winMeta.CompanyName && !winMeta.FileVersion) {
+        warnings.push(`${rel}: missing PE VersionInfo metadata`);
+      }
+    }
+  }
+
+  if (warnings.length > 0) {
+    console.log("\n[Nexus Audit] Warnings:");
+    for (const warning of warnings) {
+      console.log(`  - ${warning}`);
+    }
+  } else {
+    console.log("\n[Nexus Audit] No binary metadata/signing warnings found.");
+  }
 }
 
 async function lookupChangelogMarkdown(version) {
@@ -582,10 +743,14 @@ async function handleInit(options, appVersion) {
     );
   }
 
+  const format = requireArchiveFormat(options);
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
-    typeof options.file === "string" ? options.file : undefined
+    typeof options.file === "string" ? options.file : undefined,
+    undefined,
+    false,
+    format
   );
 
   if (options["dry-run"]) {
@@ -703,12 +868,14 @@ async function handleUpload(options, appVersion) {
   }
 
   const changelog = await resolveChangelogText(options, version);
+  const format = requireArchiveFormat(options);
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
     typeof options.file === "string" ? options.file : undefined,
     undefined,
-    Boolean(options["skip-pack"])
+    Boolean(options["skip-pack"]),
+    format
   );
 
   const requestBody = {
@@ -798,6 +965,9 @@ async function main() {
   switch (command) {
     case "status":
       await handleStatus(appVersion);
+      break;
+    case "audit":
+      await handleAudit(options, appVersion);
       break;
     case "pack":
       await handlePack(options, appVersion);

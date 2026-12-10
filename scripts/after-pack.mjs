@@ -104,6 +104,20 @@ async function copyNexusModsBundle(context) {
   await fs.cp(nexusModsSource, targetDir, { recursive: true });
   await fs.rm(path.join(resourcesDir, "app-update.yml"), { force: true });
 
+  if (context.electronPlatformName === "win32") {
+    const unusedPaths = [
+      path.join(resourcesDir, "icons-beta"),
+      path.join(resourcesDir, "icons-dev"),
+      path.join(resourcesDir, "icons", "mac"),
+      path.join(resourcesDir, "icons", "dmg-installer-background.png"),
+      path.join(resourcesDir, "nams-icons", "mac"),
+      path.join(resourcesDir, "nams-icons", "dmg-installer-background.png"),
+    ];
+    for (const unusedPath of unusedPaths) {
+      await fs.rm(unusedPath, { recursive: true, force: true });
+    }
+  }
+
   console.log(`[Nexus Bundle] Copied bundled mods into ${targetDir}`);
 }
 

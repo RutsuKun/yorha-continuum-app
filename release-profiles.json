@@ -60,7 +60,7 @@
     "artifactPrefix": "yorha-network-app",
     "iconDirectory": "icons",
     "nexusMods": {
-      "version": "2.3.9.1",
+      "version": "2.3.9.0",
       "gameDomain": "nierautomata",
       "gameId": 1950,
       "modId": 644,
