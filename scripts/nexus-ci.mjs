@@ -185,13 +185,19 @@ async function zipPathToArchive(sourcePath, outputZipPath) {
   console.log(`[Nexus CI] Creating archive ${outputZipPath} from ${sourcePath}...`);
 
   if (process.platform === "win32") {
-    const tarArgs = isDirectory
-      ? ["-a", "-c", "-f", outputZipPath, "-C", sourcePath, "."]
-      : ["-a", "-c", "-f", outputZipPath, "-C", path.dirname(sourcePath), path.basename(sourcePath)];
+    const escapedSource = sourcePath.replace(/'/g, "''");
+    const escapedOutput = outputZipPath.replace(/'/g, "''");
+    const psScript = isDirectory
+      ? `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $root = (Get-Item -LiteralPath '${escapedSource}').FullName.TrimEnd('\\'); $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $rel = $_.FullName.Substring($root.Length + 1).Replace('\\', '/'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }`
+      : `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, '${escapedSource}', '${path.basename(sourcePath).replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } finally { $zip.Dispose() }`;
 
-    const result = spawnSync("tar.exe", tarArgs, { stdio: "inherit" });
+    const result = spawnSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", psScript],
+      { stdio: "inherit" }
+    );
     if (result.status !== 0) {
-      throw new Error(`tar.exe failed with exit code ${result.status}`);
+      throw new Error(`PowerShell ZipFile failed with exit code ${result.status}`);
     }
     return outputZipPath;
   }
