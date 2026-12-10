@@ -602,7 +602,8 @@ async function handleInit(options, appVersion) {
   }
 
   const { data: createdFile } = await createRes.json();
-  const numericFileId = Number(createdFile.id);
+  const rawFileId = createdFile.game_scoped_id ?? createdFile.id;
+  const numericFileId = Number(rawFileId);
   console.log("[Nexus CI] Created file entry:", JSON.stringify(createdFile, null, 2));
 
   if (options.save && !Number.isNaN(numericFileId)) {
@@ -612,11 +613,11 @@ async function handleInit(options, appVersion) {
     };
     await fs.writeFile(releaseProfilesPath, `${JSON.stringify(profiles, null, 2)}\n`, "utf8");
     console.log(
-      `[Nexus CI] Saved nexusMods.fileGroupIds.${platform} = ${numericFileId} to release-profiles.json`
+      `[Nexus CI] Saved nexusMods.fileGroupIds.${platform} = ${numericFileId} (game_scoped_id) to release-profiles.json`
     );
   } else {
     console.log(
-      `[Nexus CI] Tip: Set nexusMods.fileGroupIds.${platform} = ${createdFile.id} in release-profiles.json (or pass --save).`
+      `[Nexus CI] Tip: Set nexusMods.fileGroupIds.${platform} = ${rawFileId} in release-profiles.json (or pass --save).`
     );
   }
 }
