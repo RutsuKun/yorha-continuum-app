@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MANIFESTS_URL = "http://releases.yasupa.de/manifests.json";
-const BUNDLED_MOD_IDS = ["nams-launcher", "nao-pvp", "nao-yorha-protocol"];
+const BUNDLED_MOD_IDS = ["nams-launcher", "nao-pvp"];
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputDir = path.join(rootDir, "build", "nexus-mods");

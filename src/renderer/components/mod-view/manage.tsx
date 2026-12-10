@@ -109,7 +109,6 @@ interface Props {
   openSettings: () => void;
   playerInfo?: PlayerInfo;
   isEasterEggActive: boolean;
-  isRestrictedCosmeticMod?: boolean;
 }
 
 const hasInstallableManifest = (manifest: PlayableModManifest) =>
@@ -140,7 +139,6 @@ export default function ModViewManage({
   openSettings,
   playerInfo,
   isEasterEggActive,
-  isRestrictedCosmeticMod = false,
 }: Props) {
   const [isCreatingShortcut, setIsCreatingShortcut] = useState(false);
   const { ref, focusKey } = useFocusable({
@@ -498,7 +496,7 @@ export default function ModViewManage({
 
         {manifest ? (
           <div className="flex flex-col items-end gap-2">
-            {!isRestrictedCosmeticMod && requiredMods.length ? (
+            {requiredMods.length ? (
               <div className="flex flex-col items-start gap-1 bg-light px-2 py-1 rounded-lg min-w-0 text-dark select-none">
                 <div className="flex items-center gap-1 font-semibold text-sm">
                   <IconAlertSquareRounded size={18} />
@@ -551,136 +549,112 @@ export default function ModViewManage({
               </div>
             ) : null}
 
-            {isRestrictedCosmeticMod ? (
-              installedMod ? (
-                <SpatialButton
-                  size="lg"
-                  className="px-4 rounded-lg lg tab-button"
-                  isDisabled={isDownloading || isUninstalling}
-                  isPending={isUninstalling}
-                  focusKey="run-game"
-                  onPress={() => void uninstallMod()}
-                >
-                  <div className="flex justify-center items-center rounded-full w-9 h-9 transition-all icon-box">
-                    {isUninstalling ? (
-                      <Spinner size="sm" color="current" />
-                    ) : (
-                      <IconTrashFilled size={22} />
-                    )}
-                  </div>
-                  <div className="flex flex-col flex-1">
-                    {isUninstalling ? "Uninstalling" : "Uninstall"}
-                  </div>
-                </SpatialButton>
-              ) : null
-            ) : (
-              <ButtonGroup size="lg">
-                {manageModButton}
-                <SpatialDropdown
-                  popoverClassName={classNames("bg-light p-0 max-w-[400px] rounded-xl")}
-                  placement="top start"
-                >
-                  <SpatialDropdownTrigger focusKey="mod-manage-actions">
-                    <Button
-                      size="lg"
-                      className="z-5 rounded-l-none rounded-r-lg active lg tab-button"
-                      isDisabled={isGameOpened || isDownloading || isUninstalling}
-                      isIconOnly
-                    >
-                      <IconMenu2 size={26} />
-                    </Button>
-                  </SpatialDropdownTrigger>
-                  <SpatialDropdownMenu aria-label="Dropdown menu with description">
-                    {isClassicModManifest(manifest) && manifest.variations.length > 1 && variation ? (
-                      <Dropdown.Section className="flex flex-col gap-1 bg-dark p-1 rounded-lg text-center">
-                        <Header className="py-1 font-bold text-center text-light text-xs">
-                          Switch to
-                        </Header>
-                        {manifest.variations
-                          .filter((v) => v.id !== variation.id)
-                          .map((targetVariation) => (
-                            <Dropdown.Item
-                              id={targetVariation.id}
-                              key={targetVariation.id}
-                              className="justify-center outline-hidden text-center outlined tab-button-dark rounded-md!"
-                              isDisabled={isDownloading}
-                              onAction={() =>
-                                void onAction("install", manifest, targetVariation, appConfig)
-                              }
-                              textValue={targetVariation.name}
-                            >
-                              <Label className="font-bold text-center">{targetVariation.name}</Label>
-                            </Dropdown.Item>
-                          ))}
-                      </Dropdown.Section>
-                    ) : null}
+            <ButtonGroup size="lg">
+              {manageModButton}
+              <SpatialDropdown
+                popoverClassName={classNames("bg-light p-0 max-w-[400px] rounded-xl")}
+                placement="top start"
+              >
+                <SpatialDropdownTrigger focusKey="mod-manage-actions">
+                  <Button
+                    size="lg"
+                    className="z-5 rounded-l-none rounded-r-lg active lg tab-button"
+                    isDisabled={isGameOpened || isDownloading || isUninstalling}
+                    isIconOnly
+                  >
+                    <IconMenu2 size={26} />
+                  </Button>
+                </SpatialDropdownTrigger>
+                <SpatialDropdownMenu aria-label="Dropdown menu with description">
+                  {isClassicModManifest(manifest) && manifest.variations.length > 1 && variation ? (
+                    <Dropdown.Section className="flex flex-col gap-1 bg-dark p-1 rounded-lg text-center">
+                      <Header className="py-1 font-bold text-center text-light text-xs">
+                        Switch to
+                      </Header>
+                      {manifest.variations
+                        .filter((v) => v.id !== variation.id)
+                        .map((targetVariation) => (
+                          <Dropdown.Item
+                            id={targetVariation.id}
+                            key={targetVariation.id}
+                            className="justify-center outline-hidden text-center outlined tab-button-dark rounded-md!"
+                            isDisabled={isDownloading}
+                            onAction={() =>
+                              void onAction("install", manifest, targetVariation, appConfig)
+                            }
+                            textValue={targetVariation.name}
+                          >
+                            <Label className="font-bold text-center">{targetVariation.name}</Label>
+                          </Dropdown.Item>
+                        ))}
+                    </Dropdown.Section>
+                  ) : null}
 
-                    {installedMod && installedLauncher && (appConfig?.gameInstancesCount ?? 1) > 1 ? (
-                      <Dropdown.Item
-                        id="run-multiple-instances"
-                        key="run-multiple-instances"
-                        className="outline-hidden text-left tab-button rounded-md!"
-                        onAction={onRunMultipleInstances}
-                        isDisabled={
-                          !canRunGame ||
-                          isGameOpened ||
-                          isDownloading ||
-                          isUninstalling ||
-                          hasMissingRequiredMods ||
-                          hasUpdate ||
-                          hasLauncherUpdate
-                        }
-                        textValue="Run multiple instances"
-                      >
-                        <IconPlayerPlayFilled size={16} />
-                        <Label className="font-bold whitespace-nowrap">Run multiple instances</Label>
-                      </Dropdown.Item>
-                    ) : null}
-
-                    {installedMod ? (
-                      <Dropdown.Item
-                        id="uninstall"
-                        key="uninstall"
-                        className="outline-hidden text-left tab-button rounded-md!"
-                        onAction={() => void uninstallMod()}
-                        isDisabled={isDownloading || isUninstalling}
-                        textValue="Uninstall"
-                      >
-                        <IconTrashFilled size={16} />
-                        <Label className="font-bold">Uninstall</Label>
-                      </Dropdown.Item>
-                    ) : null}
-
-                    {installedMod && installedLauncher ? (
-                      <Dropdown.Item
-                        id="create-desktop-shortcut"
-                        key="create-desktop-shortcut"
-                        className="outline-hidden text-left tab-button rounded-md!"
-                        onAction={() => void createDesktopShortcut()}
-                        isDisabled={isCreatingShortcut || isDownloading || !gamePath}
-                        textValue="Create desktop shortcut"
-                      >
-                        <IconDeviceDesktopPlus size={16} />
-                        <Label className="font-bold">
-                          {isCreatingShortcut ? "Creating shortcut" : "Shortcut"}
-                        </Label>
-                      </Dropdown.Item>
-                    ) : null}
-
+                  {installedMod && installedLauncher && (appConfig?.gameInstancesCount ?? 1) > 1 ? (
                     <Dropdown.Item
-                      id="settings"
-                      key="settings"
+                      id="run-multiple-instances"
+                      key="run-multiple-instances"
                       className="outline-hidden text-left tab-button rounded-md!"
-                      onAction={openSettings}
-                      textValue="Settings"
+                      onAction={onRunMultipleInstances}
+                      isDisabled={
+                        !canRunGame ||
+                        isGameOpened ||
+                        isDownloading ||
+                        isUninstalling ||
+                        hasMissingRequiredMods ||
+                        hasUpdate ||
+                        hasLauncherUpdate
+                      }
+                      textValue="Run multiple instances"
                     >
-                      <IconSettingsFilled size={16} />
-                      <Label className="font-bold">Settings</Label>
+                      <IconPlayerPlayFilled size={16} />
+                      <Label className="font-bold whitespace-nowrap">Run multiple instances</Label>
                     </Dropdown.Item>
-                  </SpatialDropdownMenu>
-                </SpatialDropdown>
-              </ButtonGroup>
-            )}
+                  ) : null}
+
+                  {installedMod ? (
+                    <Dropdown.Item
+                      id="uninstall"
+                      key="uninstall"
+                      className="outline-hidden text-left tab-button rounded-md!"
+                      onAction={() => void uninstallMod()}
+                      isDisabled={isDownloading || isUninstalling}
+                      textValue="Uninstall"
+                    >
+                      <IconTrashFilled size={16} />
+                      <Label className="font-bold">Uninstall</Label>
+                    </Dropdown.Item>
+                  ) : null}
+
+                  {installedMod && installedLauncher ? (
+                    <Dropdown.Item
+                      id="create-desktop-shortcut"
+                      key="create-desktop-shortcut"
+                      className="outline-hidden text-left tab-button rounded-md!"
+                      onAction={() => void createDesktopShortcut()}
+                      isDisabled={isCreatingShortcut || isDownloading || !gamePath}
+                      textValue="Create desktop shortcut"
+                    >
+                      <IconDeviceDesktopPlus size={16} />
+                      <Label className="font-bold">
+                        {isCreatingShortcut ? "Creating shortcut" : "Shortcut"}
+                      </Label>
+                    </Dropdown.Item>
+                  ) : null}
+
+                  <Dropdown.Item
+                    id="settings"
+                    key="settings"
+                    className="outline-hidden text-left tab-button rounded-md!"
+                    onAction={openSettings}
+                    textValue="Settings"
+                  >
+                    <IconSettingsFilled size={16} />
+                    <Label className="font-bold">Settings</Label>
+                  </Dropdown.Item>
+                </SpatialDropdownMenu>
+              </SpatialDropdown>
+            </ButtonGroup>
           </div>
         ) : null}
       </div>

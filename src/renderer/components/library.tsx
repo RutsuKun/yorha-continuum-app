@@ -1,6 +1,6 @@
 import { invoke } from "@electron/core";
 import { Card, Chip, Spinner } from "@heroui/react";
-import { isClassicModManifest, isNamsModManifest } from "@hooks/use-manifests";
+import { isClassicModManifest } from "@hooks/use-manifests";
 import {
   FocusContext,
   SpatialNavigation,
@@ -8,7 +8,6 @@ import {
 } from "@noriginmedia/norigin-spatial-navigation";
 import { InstalledMod } from "@renderer/config";
 import { PlayableModManifest } from "@renderer/interfaces";
-import { isNexusModsBuild } from "@renderer/release-profiles";
 import {
   IconAlertTriangle,
   IconArrowRight,
@@ -46,9 +45,6 @@ function LibraryCard({ item, uninstallingModId, onOpenMod, onUninstall }: Librar
         ) ?? null)
       : null;
   const isUninstalling = uninstallingModId === installedMod.id;
-  const isRestrictedCosmeticMod = Boolean(
-    isNexusModsBuild && manifest && isNamsModManifest(manifest)
-  );
 
   const openMod = useCallback(() => {
     if (manifest && !uninstallingModId) {
@@ -107,19 +103,17 @@ function LibraryCard({ item, uninstallingModId, onOpenMod, onUninstall }: Librar
       </Card.Content>
 
       <Card.Footer className="library-card-actions">
-        {!isRestrictedCosmeticMod ? (
-          <SpatialButton
-            className="rounded-full tab-button-dark"
-            // controllerButton="a"
-            focusKey={`mod-library-${installedMod.id}-view`}
-            isDisabled={!manifest || !!uninstallingModId}
-            size="sm"
-            onPress={openMod}
-          >
-            <IconArrowRight size={16} />
-            View
-          </SpatialButton>
-        ) : null}
+        <SpatialButton
+          className="rounded-full tab-button-dark"
+          // controllerButton="a"
+          focusKey={`mod-library-${installedMod.id}-view`}
+          isDisabled={!manifest || !!uninstallingModId}
+          size="sm"
+          onPress={openMod}
+        >
+          <IconArrowRight size={16} />
+          View
+        </SpatialButton>
 
         <SpatialButton
           className="rounded-full tab-button-dark"

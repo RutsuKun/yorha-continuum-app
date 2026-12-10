@@ -32,6 +32,7 @@ import { invoke } from "../electron/core";
 import * as dialog from "../electron/dialog";
 import { useAppContext } from "../hooks/use-context";
 import { isClassicModManifest } from "../hooks/use-manifests";
+import { isNexusModsBuild } from "../release-profiles";
 
 interface ISettings {
   isEasterEggActive: boolean;
@@ -630,25 +631,27 @@ export default function Settings({ isEasterEggActive }: ISettings) {
           />
         ) : null}
 
-        <SettingsInfoRow
-          label="Run all mods"
-          value={appConfig?.run_all_mods ? "Enabled" : "Disabled"}
-          icon={<IconPuzzle size={20} />}
-          title="Run every installed mod when pressing Play"
-          actions={
-            <SettingsIconButton
-              title="Toggle run all mods"
-              aria-label="Toggle run all mods"
-              onPress={() => setRunAllMods(!appConfig?.run_all_mods)}
-            >
-              {appConfig?.run_all_mods ? (
-                <IconToggleRightFilled size={24} />
-              ) : (
-                <IconToggleLeft size={24} />
-              )}
-            </SettingsIconButton>
-          }
-        />
+        {!isNexusModsBuild ? (
+          <SettingsInfoRow
+            label="Run all mods"
+            value={appConfig?.run_all_mods ? "Enabled" : "Disabled"}
+            icon={<IconPuzzle size={20} />}
+            title="Run every installed mod when pressing Play"
+            actions={
+              <SettingsIconButton
+                title="Toggle run all mods"
+                aria-label="Toggle run all mods"
+                onPress={() => setRunAllMods(!appConfig?.run_all_mods)}
+              >
+                {appConfig?.run_all_mods ? (
+                  <IconToggleRightFilled size={24} />
+                ) : (
+                  <IconToggleLeft size={24} />
+                )}
+              </SettingsIconButton>
+            }
+          />
+        ) : null}
 
         <SettingsInfoRow
           label="Game instances count"

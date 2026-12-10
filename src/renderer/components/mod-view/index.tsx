@@ -83,7 +83,6 @@ export default function ModView({
 
   const {
     currentSubTab,
-    setCurrentTab,
     setCurrentSubTab,
     appConfig,
     gamePath,
@@ -93,8 +92,6 @@ export default function ModView({
     updateMod,
     uninstallMod,
   } = useAppContext();
-
-  const isRestrictedCosmeticMod = isNexusModsBuild && isNamsModManifest(manifest);
 
   const isNaoPvp = manifest.id === "nao-pvp";
   const [selectedPvpPlayer, setSelectedPvpPlayer] = useState<SelectedPvpPlayer | null>(null);
@@ -336,13 +333,7 @@ export default function ModView({
   }, []);
 
   useEffect(() => {
-    if (isRestrictedCosmeticMod && appConfig && !installedMod) {
-      void setCurrentTab(appConfig.installed.mods.length ? "library" : "browse");
-    }
-  }, [appConfig, installedMod, isRestrictedCosmeticMod, setCurrentTab]);
-
-  useEffect(() => {
-    if (!manifest || isRestrictedCosmeticMod) {
+    if (!manifest) {
       setRelease(null);
       setLauncherRelease(null);
       return;
@@ -365,16 +356,16 @@ export default function ModView({
         console.error("[MOD VIEW] fetchModRelease error", error);
         setRelease(null);
       });
-  }, [fetchModRelease, isRestrictedCosmeticMod, manifest, variation]);
+  }, [fetchModRelease, manifest, variation]);
 
   useEffect(() => {
-    if (!launcher || isRestrictedCosmeticMod) {
+    if (!launcher) {
       setLauncherRelease(null);
       return;
     }
 
     void fetchLauncherRelease(launcher);
-  }, [fetchLauncherRelease, isRestrictedCosmeticMod, launcher]);
+  }, [fetchLauncherRelease, launcher]);
 
   const imageBackground = manifest?.assets.backgroundImage;
   const style = {
@@ -547,7 +538,6 @@ export default function ModView({
               openSettings={openSettings}
               playerInfo={playerInfo}
               isEasterEggActive={isEasterEggActive}
-              isRestrictedCosmeticMod={isRestrictedCosmeticMod}
             />
           </div>
         ) : null}

@@ -1,4 +1,5 @@
 import { FocusContext, useFocusable } from "@noriginmedia/norigin-spatial-navigation";
+import { isNexusModsBuild } from "@renderer/release-profiles";
 import { getButtonDPadX } from "@services/spatial-navigation";
 import {
   IconBooks,
@@ -129,21 +130,23 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
           </>
         ) : isManifestTab ? (
           <>
-            <TopNavigationMenuButton
-              icon={<IconChevronLeft />}
-              title="Back"
-              isActive={false}
-              isDisabled={isLoading}
-              onPress={() => {
-                setCurrentTab(installedManifestIds.size ? "library" : "browse");
-                setCurrentSubTab("mod");
-              }}
-              key="nav-browse"
-              focusKey="nav-browse"
-              className="border-light border-2! aspect-square w-10 h-10 p-0!"
-              isIconOnly
-              pressOnSpatialFocus={false}
-            />
+            {!isNexusModsBuild ? (
+              <TopNavigationMenuButton
+                icon={<IconChevronLeft />}
+                title="Back"
+                isActive={false}
+                isDisabled={isLoading}
+                onPress={() => {
+                  setCurrentTab(installedManifestIds.size ? "library" : "browse");
+                  setCurrentSubTab("mod");
+                }}
+                key="nav-browse"
+                focusKey="nav-browse"
+                className="border-light border-2! aspect-square w-10 h-10 p-0!"
+                isIconOnly
+                pressOnSpatialFocus={false}
+              />
+            ) : null}
 
             {manifestMenu.map((menu) => (
               <TopNavigationMenuButton
@@ -175,17 +178,34 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
           </>
         ) : (
           <>
-            <TopNavigationMenuButton
-              icon={<IconLayoutGridFilled />}
-              name="Browse"
-              title="Browse mods"
-              isActive={currentTab === "browse"}
-              isDisabled={isLoading}
-              onPress={() => setCurrentTab("browse")}
-              key="nav-browse"
-              focusKey="nav-browse"
-              pressOnSpatialFocus
-            />
+            {isNexusModsBuild ? (
+              <TopNavigationMenuButton
+                icon={<IconHome size={20} />}
+                name="Mod"
+                title="Duels & Battle Royale"
+                isActive={false}
+                isDisabled={isLoading}
+                onPress={() => {
+                  setCurrentTab("mod-nao-pvp");
+                  setCurrentSubTab("mod");
+                }}
+                key="nav-nexus-mod"
+                focusKey="nav-nexus-mod"
+                pressOnSpatialFocus
+              />
+            ) : (
+              <TopNavigationMenuButton
+                icon={<IconLayoutGridFilled />}
+                name="Browse"
+                title="Browse mods"
+                isActive={currentTab === "browse"}
+                isDisabled={isLoading}
+                onPress={() => setCurrentTab("browse")}
+                key="nav-browse"
+                focusKey="nav-browse"
+                pressOnSpatialFocus
+              />
+            )}
 
             <TopNavigationMenuButton
               icon={<IconBooks />}
@@ -212,21 +232,6 @@ export default function SideNavigationMenu({ isLoading, currentManifest }: IBrow
             />
           </>
         )}
-
-        {/* {
-                    installedManifests.length ? installedManifests.map((manifest) => (
-                        <TopNavigationMenuButton
-                            icon={getIcon(manifest.icon)}
-                            title={manifest.name}
-                            isActive={currentTab === `mod-${manifest.id}`}
-                            isDisabled={isLoading}
-                            onPress={() => setCurrentTab(`mod-${manifest.id}`)}
-                            key={manifest.id}
-                            focusKey={`nav-mod-${manifest.id}`}
-                        />
-                    )) : manifestsState === "loading" ? Array.from({ length: 3 }).map((_, index) => <Skeleton
-                        className='rounded-lg w-full h-10 skeleton' key={"skeleton-" + index} />) : null
-                } */}
       </div>
 
       {hasFocusedChild && gamepad.active ? getButtonDPadX(gamepad.type, "top-nav") : null}

@@ -15,12 +15,7 @@ import { resolve } from "@electron/path";
 import { ElectronWindow } from "@electron/windows";
 import { Modal, Spinner, useOverlayState } from "@heroui/react";
 import useApi, { CheckDiscordUser } from "@hooks/use-api";
-import {
-  fetchBundledRelease,
-  fetchRelease,
-  isClassicModManifest,
-  isNamsModManifest,
-} from "@hooks/use-manifests";
+import { fetchBundledRelease, fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
 import useOsType from "@hooks/use-os-type";
 import { useUpdater } from "@hooks/use-updater";
 import { PlayerInfo } from "@renderer/interfaces";
@@ -290,8 +285,8 @@ export default function MainScreen() {
           return;
         }
 
-        if (isNexusModsBuild && isNamsModManifest(manifest)) {
-          toast.error("Cosmetic mods cannot be launched from shortcuts in Nexus Mods builds");
+        if (isNexusModsBuild && manifest.id !== "nao-pvp") {
+          toast.error("This mod is not available in Nexus Mods builds");
           return;
         }
 
@@ -684,37 +679,18 @@ export default function MainScreen() {
     }
 
     const manifestId = currentTab.replace("mod-", "");
-    const manifest = manifests.find((item) => item.id === manifestId) ?? null;
-
-    if (
-      manifest &&
-      isNexusModsBuild &&
-      isNamsModManifest(manifest) &&
-      appConfig &&
-      !appConfig.installed.mods.some((installedMod) => installedMod.id === manifest.id)
-    ) {
-      return null;
-    }
-
-    return manifest;
-  }, [appConfig, currentTab, manifests]);
+    return manifests.find((item) => item.id === manifestId) ?? null;
+  }, [currentTab, manifests]);
 
   useEffect(() => {
-    if (!isNexusModsBuild || !appConfig || !currentTab.startsWith("mod-")) {
+    if (!isNexusModsBuild || !appConfig) {
       return;
     }
 
-    const manifestId = currentTab.replace("mod-", "");
-    const manifest = manifests.find((item) => item.id === manifestId);
-
-    if (
-      manifest &&
-      isNamsModManifest(manifest) &&
-      !appConfig.installed.mods.some((installedMod) => installedMod.id === manifest.id)
-    ) {
-      void setCurrentTab(appConfig.installed.mods.length ? "library" : "browse");
+    if (currentTab !== "mod-nao-pvp" && currentTab !== "settings") {
+      void setCurrentTab("mod-nao-pvp");
     }
-  }, [appConfig, currentTab, manifests, setCurrentTab]);
+  }, [appConfig, currentTab, setCurrentTab]);
 
   const windowAction = useCallback(async (action: "minimize" | "close") => {
     const main = windows.getCurrentWindow();

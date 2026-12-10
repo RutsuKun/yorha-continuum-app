@@ -78,8 +78,10 @@ export type WineSelectionState = {
   candidates: WineRuntimeInfo[];
 };
 
+const DEFAULT_TAB = isNexusModsBuild ? "mod-nao-pvp" : "browse";
+
 const createInitialConfig = (gamePath: string | null, winePath: string | null): AppConfig => ({
-  currentTab: "browse",
+  currentTab: DEFAULT_TAB,
   gamePath,
   winePath,
   run_all_mods: false,
@@ -91,7 +93,7 @@ const createInitialConfig = (gamePath: string | null, winePath: string | null): 
 });
 
 const normalizeConfig = (config: Partial<AppConfig>): AppConfig => ({
-  currentTab: config.currentTab ?? "browse",
+  currentTab: isNexusModsBuild ? DEFAULT_TAB : (config.currentTab ?? DEFAULT_TAB),
   gamePath: config.gamePath ?? null,
   winePath: config.winePath ?? null,
   run_all_mods: config.run_all_mods ?? false,
@@ -660,10 +662,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       const showSuccessToast = options.showSuccessToast ?? true;
       let nextConfig = cloneConfig(sourceConfig);
 
-      if (isNexusModsBuild && isNamsModManifest(manifest)) {
-        throw new Error("Cosmetic mods cannot be installed in Nexus Mods builds.");
-      }
-
       if (dependencyChain.has(manifest.id)) {
         throw new Error(`Circular mod dependency detected for ${manifest.id}`);
       }
@@ -865,10 +863,6 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       shouldUpdateLauncher: boolean,
       onProgress: OnProgressFn
     ) => {
-      if (isNexusModsBuild && isNamsModManifest(manifest)) {
-        throw new Error("Cosmetic mods cannot be updated in Nexus Mods builds.");
-      }
-
       if (isLauncherManifest(manifest)) {
         try {
           if (await hasCurrentLauncherVersion(manifest, appConfig)) {
@@ -1021,24 +1015,13 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         await remove(fileToRemove);
 
         if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
-          const remainingMods = nextConfig.installed.mods.filter(
-            (installedMod) => installedMod.id !== manifest.id
-          );
-          const shouldLeaveCosmeticModTab =
-            isNexusModsBuild &&
-            isNamsModManifest(manifest) &&
-            nextConfig.currentTab === `mod-${manifest.id}`;
-
           nextConfig = {
             ...nextConfig,
-            currentTab: shouldLeaveCosmeticModTab
-              ? remainingMods.length
-                ? "library"
-                : "browse"
-              : nextConfig.currentTab,
             installed: {
               launchers: nextConfig.installed.launchers,
-              mods: remainingMods,
+              mods: nextConfig.installed.mods.filter(
+                (installedMod) => installedMod.id !== manifest.id
+              ),
             },
           };
         }
@@ -1121,7 +1104,7 @@ export default function useAppData({ init, manifests, launchers }: Props) {
 
   const gamePath = useMemo(() => (appConfig ? appConfig.gamePath : null), [appConfig]);
   const winePath = useMemo(() => (appConfig ? appConfig.winePath : null), [appConfig]);
-  const currentTab = appConfig?.currentTab ?? "browse";
+  const currentTab = appConfig?.currentTab ?? DEFAULT_TAB;
   const [currentSubTab, setCurrentSubTab] = useState("mod");
 
   useEffect(() => {
