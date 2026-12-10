@@ -540,7 +540,7 @@ async function handleInit(options, appVersion) {
   const name =
     typeof options.name === "string"
       ? options.name.trim()
-      : `YoRHa Continuum (${label}) ${version}`;
+      : `YoRHa Network (${label}) ${version}`;
   const description = await resolveDescription(options, version, label);
 
   if (description.length > MAX_DESCRIPTION_LENGTH) {
@@ -659,7 +659,7 @@ async function handleUpload(options, appVersion) {
   const name =
     typeof options.name === "string"
       ? options.name.trim()
-      : `YoRHa Continuum (${label}) ${version}`;
+      : `YoRHa Network (${label}) ${version}`;
   const description = await resolveDescription(options, version, label);
 
   if (description.length > MAX_DESCRIPTION_LENGTH) {
