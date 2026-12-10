@@ -56,6 +56,7 @@ upload Options:
   --changelog <text>           Explicit changelog text (defaults to CHANGELOG.md entry for version)
   --no-changelog               Skip posting a changelog entry
   --no-archive                 Do not archive the previous file version
+  --skip-pack                  Reuse existing .zip archive if already present (default: false)
   --update-mod-version         Also update the main mod page version (default: false)
 
 Examples:
@@ -207,9 +208,15 @@ async function zipPathToArchive(sourcePath, outputZipPath) {
   return outputZipPath;
 }
 
-async function resolveAndPackArtifact(platform, version, explicitFile, outZipPath) {
+async function resolveAndPackArtifact(
+  platform,
+  version,
+  explicitFile,
+  outZipPath,
+  skipPackIfExists = false
+) {
   const releaseDir = path.join(rootDir, "releases", "nexus", version);
-  const defaultZipName = `yorha-continuum-nexus_${platform}_${version}.zip`;
+  const defaultZipName = `yorha-network_${platform}_${version}.zip`;
   const targetZip = outZipPath ? path.resolve(outZipPath) : path.join(releaseDir, defaultZipName);
 
   if (explicitFile) {
@@ -223,6 +230,11 @@ async function resolveAndPackArtifact(platform, version, explicitFile, outZipPat
       return resolved;
     }
 
+    if (skipPackIfExists && existsSync(targetZip)) {
+      console.log(`[Nexus CI] Reusing existing archive: ${targetZip}`);
+      return targetZip;
+    }
+
     return zipPathToArchive(resolved, targetZip);
   }
 
@@ -230,6 +242,11 @@ async function resolveAndPackArtifact(platform, version, explicitFile, outZipPat
     throw new Error(
       `Release directory not found: ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
     );
+  }
+
+  if (skipPackIfExists && existsSync(targetZip)) {
+    console.log(`[Nexus CI] Reusing existing archive: ${targetZip}`);
+    return targetZip;
   }
 
   if (platform === "win") {
@@ -250,12 +267,17 @@ async function resolveAndPackArtifact(platform, version, explicitFile, outZipPat
     const existingZip = entries.find(
       (e) => e.endsWith(".zip") && e.includes("mac") && e.includes(arch)
     );
-    if (existingZip) {
-      return path.join(releaseDir, existingZip);
+    if (skipPackIfExists && existingZip) {
+      const zipPath = path.join(releaseDir, existingZip);
+      console.log(`[Nexus CI] Reusing existing archive: ${zipPath}`);
+      return zipPath;
     }
     const dmg = entries.find((e) => e.endsWith(".dmg") && e.includes(arch));
     if (dmg) {
       return zipPathToArchive(path.join(releaseDir, dmg), targetZip);
+    }
+    if (existingZip) {
+      return path.join(releaseDir, existingZip);
     }
     throw new Error(
       `No macOS (${arch}) .zip or .dmg artifact found in ${releaseDir}. Pass --file explicitly.`
@@ -264,12 +286,17 @@ async function resolveAndPackArtifact(platform, version, explicitFile, outZipPat
 
   if (platform === "linux") {
     const existingZip = entries.find((e) => e.endsWith(".zip") && e.includes("linux"));
-    if (existingZip) {
-      return path.join(releaseDir, existingZip);
+    if (skipPackIfExists && existingZip) {
+      const zipPath = path.join(releaseDir, existingZip);
+      console.log(`[Nexus CI] Reusing existing archive: ${zipPath}`);
+      return zipPath;
     }
     const appImage = entries.find((e) => e.endsWith(".AppImage"));
     if (appImage) {
       return zipPathToArchive(path.join(releaseDir, appImage), targetZip);
+    }
+    if (existingZip) {
+      return path.join(releaseDir, existingZip);
     }
     throw new Error(`No Linux .zip or .AppImage artifact found in ${releaseDir}. Pass --file explicitly.`);
   }
@@ -673,7 +700,9 @@ async function handleUpload(options, appVersion) {
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
-    typeof options.file === "string" ? options.file : undefined
+    typeof options.file === "string" ? options.file : undefined,
+    undefined,
+    Boolean(options["skip-pack"])
   );
 
   const requestBody = {
