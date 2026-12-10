@@ -11,8 +11,10 @@ const generateKeysPath = path.join(rootDir, "native", "sparkle", "vendor", "bin"
 
 const releaseChannel = process.env.APP_RELEASE_CHANNEL;
 const releaseProfile = getReleaseProfileByChannel(releaseChannel, "mac");
+const isNexusBuild = releaseProfile?.distribution === "nexus";
+const nexusModsSource = path.join(rootDir, "build", "nexus-mods");
 
-const sparkleAppcastBaseUrl = releaseProfile.updateUrl;
+const sparkleAppcastBaseUrl = releaseProfile?.updateUrl;
 const archNames = new Map([
   [0, "ia32"],
   [1, "x64"],
@@ -77,7 +79,40 @@ function getPublicEdKeyFromKeychain() {
   return publicEdKey;
 }
 
+async function copyNexusModsBundle(context) {
+  const manifestPath = path.join(nexusModsSource, "bundled-manifest.json");
+  const rawManifest = await fs.readFile(manifestPath, "utf8");
+  const parsed = JSON.parse(rawManifest);
+
+  for (const item of Object.values(parsed.items ?? {})) {
+    await fs.access(path.join(nexusModsSource, item.file));
+  }
+
+  const resourcesDir =
+    context.electronPlatformName === "darwin"
+      ? path.join(
+          context.appOutDir,
+          `${context.packager.appInfo.productFilename}.app`,
+          "Contents",
+          "Resources"
+        )
+      : path.join(context.appOutDir, "resources");
+  const targetDir = path.join(resourcesDir, "nexus-mods");
+
+  await fs.rm(targetDir, { recursive: true, force: true });
+  await fs.mkdir(resourcesDir, { recursive: true });
+  await fs.cp(nexusModsSource, targetDir, { recursive: true });
+  await fs.rm(path.join(resourcesDir, "app-update.yml"), { force: true });
+
+  console.log(`[Nexus Bundle] Copied bundled mods into ${targetDir}`);
+}
+
 async function main(context) {
+  if (isNexusBuild) {
+    await copyNexusModsBundle(context);
+    return;
+  }
+
   if (context.electronPlatformName !== "darwin") {
     return;
   }

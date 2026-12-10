@@ -194,10 +194,10 @@ export class WindowManager {
       this.createSplashWindow({ force: true });
     }
 
-    const main = this.windows.get("main");
-
-    if (main && !main.isDestroyed()) {
-      main.close();
+    for (const [label, win] of this.windows.entries()) {
+      if (label !== "splash" && !win.isDestroyed()) {
+        win.close();
+      }
     }
   }
 

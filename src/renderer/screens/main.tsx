@@ -15,10 +15,16 @@ import { resolve } from "@electron/path";
 import { ElectronWindow } from "@electron/windows";
 import { Modal, Spinner, useOverlayState } from "@heroui/react";
 import useApi, { CheckDiscordUser } from "@hooks/use-api";
-import { fetchRelease, isClassicModManifest } from "@hooks/use-manifests";
+import {
+  fetchBundledRelease,
+  fetchRelease,
+  isClassicModManifest,
+  isNamsModManifest,
+} from "@hooks/use-manifests";
 import useOsType from "@hooks/use-os-type";
 import { useUpdater } from "@hooks/use-updater";
 import { PlayerInfo } from "@renderer/interfaces";
+import { isNexusModsBuild } from "@renderer/release-profiles";
 import { IconX } from "@tabler/icons-react";
 import {
   buildModLauncherArgs,
@@ -284,6 +290,11 @@ export default function MainScreen() {
           return;
         }
 
+        if (isNexusModsBuild && isNamsModManifest(manifest)) {
+          toast.error("Cosmetic mods cannot be launched from shortcuts in Nexus Mods builds");
+          return;
+        }
+
         await setCurrentTab(`mod-${manifest.id}`);
 
         if (!appConfig || !appDataPath || !modsPath) {
@@ -344,10 +355,15 @@ export default function MainScreen() {
           return;
         }
 
-        const [modRelease, launcherRelease] = await Promise.all([
-          fetchRelease(isClassicModManifest(manifest) ? variation.release : manifest.release),
-          fetchRelease(launcher.release),
-        ]);
+        const [modRelease, launcherRelease] = isNexusModsBuild
+          ? await Promise.all([
+              fetchBundledRelease(manifest.id),
+              fetchBundledRelease(launcher.id),
+            ])
+          : await Promise.all([
+              fetchRelease(isClassicModManifest(manifest) ? variation.release : manifest.release),
+              fetchRelease(launcher.release),
+            ]);
 
         if (installedMod.version !== modRelease.version) {
           toast.error("Update this mod before launching it from a shortcut");
@@ -396,7 +412,7 @@ export default function MainScreen() {
     const currentWindow = mainRef.current ?? windows.getCurrentWindow();
     isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
 
-    if (!(await currentWindow.isVisible()) || !isWindowActiveRef.current) {
+    if (!(await currentWindow.isVisible()) || (!isWindowActiveRef.current && !isNexusModsBuild)) {
       return;
     }
 
@@ -408,10 +424,13 @@ export default function MainScreen() {
       return;
     }
 
+    const isMandatoryUpdate = Boolean(
+      updaterInfo.mandatory || updaterInfo.updateAction === "nexus"
+    );
     const currentWindow = mainRef.current ?? windows.getCurrentWindow();
     isWindowActiveRef.current = document.visibilityState === "visible" && document.hasFocus();
 
-    if (!(await currentWindow.isVisible()) || !isWindowActiveRef.current) {
+    if (!isMandatoryUpdate && (!(await currentWindow.isVisible()) || !isWindowActiveRef.current)) {
       return;
     }
 
@@ -573,7 +592,7 @@ export default function MainScreen() {
       console.log("[APP] CHECK LATEST DATA");
       await fetchManifests();
 
-      if (isWindowActiveRef.current) {
+      if (isWindowActiveRef.current || isNexusModsBuild) {
         await checkAppUpdate();
       }
     };
@@ -665,9 +684,37 @@ export default function MainScreen() {
     }
 
     const manifestId = currentTab.replace("mod-", "");
+    const manifest = manifests.find((item) => item.id === manifestId) ?? null;
 
-    return manifests.find((manifest) => manifest.id === manifestId) ?? null;
-  }, [currentTab, manifests]);
+    if (
+      manifest &&
+      isNexusModsBuild &&
+      isNamsModManifest(manifest) &&
+      appConfig &&
+      !appConfig.installed.mods.some((installedMod) => installedMod.id === manifest.id)
+    ) {
+      return null;
+    }
+
+    return manifest;
+  }, [appConfig, currentTab, manifests]);
+
+  useEffect(() => {
+    if (!isNexusModsBuild || !appConfig || !currentTab.startsWith("mod-")) {
+      return;
+    }
+
+    const manifestId = currentTab.replace("mod-", "");
+    const manifest = manifests.find((item) => item.id === manifestId);
+
+    if (
+      manifest &&
+      isNamsModManifest(manifest) &&
+      !appConfig.installed.mods.some((installedMod) => installedMod.id === manifest.id)
+    ) {
+      void setCurrentTab(appConfig.installed.mods.length ? "library" : "browse");
+    }
+  }, [appConfig, currentTab, manifests, setCurrentTab]);
 
   const windowAction = useCallback(async (action: "minimize" | "close") => {
     const main = windows.getCurrentWindow();

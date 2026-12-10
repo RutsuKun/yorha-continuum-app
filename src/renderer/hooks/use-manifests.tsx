@@ -1,3 +1,4 @@
+import type { NexusBundledManifest } from "@shared/nexusBundle";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { core } from "../electron/api";
@@ -11,9 +12,38 @@ import {
   NamsModManifest,
   PlayableModManifest,
 } from "../interfaces";
+import { isNexusModsBuild } from "../release-profiles";
 import { withFreshReleaseRequest } from "../utils/release-fetch";
 
 const fetch = core.isElectron() ? electronFetch : window.fetch;
+
+let cachedBundledManifestPromise: Promise<NexusBundledManifest | null> | null = null;
+
+export const getBundledManifest = async (): Promise<NexusBundledManifest | null> => {
+  if (!isNexusModsBuild || !core.isElectron()) {
+    return null;
+  }
+
+  if (!cachedBundledManifestPromise) {
+    cachedBundledManifestPromise = window.electronAPI.nexusGetBundledManifest().catch((error) => {
+      cachedBundledManifestPromise = null;
+      throw error;
+    });
+  }
+
+  return cachedBundledManifestPromise;
+};
+
+export const fetchBundledRelease = async (manifestId: string): Promise<ManifestRelease> => {
+  const bundledManifest = await getBundledManifest();
+  const bundledItem = bundledManifest?.items?.[manifestId];
+
+  if (!bundledItem) {
+    throw new Error(`Bundled release metadata is unavailable for "${manifestId}".`);
+  }
+
+  return bundledItem.release;
+};
 
 export const fetchRelease = async (url: string): Promise<ManifestRelease> => {
   console.log("[FETCH RELEASE] url: ", url);

@@ -14,6 +14,7 @@ import { createDesktopShortcut, deleteDesktopShortcut } from "../desktopShortcut
 import { emitToAll } from "../events";
 import type { GameStatusMonitor } from "../game/statusMonitor";
 import { detectSteamGamePath } from "../game/steam";
+import { getNexusBundledManifest, installNexusBundledFile } from "../nexusBundle";
 import { getOsType } from "../platform";
 import {
   detectGamePathForWineRuntime,
@@ -24,6 +25,7 @@ import {
   verifyGameInWineRuntime,
 } from "../runGame";
 import { checkForUpdates, downloadUpdate, installUpdate, openStoreUrl } from "../updater";
+import { isNexusModsBuild, runtimeAppVersion } from "../utils";
 import type { AuthWindowFlow, WindowManager } from "../windows/windowManager";
 
 export interface RegisterIpcOptions {
@@ -38,7 +40,7 @@ function getEnvironmentInfo(): EnvironmentInfo {
 
   return {
     appName: app.getName(),
-    appVersion: app.getVersion(),
+    appVersion: runtimeAppVersion,
     arch: process.arch,
     cpuCount: cpus.length,
     cpuModel,
@@ -197,9 +199,12 @@ export function registerIpc({
 }: RegisterIpcOptions): void {
   const { windows } = windowManager;
 
-  ipcMain.on("updater:check-update", (aaaa) => {
-    console.log(aaaa.sender.getURL());
-    checkForUpdates(app, windows);
+  ipcMain.on("updater:check-update", (event) => {
+    const splashWindow = windows.get("splash");
+    const isFromSplash = Boolean(
+      splashWindow && !splashWindow.isDestroyed() && event.sender === splashWindow.webContents
+    );
+    checkForUpdates(app, windows, !isFromSplash);
   });
   ipcMain.on("updater:start-update-download", () => {
     downloadUpdate();
@@ -217,7 +222,7 @@ export function registerIpc({
   });
   ipcMain.handle("window:open-update-splash", () => windowManager.openSplashForUpdate());
   ipcMain.handle("window:show-main", () => windowManager.showMainWindow());
-  ipcMain.handle("app:getVersion", () => app.getVersion());
+  ipcMain.handle("app:getVersion", () => runtimeAppVersion);
   ipcMain.handle("app:getEnvironmentInfo", () => getEnvironmentInfo());
   ipcMain.handle("os:type", () => getOsType());
   ipcMain.handle("path:appDataRoot", () => getAppDataRoot());
@@ -297,6 +302,12 @@ export function registerIpc({
   ipcMain.handle("fs:extractZip", async (_event, zipPath: string, target: string) =>
     extractZip(zipPath, target)
   );
+  ipcMain.handle("nexus:getBundledManifest", async () => getNexusBundledManifest());
+  ipcMain.handle(
+    "nexus:installBundledFile",
+    async (_event, manifestId: string, targetPath: string) =>
+      installNexusBundledFile(manifestId, targetPath)
+  );
   ipcMain.handle(
     "fs:downloadFile",
     async (
@@ -306,6 +317,10 @@ export function registerIpc({
       target: string,
       init?: DownloadFileRequestInit
     ) => {
+      if (isNexusModsBuild) {
+        throw new Error("Runtime file downloads are disabled in Nexus Mods builds.");
+      }
+
       const [requestUrl, requestInit] = withFreshReleaseRequest(url, init);
       const response = await fetch(requestUrl, requestInit as RequestInit);
 

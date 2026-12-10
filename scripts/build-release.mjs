@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import path from "node:path";
 
 import { getAppPlatform, getReleaseProfileByChannel } from "./release-profiles.mjs";
 
@@ -15,38 +16,76 @@ if (!channel) {
 }
 
 const releaseProfile = getReleaseProfileByChannel(channel, platform);
+if (!releaseProfile) {
+  throw new Error(`Unknown release channel: ${channel}`);
+}
+
+const isNexusBuild = releaseProfile.distribution === "nexus";
+const nexusAppVersion =
+  process.env.NEXUS_APP_VERSION?.trim() ||
+  releaseProfile.nexusMods?.version?.trim() ||
+  appVersion;
+const effectiveAppVersion = isNexusBuild ? nexusAppVersion : appVersion;
+const effectiveReleaseProfile =
+  isNexusBuild && releaseProfile.nexusMods
+    ? {
+        ...releaseProfile,
+        nexusMods: {
+          ...releaseProfile.nexusMods,
+          version: effectiveAppVersion,
+        },
+      }
+    : releaseProfile;
 const npmCommand = platform === "win" ? "npm.cmd" : "npm";
 const electronBuilderCli = "node_modules/electron-builder/out/cli/cli.js";
 const environment = {
   ...process.env,
-  APP_RELEASE_CHANNEL: releaseProfile.channel,
+  APP_RELEASE_CHANNEL: effectiveReleaseProfile.channel,
   APP_RELEASE_PLATFORM: platform,
-  APP_RELEASE_PROFILE: JSON.stringify(releaseProfile),
-  APP_VERSION: appVersion,
+  APP_RELEASE_PROFILE: JSON.stringify(effectiveReleaseProfile),
+  APP_VERSION: effectiveAppVersion,
+  ...(isNexusBuild ? { NEXUS_APP_VERSION: effectiveAppVersion } : {}),
 };
+
+if (isNexusBuild) {
+  run(npmCommand, ["run", "prepare:nexus-mods"]);
+}
 
 run(npmCommand, ["run", "build"]);
 
-if (platform === "mac") {
+if (platform === "mac" && !isNexusBuild) {
   run(npmCommand, ["run", "prepare:sparkle"]);
   run(npmCommand, ["run", "build:sparkle"]);
 }
 
 const targets =
   platform === "win"
-    ? ["--win", "nsis"]
+    ? isNexusBuild
+      ? ["--win", "dir"]
+      : ["--win", "nsis"]
     : platform === "mac"
       ? ["--mac"]
       // Flatpak is disabled until the project goes open-source: ["--linux", "AppImage", "flatpak", "deb", "rpm", "snap"]
       : ["--linux", "AppImage", "deb", "rpm", "snap"];
-const artifactName = `${releaseProfile.artifactPrefix}_${platform}_\${version}_\${arch}.\${ext}`; 
+const artifactName = isNexusBuild
+  ? `${releaseProfile.artifactPrefix}_${platform}_${effectiveAppVersion}_\${arch}.\${ext}`
+  : `${releaseProfile.artifactPrefix}_${platform}_\${version}_\${arch}.\${ext}`;
+const nexusRevisionMatch = isNexusBuild ? effectiveAppVersion.match(/^\d+\.\d+\.\d+\.(\d+)$/) : null;
+const buildVersionOptions = nexusRevisionMatch
+  ? [`--config.buildVersion=${nexusRevisionMatch[1]}`]
+  : [];
 const iconDirectory = `build/${releaseProfile.iconDirectory}`;
-const platformArtifactOption =
+const platformArtifactOptions =
   platform === "win"
-    ? `--config.nsis.artifactName=${artifactName}`
+    ? isNexusBuild
+      ? []
+      : [`--config.nsis.artifactName=${artifactName}`]
     : platform === "mac"
-      ? `--config.mac.artifactName=${artifactName}`
-      : `--config.linux.artifactName=${artifactName}`;
+      ? [`--config.mac.artifactName=${artifactName}`]
+      : [`--config.linux.artifactName=${artifactName}`];
+const publishOptions = isNexusBuild
+  ? []
+  : ["--config.publish.provider=generic", `--config.publish.url=${releaseProfile.updateUrl}`];
 
 run(process.execPath, [
   electronBuilderCli,
@@ -54,21 +93,35 @@ run(process.execPath, [
   "--publish",
   "never",
   `-c.extraMetadata.desktopName=${releaseProfile.appId}`,
-  `--config.directories.output=releases/${releaseProfile.channel}/${appVersion}`, 
+  `--config.directories.output=releases/${releaseProfile.channel}/${effectiveAppVersion}`,
   `--config.appId=${releaseProfile.appId}`,
-  `--config.productName=${releaseProfile.productName}`, 
+  `--config.productName=${releaseProfile.productName}`,
   `--config.artifactName=${artifactName}`,
-  `--config.publish.provider=generic`,
-  `--config.publish.url=${releaseProfile.updateUrl}`,
-  platformArtifactOption,
-  ...iconConfiguration(platform, iconDirectory),
-  ...releaseProfile.channel !== "stable" ? [`--config.nsis.guid=${guidFor(releaseProfile.appId)}`] : [],
+  ...buildVersionOptions,
+  ...publishOptions,
+  ...platformArtifactOptions,
+  ...iconConfiguration(platform, iconDirectory, isNexusBuild),
+  ...(releaseProfile.channel !== "stable" && !isNexusBuild
+    ? [`--config.nsis.guid=${guidFor(releaseProfile.appId)}`]
+    : []),
 ]);
 
-if (platform === "mac") {
-  run(npmCommand, ["run", "sparkle:appcast"]);
+if (!isNexusBuild) {
+  if (platform === "mac") {
+    run(npmCommand, ["run", "sparkle:appcast"]);
+  } else {
+    run(npmCommand, ["run", "update:latest-yaml"]);
+  }
 } else {
-  run(npmCommand, ["run", "update:latest-yaml"]);
+  const releaseOutputDir = path.join(
+    process.cwd(),
+    "releases",
+    releaseProfile.channel,
+    effectiveAppVersion
+  );
+  for (const updateMetadataFile of ["latest.yml", "latest-linux.yml", "latest-mac.yml"]) {
+    rmSync(path.join(releaseOutputDir, updateMetadataFile), { force: true });
+  }
 }
 
 function run(command, args) {
@@ -104,10 +157,14 @@ function guidFor(value) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function iconConfiguration(platform, iconDirectory) {
+function iconConfiguration(platform, iconDirectory, isNexusBuild = false) {
   const iconSvg = `${iconDirectory}/icon.svg`;
 
   if (platform === "win") {
+    if (isNexusBuild) {
+      return [`--config.win.icon=${iconSvg}`];
+    }
+
     const icon = `${iconDirectory}/win/icon.ico`;
 
     return [

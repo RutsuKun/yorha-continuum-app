@@ -35,10 +35,24 @@ export default defineConfig(({ command, mode }) => {
     profileDefinitions.find(
       (p) => p.channel === (process.env.APP_RELEASE_CHANNEL ?? defaultChannel)
     ) ?? profileDefinitions[0];
+  const isNexusRelease = rawReleaseProfile?.distribution === "nexus";
+  const nexusVersion =
+    process.env.NEXUS_APP_VERSION?.trim() || rawReleaseProfile?.nexusMods?.version?.trim();
+  const effectiveAppVersion =
+    isNexusRelease && nexusVersion ? nexusVersion : packageJson.version;
+
   const releaseProfile = rawReleaseProfile
     ? {
         ...rawReleaseProfile,
         updateUrl: rawReleaseProfile.updateUrl.replace("{platform}", platform),
+        ...(isNexusRelease && rawReleaseProfile.nexusMods
+          ? {
+              nexusMods: {
+                ...rawReleaseProfile.nexusMods,
+                version: effectiveAppVersion,
+              },
+            }
+          : {}),
       }
     : undefined;
 
@@ -46,10 +60,11 @@ export default defineConfig(({ command, mode }) => {
     __APP_RELEASE_CHANNEL__: JSON.stringify(releaseProfile?.channel),
     __APP_RELEASE_PLATFORM__: JSON.stringify(platform),
     __APP_RELEASE_PROFILE__: JSON.stringify(JSON.stringify(releaseProfile)),
-    __APP_VERSION__: JSON.stringify(packageJson.version),
+    __APP_VERSION__: JSON.stringify(effectiveAppVersion),
   };
 
   console.log("CHANNEL: ", releaseProfile?.channel);
+  console.log("VERSION: ", effectiveAppVersion);
   console.log("MODE: ", mode);
   console.log("COMMAND: ", command);
 

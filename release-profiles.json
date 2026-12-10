@@ -46,5 +46,32 @@
     "snapStoreUrl": "https://snapcraft.io/yorha-continuum-dev",
     "flatpakId": "yorha.continuum.dev",
     "flatpakUrl": "https://flathub.org/apps/yorha.continuum.dev"
+  },
+  {
+    "channel": "nexus",
+    "distribution": "nexus",
+    "appId": "yorha.continuum.nexus",
+    "appName": "YoRHa: Continuum",
+    "productName": "YoRHa Continuum",
+    "appDataDirectory": "yorha-continuum-nexus",
+    "electronAppDataDirectory": "yorha-continuum-nexus-core",
+    "updateUrl": "",
+    "apiGraphqlEndpoint": "https://gitlab.yasupa.de/api-graphql",
+    "artifactPrefix": "yorha-continuum-nexus",
+    "iconDirectory": "icons",
+    "nexusMods": {
+      "version": "2.3.9.0",
+      "gameDomain": "nierautomata",
+      "gameId": 1950,
+      "modId": 644,
+      "modUid": "8375186227844",
+      "fileGroupIds": {
+        "win": 8375186231535,
+        "mac-x64": null,
+        "mac-arm64": null,
+        "linux": null
+      },
+      "modPageUrl": "https://www.nexusmods.com/nierautomata/mods/644?tab=files"
+    }
   }
 ]

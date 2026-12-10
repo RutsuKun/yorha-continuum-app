@@ -1,3 +1,7 @@
+## 2.3.9
+
+- General stability improvements and bug fixes
+
 ## 2.3.8
 
 - Added a "Login with Discord" option in the account menu for direct Discord sign-in

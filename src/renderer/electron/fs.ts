@@ -74,6 +74,10 @@ export async function extractZip(zipPath: string, target: string): Promise<void>
   return window.electronAPI.fsExtractZip(zipPath, target);
 }
 
+export async function installBundledModFile(manifestId: string, targetPath: string): Promise<void> {
+  return window.electronAPI.nexusInstallBundledFile(manifestId, targetPath);
+}
+
 export async function downloadFile(
   path: string,
   url: string,

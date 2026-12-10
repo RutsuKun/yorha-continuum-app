@@ -5,11 +5,58 @@ import type { App } from "electron";
 import { net, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 
+import type { NexusModsPlatformKey } from "../types/release";
 import type { UpdateInfo, UpdateStatus } from "../types/updater";
 import type { WindowRegistry } from "./events";
 import { emitToAll } from "./events";
 import { getLinuxPackageType } from "./platform";
-import { runtimeReleaseProfile } from "./utils";
+import { isNexusModsBuild, runtimeAppVersion, runtimeReleaseProfile } from "./utils";
+
+const NEXUS_GRAPHQL_ENDPOINT = "https://api.nexusmods.com/v2/graphql";
+const NEXUS_BACKGROUND_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
+
+interface NexusModFile {
+  fileId: number;
+  groupId?: number;
+  modUid?: string;
+  sqid?: string;
+  name: string;
+  version: string;
+  category?: string;
+  changelogText?: string[] | null;
+  date?: number;
+  description?: string | null;
+  primary?: number;
+}
+
+interface NexusUpdateQueryResponse {
+  data?: {
+    modFiles?: NexusModFile[];
+  };
+  errors?: Array<{ message?: string }>;
+}
+
+const NEXUS_UPDATE_QUERY = `
+  query CheckNexusModFileUpdate($gameIdStr: ID!, $modIdStr: ID!) {
+    modFiles(gameId: $gameIdStr, modId: $modIdStr) {
+      fileId
+      groupId
+      modUid
+      sqid
+      name
+      version
+      category
+      changelogText
+      date
+      description
+      primary
+    }
+  }
+`;
+
+let lastNexusCheckAt = 0;
+let pendingNexusUpdate: UpdateInfo | null = null;
+let nexusCheckInFlight: Promise<void> | null = null;
 
 const appPlatform =
   process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "linux";
@@ -405,8 +452,245 @@ export async function openStoreUrl(targetUrl?: string, fallbackUrl?: string): Pr
   }
 }
 
+function normalizeVersion(version: string): string {
+  return version.trim().replace(/^v/i, "");
+}
+
+function isStrictVersionNewer(remoteVersion: string, currentVersion: string): boolean {
+  const remote = parseSemver(normalizeVersion(remoteVersion));
+  const current = parseSemver(normalizeVersion(currentVersion));
+
+  for (let i = 0; i < Math.max(remote.length, current.length); i++) {
+    const r = remote[i] ?? 0;
+    const c = current[i] ?? 0;
+    if (r > c) return true;
+    if (r < c) return false;
+  }
+
+  return false;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function compareSemver(a: string, b: string): number {
+  const partsA = parseSemver(normalizeVersion(a));
+  const partsB = parseSemver(normalizeVersion(b));
+
+  for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
+    const numA = partsA[i] ?? 0;
+    const numB = partsB[i] ?? 0;
+    if (numA !== numB) {
+      return numA - numB;
+    }
+  }
+
+  return 0;
+}
+
+function selectLatestNexusFileInGroup(
+  files: NexusModFile[],
+  fileGroupId: number,
+  modUid?: string
+): NexusModFile | null {
+  const groupFiles = files.filter(
+    (file) => file.groupId === fileGroupId && (!modUid || !file.modUid || file.modUid === modUid)
+  );
+
+  if (groupFiles.length === 0) {
+    return null;
+  }
+
+  const activeFiles = groupFiles.filter(
+    (file) => file.category !== "ARCHIVED" && file.category !== "OLD_VERSION"
+  );
+  const candidates = activeFiles.length > 0 ? activeFiles : groupFiles;
+
+  const categoryPriority = (category?: string): number => {
+    switch (category) {
+      case "MAIN":
+        return 4;
+      case "UPDATE":
+        return 3;
+      case "OPTIONAL":
+        return 2;
+      case "MISCELLANEOUS":
+        return 1;
+      default:
+        return 0;
+    }
+  };
+
+  return (
+    [...candidates].sort((a, b) => {
+      const catDiff = categoryPriority(b.category) - categoryPriority(a.category);
+      if (catDiff !== 0) return catDiff;
+
+      const primaryDiff = (b.primary ?? 0) - (a.primary ?? 0);
+      if (primaryDiff !== 0) return primaryDiff;
+
+      const versionDiff = compareSemver(b.version ?? "", a.version ?? "");
+      if (versionDiff !== 0) return versionDiff;
+
+      return (b.date ?? 0) - (a.date ?? 0);
+    })[0] ?? null
+  );
+}
+
+function formatNexusFileChangelog(file: NexusModFile): string {
+  const changelogLines = (file.changelogText ?? []).map((line) => line.trim()).filter(Boolean);
+
+  if (changelogLines.length > 0) {
+    return `<ul class="list-disc pl-4 space-y-1">${changelogLines
+      .map((line) => `<li>${escapeHtml(line)}</li>`)
+      .join("")}</ul>`;
+  }
+
+  const fallbackDescription = file.description?.trim();
+  if (fallbackDescription) {
+    return escapeHtml(fallbackDescription).replace(/\r?\n/g, "<br />");
+  }
+
+  return "A new version is available on Nexus Mods.";
+}
+
+function getNexusPlatformKey(): NexusModsPlatformKey {
+  if (process.platform === "win32") {
+    return "win";
+  }
+
+  if (process.platform === "darwin") {
+    return process.arch === "arm64" ? "mac-arm64" : "mac-x64";
+  }
+
+  return "linux";
+}
+
+async function checkNexusModsUpdates(
+  windows: WindowRegistry,
+  options: { background: boolean }
+): Promise<void> {
+  if (pendingNexusUpdate) {
+    emitUpdateStatus(windows, "available", pendingNexusUpdate);
+    return;
+  }
+
+  const nexusConfig = runtimeReleaseProfile.nexusMods;
+  if (!nexusConfig) {
+    console.error("[Updater] Missing nexusMods configuration in release profile");
+    if (!options.background) {
+      emitUpdateStatus(windows, "error", "Nexus Mods update configuration is missing");
+    }
+    return;
+  }
+
+  if (options.background && Date.now() - lastNexusCheckAt < NEXUS_BACKGROUND_CHECK_COOLDOWN_MS) {
+    return;
+  }
+
+  if (nexusCheckInFlight) {
+    await nexusCheckInFlight;
+    return;
+  }
+
+  if (!options.background) {
+    emitUpdateStatus(windows, "checking");
+  }
+
+  nexusCheckInFlight = (async () => {
+    try {
+      const response = await net.fetch(NEXUS_GRAPHQL_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": `${runtimeReleaseProfile.artifactPrefix}/${runtimeAppVersion}`,
+        },
+        body: JSON.stringify({
+          query: NEXUS_UPDATE_QUERY,
+          variables: {
+            gameIdStr: String(nexusConfig.gameId),
+            modIdStr: String(nexusConfig.modId),
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Nexus Mods API returned ${response.status} ${response.statusText}`);
+      }
+
+      const payload = (await response.json()) as NexusUpdateQueryResponse;
+      if (payload.errors?.length) {
+        throw new Error(payload.errors.map((err) => err.message ?? "GraphQL error").join("; "));
+      }
+
+      const nexusPlatformKey = getNexusPlatformKey();
+      const targetFileGroupId =
+        nexusConfig.fileGroupIds?.[nexusPlatformKey] ?? nexusConfig.fileGroupId;
+      const modFiles = payload.data?.modFiles ?? [];
+      const latestFile = selectLatestNexusFileInGroup(
+        modFiles,
+        targetFileGroupId,
+        nexusConfig.modUid
+      );
+      const latestVersion = latestFile?.version?.trim();
+
+      if (!latestFile || !latestVersion) {
+        throw new Error(
+          `Unable to find latest release file (group ${targetFileGroupId}) on Nexus Mods`
+        );
+      }
+
+      lastNexusCheckAt = Date.now();
+
+      if (!isStrictVersionNewer(latestVersion, runtimeAppVersion)) {
+        console.info(
+          `[Updater] Nexus Mods build is up to date (current=${runtimeAppVersion}, remote=${latestVersion})`
+        );
+        if (!options.background) {
+          emitUpdateStatus(windows, "not-available");
+        }
+        return;
+      }
+
+      const updateInfo: UpdateInfo = {
+        version: latestVersion,
+        notes: formatNexusFileChangelog(latestFile),
+        mandatory: true,
+        updateAction: "nexus",
+        storeUrl: nexusConfig.modPageUrl,
+        storeFallbackUrl: nexusConfig.modPageUrl,
+        storeName: "Nexus Mods",
+      };
+
+      pendingNexusUpdate = updateInfo;
+      emitUpdateStatus(windows, "available", updateInfo);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("[Updater] Failed to check Nexus Mods updates:", error);
+      if (!options.background) {
+        emitUpdateStatus(windows, "error", message);
+      }
+    } finally {
+      nexusCheckInFlight = null;
+    }
+  })();
+
+  await nexusCheckInFlight;
+}
+
 export function initAutoUpdater(app: App, windows: WindowRegistry): void {
   windowsRef = windows;
+
+  if (isNexusModsBuild) {
+    console.info("[Updater] Nexus Mods build: built-in auto-updater is disabled");
+    return;
+  }
 
   if (process.platform === "darwin") {
     if (initSparkleUpdater(app, windows)) {
@@ -430,6 +714,18 @@ export function initAutoUpdater(app: App, windows: WindowRegistry): void {
 }
 
 export function checkForUpdates(app: App, windows: WindowRegistry, background = true): void {
+  if (isNexusModsBuild) {
+    if (!app.isPackaged && process.env.FORCE_UPDATE_CHECK !== "1") {
+      if (!background) {
+        emitUpdateStatus(windows, "not-available");
+      }
+      return;
+    }
+
+    void checkNexusModsUpdates(windows, { background });
+    return;
+  }
+
   if (process.platform === "darwin") {
     if (!app.isPackaged) {
       emitUpdateStatus(windows, "not-available");
@@ -468,6 +764,10 @@ export function checkForUpdates(app: App, windows: WindowRegistry, background = 
 }
 
 export function downloadUpdate(): void {
+  if (isNexusModsBuild) {
+    return;
+  }
+
   if (process.platform === "darwin") {
     if (windowsRef) {
       runSparkleUpdateCheck(windowsRef, { background: false });
@@ -490,6 +790,10 @@ export function downloadUpdate(): void {
 }
 
 export function installUpdate(): void {
+  if (isNexusModsBuild) {
+    return;
+  }
+
   if (process.platform === "win32") {
     autoUpdater.quitAndInstall();
     return;

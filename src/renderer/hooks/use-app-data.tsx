@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { currentReleaseProfile } from "@/renderer/release-profiles";
+import { currentReleaseProfile, isNexusModsBuild } from "@/renderer/release-profiles";
 
 import { AppConfig } from "../config";
 import { core } from "../electron/api";
@@ -19,6 +19,7 @@ import {
   downloadFile,
   exists,
   extractZip,
+  installBundledModFile,
   mkdir,
   readTextFile,
   remove,
@@ -26,6 +27,7 @@ import {
   writeTextFile,
 } from "./../electron/fs";
 import {
+  fetchBundledRelease,
   fetchRelease,
   isClassicModManifest,
   isLauncherManifest,
@@ -186,7 +188,9 @@ const hasCurrentLauncherVersion = async (launcher: LauncherManifest, config: App
     return false;
   }
 
-  const release = await fetchRelease(launcher.release);
+  const release = isNexusModsBuild
+    ? await fetchBundledRelease(launcher.id)
+    : await fetchRelease(launcher.release);
 
   return installedLauncher.version === release.version;
 };
@@ -656,6 +660,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       const showSuccessToast = options.showSuccessToast ?? true;
       let nextConfig = cloneConfig(sourceConfig);
 
+      if (isNexusModsBuild && isNamsModManifest(manifest)) {
+        throw new Error("Cosmetic mods cannot be installed in Nexus Mods builds.");
+      }
+
       if (dependencyChain.has(manifest.id)) {
         throw new Error(`Circular mod dependency detected for ${manifest.id}`);
       }
@@ -725,7 +733,9 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         : null;
       const releaseUrl = getReleaseUrl(manifest, selectedVariation);
       const downloadUrl = getDownloadUrl(manifest, selectedVariation);
-      const release = await fetchRelease(releaseUrl);
+      const release = isNexusModsBuild
+        ? await fetchBundledRelease(manifest.id)
+        : await fetchRelease(releaseUrl);
       const filePath = isNamsModManifest(manifest)
         ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
         : await resolve(targetDirectory, manifest.file);
@@ -738,14 +748,20 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       console.log("[INSTALL MOD] type: ", manifest.type);
       console.log("[INSTALL MOD] release: ", release);
       console.log("[INSTALL MOD] file path: ", filePath);
-      console.log("[INSTALL MOD] start download: ", downloadUrl);
 
       onProgress(0, null, null);
-      await delay(500);
+      await delay(isNexusModsBuild ? 150 : 500);
 
-      await downloadFile(filePath, downloadUrl, onProgress);
+      if (isNexusModsBuild) {
+        console.log("[INSTALL MOD] copying bundled resource: ", manifest.id);
+        await installBundledModFile(manifest.id, filePath);
+        onProgress(100, null, null);
+      } else {
+        console.log("[INSTALL MOD] start download: ", downloadUrl);
+        await downloadFile(filePath, downloadUrl, onProgress);
+      }
 
-      await delay(500);
+      await delay(isNexusModsBuild ? 150 : 500);
       onProgress(null, null, null);
 
       try {
@@ -849,6 +865,10 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       shouldUpdateLauncher: boolean,
       onProgress: OnProgressFn
     ) => {
+      if (isNexusModsBuild && isNamsModManifest(manifest)) {
+        throw new Error("Cosmetic mods cannot be updated in Nexus Mods builds.");
+      }
+
       if (isLauncherManifest(manifest)) {
         try {
           if (await hasCurrentLauncherVersion(manifest, appConfig)) {
@@ -869,7 +889,9 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         : null;
       const releaseUrl = getReleaseUrl(manifest, selectedVariation);
       const downloadUrl = getDownloadUrl(manifest, selectedVariation);
-      const release = await fetchRelease(releaseUrl);
+      const release = isNexusModsBuild
+        ? await fetchBundledRelease(manifest.id)
+        : await fetchRelease(releaseUrl);
       const filePath = isNamsModManifest(manifest)
         ? await resolve(targetDirectory, DOWNLOADS_FOLDER, `${manifest.id}.zip`)
         : await resolve(targetDirectory, manifest.file);
@@ -883,14 +905,20 @@ export default function useAppData({ init, manifests, launchers }: Props) {
       console.log("[UPDATE MOD] type: ", manifest.type);
       console.log("[UPDATE MOD] release: ", release);
       console.log("[UPDATE MOD] file path: ", filePath);
-      console.log("[UPDATE MOD] start download: ", downloadUrl);
 
       onProgress(0, null, null);
-      await delay(500);
+      await delay(isNexusModsBuild ? 150 : 500);
 
-      await downloadFile(filePath, downloadUrl, onProgress);
+      if (isNexusModsBuild) {
+        console.log("[UPDATE MOD] copying bundled resource: ", manifest.id);
+        await installBundledModFile(manifest.id, filePath);
+        onProgress(100, null, null);
+      } else {
+        console.log("[UPDATE MOD] start download: ", downloadUrl);
+        await downloadFile(filePath, downloadUrl, onProgress);
+      }
 
-      await delay(500);
+      await delay(isNexusModsBuild ? 150 : 500);
       onProgress(null, null, null);
 
       try {
@@ -993,13 +1021,24 @@ export default function useAppData({ init, manifests, launchers }: Props) {
         await remove(fileToRemove);
 
         if (isClassicModManifest(manifest) || isNamsModManifest(manifest)) {
+          const remainingMods = nextConfig.installed.mods.filter(
+            (installedMod) => installedMod.id !== manifest.id
+          );
+          const shouldLeaveCosmeticModTab =
+            isNexusModsBuild &&
+            isNamsModManifest(manifest) &&
+            nextConfig.currentTab === `mod-${manifest.id}`;
+
           nextConfig = {
             ...nextConfig,
+            currentTab: shouldLeaveCosmeticModTab
+              ? remainingMods.length
+                ? "library"
+                : "browse"
+              : nextConfig.currentTab,
             installed: {
               launchers: nextConfig.installed.launchers,
-              mods: nextConfig.installed.mods.filter(
-                (installedMod) => installedMod.id !== manifest.id
-              ),
+              mods: remainingMods,
             },
           };
         }

@@ -2,6 +2,7 @@ import { Chip } from "@heroui/react";
 import { OnProgressFn } from "@hooks/use-app-data";
 import { useAppContext } from "@hooks/use-context";
 import {
+  fetchBundledRelease,
   fetchRelease,
   getManifestLauncherId,
   isClassicModManifest,
@@ -17,6 +18,7 @@ import {
   PlayableModManifest,
   PlayerInfo,
 } from "@renderer/interfaces";
+import { isNexusModsBuild } from "@renderer/release-profiles";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import ModViewManage, { RequiredModStatus } from "./manage";
@@ -81,6 +83,7 @@ export default function ModView({
 
   const {
     currentSubTab,
+    setCurrentTab,
     setCurrentSubTab,
     appConfig,
     gamePath,
@@ -90,6 +93,8 @@ export default function ModView({
     updateMod,
     uninstallMod,
   } = useAppContext();
+
+  const isRestrictedCosmeticMod = isNexusModsBuild && isNamsModManifest(manifest);
 
   const isNaoPvp = manifest.id === "nao-pvp";
   const [selectedPvpPlayer, setSelectedPvpPlayer] = useState<SelectedPvpPlayer | null>(null);
@@ -303,19 +308,26 @@ export default function ModView({
     [hasLauncherUpdate, installMod, onDownloadProgress, setLoading, uninstallMod, updateMod]
   );
 
-  const fetchModRelease = useCallback(async (selectedVariation: ModManifestVariation) => {
-    try {
-      const nextRelease = await fetchRelease(selectedVariation.release);
-      setRelease(nextRelease);
-    } catch (error) {
-      console.error("[MOD VIEW] fetchModRelease error", error);
-      setRelease(null);
-    }
-  }, []);
+  const fetchModRelease = useCallback(
+    async (selectedVariation: ModManifestVariation) => {
+      try {
+        const nextRelease = isNexusModsBuild
+          ? await fetchBundledRelease(manifest.id)
+          : await fetchRelease(selectedVariation.release);
+        setRelease(nextRelease);
+      } catch (error) {
+        console.error("[MOD VIEW] fetchModRelease error", error);
+        setRelease(null);
+      }
+    },
+    [manifest.id]
+  );
 
   const fetchLauncherRelease = useCallback(async (selectedLauncher: LauncherManifest) => {
     try {
-      const nextRelease = await fetchRelease(selectedLauncher.release);
+      const nextRelease = isNexusModsBuild
+        ? await fetchBundledRelease(selectedLauncher.id)
+        : await fetchRelease(selectedLauncher.release);
       setLauncherRelease(nextRelease);
     } catch (error) {
       console.error("[MOD VIEW] fetchLauncherRelease error", error);
@@ -324,7 +336,13 @@ export default function ModView({
   }, []);
 
   useEffect(() => {
-    if (!manifest) {
+    if (isRestrictedCosmeticMod && appConfig && !installedMod) {
+      void setCurrentTab(appConfig.installed.mods.length ? "library" : "browse");
+    }
+  }, [appConfig, installedMod, isRestrictedCosmeticMod, setCurrentTab]);
+
+  useEffect(() => {
+    if (!manifest || isRestrictedCosmeticMod) {
       setRelease(null);
       setLauncherRelease(null);
       return;
@@ -347,16 +365,16 @@ export default function ModView({
         console.error("[MOD VIEW] fetchModRelease error", error);
         setRelease(null);
       });
-  }, [fetchModRelease, manifest, variation]);
+  }, [fetchModRelease, isRestrictedCosmeticMod, manifest, variation]);
 
   useEffect(() => {
-    if (!launcher) {
+    if (!launcher || isRestrictedCosmeticMod) {
       setLauncherRelease(null);
       return;
     }
 
     void fetchLauncherRelease(launcher);
-  }, [fetchLauncherRelease, launcher]);
+  }, [fetchLauncherRelease, isRestrictedCosmeticMod, launcher]);
 
   const imageBackground = manifest?.assets.backgroundImage;
   const style = {
@@ -529,6 +547,7 @@ export default function ModView({
               openSettings={openSettings}
               playerInfo={playerInfo}
               isEasterEggActive={isEasterEggActive}
+              isRestrictedCosmeticMod={isRestrictedCosmeticMod}
             />
           </div>
         ) : null}

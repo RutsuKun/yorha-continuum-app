@@ -1,5 +1,21 @@
+export type NexusModsPlatformKey = "win" | "mac-x64" | "mac-arm64" | "linux";
+
+export interface NexusModsConfig {
+  version?: string;
+  gameDomain: string;
+  gameId: number;
+  modId: number;
+  modUid?: string;
+  fileGroupId: number;
+  fileGroupIds?: Partial<Record<NexusModsPlatformKey, number | null>>;
+  modPageUrl: string;
+}
+
+export type AppDistribution = "standard" | "nexus";
+
 export interface ReleaseProfile {
   channel: string;
+  distribution?: AppDistribution;
   appId: string;
   appName: string;
   productName: string;
@@ -13,11 +29,12 @@ export interface ReleaseProfile {
   snapStoreUrl?: string;
   flatpakId?: string;
   flatpakUrl?: string;
+  nexusMods?: NexusModsConfig;
 }
 
 declare global {
   type AppReleasePlatform = "win" | "mac" | "linux";
-  type AppReleaseChannel = "stable" | "beta" | "dev" | (string & {});
+  type AppReleaseChannel = "stable" | "beta" | "dev" | "nexus" | (string & {});
 
   /**
    * Platform identifier defined at compile time by electron-vite.
@@ -71,4 +88,11 @@ declare global {
   }
 }
 
-export type { AppReleaseChannel, AppReleasePlatform, ReleaseProfile };
+export type {
+  AppDistribution,
+  AppReleaseChannel,
+  AppReleasePlatform,
+  NexusModsConfig,
+  NexusModsPlatformKey,
+  ReleaseProfile,
+};

@@ -1,4 +1,5 @@
 import type { EnvironmentInfo } from "@shared/environment";
+import type { NexusBundledManifest } from "@shared/nexusBundle";
 import { UpdateInfo, UpdateProgress, UpdateStatus } from "@shared/updater";
 
 export {};
@@ -40,6 +41,8 @@ declare global {
         target: string,
         init?: { cache?: string; headers?: Record<string, string>; method?: string }
       ) => Promise<void>;
+      nexusGetBundledManifest: () => Promise<NexusBundledManifest | null>;
+      nexusInstallBundledFile: (manifestId: string, targetPath: string) => Promise<void>;
       createWindow: (label: string, options?: { url?: string }) => Promise<string>;
       getAllWindowLabels: () => Promise<string[]>;
       windowAction: <T = void>(label: string, action: string, ...args: unknown[]) => Promise<T>;

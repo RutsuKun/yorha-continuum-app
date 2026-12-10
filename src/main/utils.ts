@@ -7,6 +7,8 @@ import type { ReleaseProfile } from "@/types/release";
 type Platform = "win32" | "darwin" | "linux";
 
 export const runtimeReleaseProfile = JSON.parse(__APP_RELEASE_PROFILE__) as ReleaseProfile;
+export const isNexusModsBuild = runtimeReleaseProfile.distribution === "nexus";
+export const runtimeAppVersion = isNexusModsBuild ? __APP_VERSION__ : app.getVersion();
 
 const PATHS: Record<Platform, string> = {
   win32: "win/icon.ico",

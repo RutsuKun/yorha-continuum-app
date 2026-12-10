@@ -385,6 +385,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
     target: string,
     init?: { cache?: string; headers?: Record<string, string>; method?: string }
   ) => ipcRenderer.invoke("fs:downloadFile", downloadId, url, target, init),
+  nexusGetBundledManifest: () => ipcRenderer.invoke("nexus:getBundledManifest"),
+  nexusInstallBundledFile: (manifestId: string, targetPath: string) =>
+    ipcRenderer.invoke("nexus:installBundledFile", manifestId, targetPath),
   createWindow: (label: string, options?: { url?: string }) =>
     ipcRenderer.invoke("window:create", label, options ?? {}),
   getAllWindowLabels: () => ipcRenderer.invoke("window:getAll"),
