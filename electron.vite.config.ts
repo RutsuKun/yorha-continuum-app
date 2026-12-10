@@ -38,8 +38,7 @@ export default defineConfig(({ command, mode }) => {
   const isNexusRelease = rawReleaseProfile?.distribution === "nexus";
   const nexusVersion =
     process.env.NEXUS_APP_VERSION?.trim() || rawReleaseProfile?.nexusMods?.version?.trim();
-  const effectiveAppVersion =
-    isNexusRelease && nexusVersion ? nexusVersion : packageJson.version;
+  const effectiveAppVersion = isNexusRelease && nexusVersion ? nexusVersion : packageJson.version;
 
   const releaseProfile = rawReleaseProfile
     ? {
@@ -68,7 +67,19 @@ export default defineConfig(({ command, mode }) => {
   console.log("MODE: ", mode);
   console.log("COMMAND: ", command);
 
-  const rendererPlugins: PluginOption[] = [react(), tailwindcss()];
+  const appName = releaseProfile?.appName ?? "YoRHa: Continuum";
+
+  const htmlAppNamePlugin: PluginOption = {
+    name: "html-app-name",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        return html.replace(/%APP_NAME%/g, appName);
+      },
+    },
+  };
+
+  const rendererPlugins: PluginOption[] = [react(), tailwindcss(), htmlAppNamePlugin];
 
   // if (command === "build" && mode === "production") {
   //     rendererPlugins.push(sentryVitePlugin({
