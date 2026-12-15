@@ -836,15 +836,18 @@ fn select_pill_btn(
     action: TroubleshootingAction,
     on_action: UiCallback<TroubleshootingAction>,
 ) -> gpui::Stateful<gpui::Div> {
-    let bg: Hsla = if selected {
-        theme::nier_dark()
+    let (bg, fg, hover_bg): (Hsla, Hsla, Hsla) = if selected {
+        (
+            theme::nier_dark(),
+            theme::nier_light(),
+            theme::nier_dark_hover(),
+        )
     } else {
-        rgba(0x4e4b421a).into()
-    };
-    let fg: Hsla = if selected {
-        theme::nier_light()
-    } else {
-        theme::nier_dark()
+        (
+            rgba(0x4e4b421a).into(),
+            theme::nier_dark(),
+            rgba(0x4e4b4233).into(),
+        )
     };
 
     div()
@@ -866,7 +869,7 @@ fn select_pill_btn(
         .flex()
         .items_center()
         .justify_center()
-        .hover(|s| s.bg(theme::nier_dark()).text_color(theme::nier_light()))
+        .hover(move |s| s.bg(hover_bg))
         .on_click(move |_, window, cx| {
             on_action.emit(action.clone(), window, cx);
         })

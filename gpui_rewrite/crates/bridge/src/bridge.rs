@@ -3,6 +3,7 @@ use crate::mod_installer::{install_mod_flow, uninstall_mod_flow, update_mod_flow
 use anyhow::Result;
 use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 use yorha_backend::config_store::{ensure_initialized_and_migrate, load_config, save_config};
@@ -42,6 +43,7 @@ struct BridgeInner {
     auth_session: Mutex<Option<StoredAuthSession>>,
     synced_user_id: Mutex<Option<String>>,
     discord_user_id: Mutex<Option<String>>,
+    file_dialog_open: AtomicBool,
 }
 
 /// Preload-style typed bridge decoupling the GPUI frontend from the Rust backend.
@@ -72,6 +74,7 @@ impl BackendBridge {
                 auth_session: Mutex::new(None),
                 synced_user_id: Mutex::new(None),
                 discord_user_id: Mutex::new(None),
+                file_dialog_open: AtomicBool::new(false),
             }),
         }
     }
@@ -317,19 +320,53 @@ impl BackendBridge {
         detect_wine_app_data_path(game_path, wine_path)
     }
 
-    pub fn pick_game_exe(&self) -> Option<String> {
-        rfd::FileDialog::new()
+    pub async fn pick_game_exe(&self) -> Option<String> {
+        if self
+            .inner
+            .file_dialog_open
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return None;
+        }
+        struct ResetGuard<'a>(&'a AtomicBool);
+        impl Drop for ResetGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = ResetGuard(&self.inner.file_dialog_open);
+
+        rfd::AsyncFileDialog::new()
             .set_title("Select NieRAutomata.exe")
             .add_filter("Executable", &["exe"])
             .pick_file()
-            .map(|p| p.to_string_lossy().to_string())
+            .await
+            .map(|h| h.path().to_string_lossy().to_string())
     }
 
-    pub fn pick_wine_binary(&self) -> Option<String> {
-        rfd::FileDialog::new()
+    pub async fn pick_wine_binary(&self) -> Option<String> {
+        if self
+            .inner
+            .file_dialog_open
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return None;
+        }
+        struct ResetGuard<'a>(&'a AtomicBool);
+        impl Drop for ResetGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = ResetGuard(&self.inner.file_dialog_open);
+
+        rfd::AsyncFileDialog::new()
             .set_title("Select Wine / Proton / CrossOver binary")
             .pick_file()
-            .map(|p| p.to_string_lossy().to_string())
+            .await
+            .map(|h| h.path().to_string_lossy().to_string())
     }
 
     pub fn run_game(

@@ -256,15 +256,20 @@ pub fn render_settings(
             });
         }
         SettingsAction::PickGame => {
-            se.update(cx, |s, cx| {
-                if let Some(path) = s.bridge.pick_game_exe() {
-                    s.config.game_path = Some(path);
-                    s.save_config();
-                    s.refresh_wine_info();
-                    s.push_toast(ToastKind::Success, "Game path updated".to_string(), cx);
-                    cx.notify();
+            let bridge = se.read(cx).bridge.clone();
+            let se_async = se.clone();
+            cx.spawn(async move |cx| {
+                if let Some(path) = bridge.pick_game_exe().await {
+                    let _ = se_async.update(cx, |s, cx| {
+                        s.config.game_path = Some(path);
+                        s.save_config();
+                        s.refresh_wine_info();
+                        s.push_toast(ToastKind::Success, "Game path updated".to_string(), cx);
+                        cx.notify();
+                    });
                 }
-            });
+            })
+            .detach();
         }
         SettingsAction::DetectWine => {
             se.update(cx, |s, cx| {
@@ -283,14 +288,19 @@ pub fn render_settings(
             });
         }
         SettingsAction::PickWine => {
-            se.update(cx, |s, cx| {
-                if let Some(path) = s.bridge.pick_wine_binary() {
-                    s.config.wine_path = Some(path);
-                    s.save_config();
-                    s.refresh_wine_info();
-                    cx.notify();
+            let bridge = se.read(cx).bridge.clone();
+            let se_async = se.clone();
+            cx.spawn(async move |cx| {
+                if let Some(path) = bridge.pick_wine_binary().await {
+                    let _ = se_async.update(cx, |s, cx| {
+                        s.config.wine_path = Some(path);
+                        s.save_config();
+                        s.refresh_wine_info();
+                        cx.notify();
+                    });
                 }
-            });
+            })
+            .detach();
         }
         SettingsAction::ToggleRunAllMods => {
             se.update(cx, |s, cx| {
