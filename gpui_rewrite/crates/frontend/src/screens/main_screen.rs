@@ -11,14 +11,22 @@ use crate::screens::splash::open_splash_window;
 use crate::state::{AppState, CachedImageState};
 use crate::theme;
 use gpui::{
-    deferred, div, img, prelude::*, px, rgba, size, svg, AnyElement, App, Context, Entity,
-    FontWeight, ImageSource, MouseButton, ObjectFit, Render, Resource, SharedString,
-    TitlebarOptions, Window, WindowBounds, WindowOptions,
+    deferred, div, img, point, prelude::*, px, rgba, size, svg, AnyElement, App, Bounds, Context,
+    DisplayId, Entity, FontWeight, ImageSource, MouseButton, ObjectFit, PlatformDisplay, Render,
+    Resource, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    WindowOptions,
 };
 use hot_ui::{HotAction, HotValue};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
+use yorha_backend::config_store::{
+    load_screen_state, save_screen_state, DisplayBounds, ScreenState,
+};
 use yorha_bridge::ToastKind;
 use yorha_shared::{current_release_profile, UpdateStatus};
+
+const MAIN_WINDOW_WIDTH: f32 = 1050.0;
+const MAIN_WINDOW_HEIGHT: f32 = 550.0;
 
 #[derive(Clone, Debug, HotValue)]
 pub enum MainToastKind {
@@ -54,16 +62,47 @@ pub struct MainScreen {
     state: Entity<AppState>,
     last_version_click: Option<Instant>,
     opened_update_splash: bool,
+    _bounds_subscription: Subscription,
+    last_saved_screen_state: Option<ScreenState>,
+    screen_state_save_task: Option<Task<()>>,
 }
 
 impl MainScreen {
-    pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
+        let initial_screen_state = capture_screen_state(window, cx);
+        let bounds_sub = cx.observe_window_bounds(window, |this, window, cx| {
+            this.schedule_screen_state_save(window, cx);
+        });
         Self {
             state,
             last_version_click: None,
             opened_update_splash: false,
+            _bounds_subscription: bounds_sub,
+            last_saved_screen_state: initial_screen_state,
+            screen_state_save_task: None,
         }
+    }
+
+    fn schedule_screen_state_save(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(captured) = capture_screen_state(window, cx) else {
+            return;
+        };
+        if self.last_saved_screen_state.as_ref() == Some(&captured) {
+            return;
+        }
+        self.last_saved_screen_state = Some(captured.clone());
+        self.screen_state_save_task = Some(cx.spawn(async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(250))
+                .await;
+            let _ = cx
+                .background_executor()
+                .spawn(async move {
+                    let _ = save_screen_state(&captured);
+                })
+                .await;
+        }));
     }
 
     fn handle_version_click(&mut self, cx: &mut Context<Self>) {
@@ -90,12 +129,124 @@ impl MainScreen {
     }
 }
 
+pub fn capture_screen_state(window: &Window, cx: &App) -> Option<ScreenState> {
+    let bounds = window.window_bounds().get_bounds();
+    let x = f32::from(bounds.origin.x);
+    let y = f32::from(bounds.origin.y);
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+
+    // Skip invalid or Windows minimized sentinel coordinates (e.g. -32000)
+    if !x.is_finite()
+        || !y.is_finite()
+        || width <= 0.0
+        || height <= 0.0
+        || x <= -30_000.0
+        || y <= -30_000.0
+    {
+        return None;
+    }
+
+    let display = window.display(cx);
+    let display_uuid = display
+        .as_ref()
+        .and_then(|d| d.uuid().ok())
+        .map(|u| u.to_string());
+    let display_id = display.as_ref().map(|d| u32::from(d.id()));
+    let display_bounds = display.as_ref().map(|d| {
+        let db = d.bounds();
+        DisplayBounds {
+            x: f32::from(db.origin.x),
+            y: f32::from(db.origin.y),
+            width: f32::from(db.size.width),
+            height: f32::from(db.size.height),
+        }
+    });
+
+    Some(ScreenState {
+        x,
+        y,
+        width,
+        height,
+        display_uuid,
+        display_id,
+        display_bounds,
+    })
+}
+
+pub fn save_screen_state_now(window: &Window, cx: &App) {
+    if let Some(ss) = capture_screen_state(window, cx) {
+        let _ = save_screen_state(&ss);
+    }
+}
+
+pub fn resolve_saved_display(cx: &App) -> Option<Rc<dyn PlatformDisplay>> {
+    let saved = load_screen_state()?;
+    find_matching_display(&saved, &cx.displays())
+}
+
+fn find_matching_display(
+    saved: &ScreenState,
+    displays: &[Rc<dyn PlatformDisplay>],
+) -> Option<Rc<dyn PlatformDisplay>> {
+    if let Some(target_uuid) = saved.display_uuid.as_deref() {
+        if let Some(d) = displays
+            .iter()
+            .find(|d| d.uuid().ok().map(|u| u.to_string()).as_deref() == Some(target_uuid))
+        {
+            return Some(d.clone());
+        }
+    }
+    if let Some(target_id) = saved.display_id {
+        if let Some(d) = displays.iter().find(|d| u32::from(d.id()) == target_id) {
+            return Some(d.clone());
+        }
+    }
+    if let Some(target_bounds) = &saved.display_bounds {
+        if let Some(d) = displays.iter().find(|d| {
+            let db = d.bounds();
+            (f32::from(db.origin.x) - target_bounds.x).abs() <= 2.0
+                && (f32::from(db.origin.y) - target_bounds.y).abs() <= 2.0
+                && (f32::from(db.size.width) - target_bounds.width).abs() <= 2.0
+                && (f32::from(db.size.height) - target_bounds.height).abs() <= 2.0
+        }) {
+            return Some(d.clone());
+        }
+    }
+    None
+}
+
+fn restore_main_window_placement(cx: &App) -> (Option<DisplayId>, WindowBounds) {
+    let win_size = size(px(MAIN_WINDOW_WIDTH), px(MAIN_WINDOW_HEIGHT));
+    if let Some(saved) = load_screen_state() {
+        let displays = cx.displays();
+        if let Some(display) = find_matching_display(&saved, &displays) {
+            let db = display.bounds();
+            let dx = f32::from(db.origin.x);
+            let dy = f32::from(db.origin.y);
+            let dw = f32::from(db.size.width);
+            let dh = f32::from(db.size.height);
+
+            let max_x = (dx + dw - MAIN_WINDOW_WIDTH).max(dx);
+            let max_y = (dy + dh - MAIN_WINDOW_HEIGHT).max(dy);
+            let clamped_x = saved.x.clamp(dx, max_x);
+            let clamped_y = saved.y.clamp(dy, max_y);
+
+            let bounds = Bounds::new(point(px(clamped_x), px(clamped_y)), win_size);
+            return (Some(display.id()), WindowBounds::Windowed(bounds));
+        }
+    }
+    (None, WindowBounds::centered(win_size, cx))
+}
+
 pub fn close_main_window_when_saved(
     state: Entity<AppState>,
     window: &mut Window,
     quit_after: bool,
     cx: &mut gpui::App,
 ) {
+    save_screen_state_now(window, cx);
+
     if !state.read(cx).has_pending_config_save() {
         window.remove_window();
         if quit_after {
@@ -137,10 +288,11 @@ pub fn close_main_window_when_saved(
 }
 
 pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
-    let bounds = WindowBounds::centered(size(px(1050.0), px(550.0)), cx);
+    let (display_id, bounds) = restore_main_window_placement(cx);
     let _ = cx.open_window(
         WindowOptions {
             window_bounds: Some(bounds),
+            display_id,
             is_resizable: false,
             titlebar: Some(TitlebarOptions {
                 title: Some(current_release_profile().app_name.into()),
@@ -153,13 +305,14 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             apply_window_icon(window);
             let st_close = state.clone();
             window.on_window_should_close(cx, move |win, cx| {
+                save_screen_state_now(win, cx);
                 if !st_close.read(cx).has_pending_config_save() {
                     return true;
                 }
                 close_main_window_when_saved(st_close.clone(), win, false, cx);
                 false
             });
-            cx.new(|cx| MainScreen::new(state, cx))
+            cx.new(|cx| MainScreen::new(state, window, cx))
         },
     );
 }

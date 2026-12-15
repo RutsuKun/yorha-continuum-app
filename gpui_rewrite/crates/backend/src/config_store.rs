@@ -3,6 +3,7 @@ use crate::platform::{app_data_dir, app_data_root};
 #[cfg(not(target_os = "windows"))]
 use crate::platform::home_dir;
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use std::sync::Mutex;
 use yorha_shared::{current_release_profile, AppConfig};
 
 static CONFIG_SAVE_LOCK: Mutex<()> = Mutex::new(());
+static SCREEN_STATE_SAVE_LOCK: Mutex<()> = Mutex::new(());
 static PENDING_CONFIG_SAVES: AtomicUsize = AtomicUsize::new(0);
 
 struct PendingSaveGuard;
@@ -39,6 +41,7 @@ pub fn wait_for_pending_config_saves() {
 }
 
 pub const CONFIG_FILE_NAME: &str = "config.json";
+pub const SCREEN_STATE_FILE_NAME: &str = "screen-state.json";
 pub const LEGACY_APP_FOLDER: &str = "nao-app";
 pub const LEGACY_CONFIG_FILE_NAME: &str = "nier-automata-config.json";
 pub const LEGACY_MODS_FOLDER: &str = "mods";
@@ -64,6 +67,34 @@ pub fn cache_dir() -> PathBuf {
 
 pub fn auth_storage_path() -> PathBuf {
     app_data_dir().join("auth-session.json")
+}
+
+pub fn screen_state_path() -> PathBuf {
+    app_data_dir().join(SCREEN_STATE_FILE_NAME)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenState {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_uuid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_bounds: Option<DisplayBounds>,
 }
 
 /// Checks whether first-time pre-configuration or legacy migration is needed before startup.
@@ -222,6 +253,36 @@ pub fn save_config(config: &AppConfig) -> Result<()> {
     }
     if fs::rename(&tmp_path, &path).is_err() {
         // Fallback if target is transiently locked on Windows
+        let _ = fs::remove_file(&tmp_path);
+        fs::write(&path, &json)?;
+    }
+    Ok(())
+}
+
+pub fn load_screen_state() -> Option<ScreenState> {
+    let path = screen_state_path();
+    let text = fs::read_to_string(&path).ok()?;
+    serde_json::from_str::<ScreenState>(&text).ok()
+}
+
+pub fn save_screen_state(state: &ScreenState) -> Result<()> {
+    let _lock = SCREEN_STATE_SAVE_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+
+    let path = screen_state_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_string_pretty(state)?;
+
+    let tmp_path = path.with_extension("json.tmp");
+    {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(json.as_bytes())?;
+        let _ = file.sync_all();
+    }
+    if fs::rename(&tmp_path, &path).is_err() {
         let _ = fs::remove_file(&tmp_path);
         fs::write(&path, &json)?;
     }

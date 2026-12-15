@@ -1,6 +1,6 @@
 use crate::assets::{apply_window_icon, restore_and_focus_window};
 use crate::hot_bridge::{UiCallback, UiSlots};
-use crate::screens::main_screen::open_main_window;
+use crate::screens::main_screen::{open_main_window, resolve_saved_display};
 use crate::state::AppState;
 use crate::theme;
 use gpui::{
@@ -118,10 +118,23 @@ pub fn open_splash_window(state: Entity<AppState>, trigger_check: bool, cx: &mut
         (size(px(400.0), px(300.0)), profile.app_name)
     };
 
-    let bounds = WindowBounds::centered(win_size, cx);
+    let (display_id, bounds) = if let Some(display) = resolve_saved_display(cx) {
+        let center = display.bounds().center();
+        let origin = gpui::point(
+            center.x - win_size.width / 2.0,
+            center.y - win_size.height / 2.0,
+        );
+        (
+            Some(display.id()),
+            WindowBounds::Windowed(gpui::Bounds::new(origin, win_size)),
+        )
+    } else {
+        (None, WindowBounds::centered(win_size, cx))
+    };
     let _ = cx.open_window(
         WindowOptions {
             window_bounds: Some(bounds),
+            display_id,
             is_resizable: false,
             titlebar: Some(TitlebarOptions {
                 title: Some(title.into()),
