@@ -420,7 +420,17 @@ impl AppState {
                 synced_user_id,
             } => {
                 let prev_synced = self.synced_user_id.clone();
+                let was_logged_in = self.auth_user.is_some();
                 self.auth_user = user;
+                if !was_logged_in && self.auth_user.is_some() {
+                    // Login finished in the browser: bring the app window back to front.
+                    cx.defer(|cx| {
+                        cx.activate(true);
+                        for handle in cx.windows() {
+                            let _ = handle.update(cx, |_, window, _| window.activate_window());
+                        }
+                    });
+                }
                 self.access_token = access_token;
                 if synced_user_id.is_some() {
                     self.synced_user_id = synced_user_id;

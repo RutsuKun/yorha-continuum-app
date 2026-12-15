@@ -11,6 +11,8 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::Url;
@@ -433,17 +435,8 @@ impl HttpApiClient {
         let app_id = logto_app_id();
 
         if flow == AuthFlow::SignOut {
+            // Local sign-out only: no Logto end-session page is opened.
             self.clear_auth_session();
-            let post_logout = std::env::var("LOGTO_POST_LOGOUT_URI")
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-                .unwrap_or_else(|| LOGTO_POST_LOGOUT_URI.to_string());
-            let mut logout_url = Url::parse(&format!("{endpoint}/oidc/session/end"))?;
-            logout_url
-                .query_pairs_mut()
-                .append_pair("client_id", &app_id)
-                .append_pair("post_logout_redirect_uri", &post_logout);
-            let _ = open::that(logout_url.as_str());
             return Ok(None);
         }
 
@@ -457,12 +450,27 @@ impl HttpApiClient {
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| LOGTO_REDIRECT_URI.to_string());
 
-        let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
-            anyhow!(
-                "Failed to bind Logto callback listener on 127.0.0.1:{port} ({e}). \
-                 Make sure port {port} is not in use."
-            )
-        })?;
+        // Cancel any abandoned login attempt still holding the callback port.
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Some(prev) = ACTIVE_AUTH_CANCEL.lock().unwrap().replace(cancel.clone()) {
+            prev.store(true, Ordering::SeqCst);
+        }
+        let bind_deadline = Instant::now() + Duration::from_secs(3);
+        let listener = loop {
+            match TcpListener::bind(("127.0.0.1", port)) {
+                Ok(l) => break l,
+                Err(e) if Instant::now() < bind_deadline => {
+                    let _ = e;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                Err(e) => {
+                    return Err(anyhow!(
+                        "Failed to bind Logto callback listener on 127.0.0.1:{port} ({e}). \
+                         Another program is using port {port}."
+                    ));
+                }
+            }
+        };
 
         // Generate PKCE code_verifier & S256 code_challenge
         let mut verifier_bytes = [0u8; 32];
@@ -485,21 +493,17 @@ impl HttpApiClient {
                 .append_pair("scope", scopes)
                 .append_pair("code_challenge", &code_challenge)
                 .append_pair("code_challenge_method", "S256")
-                .append_pair("state", &state);
+                .append_pair("state", &state)
+                // Always force login; `consent` is required for Logto to issue a refresh_token.
+                .append_pair("prompt", "login consent");
             match flow {
                 AuthFlow::SignInDiscord => {
-                    q.append_pair("direct_sign_in", "social:discord")
-                        .append_pair("prompt", "consent");
+                    q.append_pair("direct_sign_in", "social:discord");
                 }
                 AuthFlow::ReAuth => {
-                    // Logto only issues a refresh_token when `consent` is in the prompt.
-                    q.append_pair("prompt", "login consent")
-                        .append_pair("max_age", "600");
+                    q.append_pair("max_age", "600");
                 }
-                _ => {
-                    // Required by Logto for `offline_access` to yield a refresh_token.
-                    q.append_pair("prompt", "consent");
-                }
+                _ => {}
             }
         }
 
@@ -507,7 +511,7 @@ impl HttpApiClient {
         open::that(auth_url.as_str())?;
 
         // Wait for loopback callback (up to 3 minutes)
-        let code = tokio::task::spawn_blocking(move || wait_for_oauth_code(listener, &state))
+        let code = tokio::task::spawn_blocking(move || wait_for_oauth_code(listener, &state, &cancel))
             .await??;
 
         // Exchange authorization code for tokens
@@ -738,10 +742,32 @@ impl Default for HttpApiClient {
     }
 }
 
-fn wait_for_oauth_code(listener: TcpListener, expected_state: &str) -> Result<String> {
-    listener.set_nonblocking(false)?;
-    for incoming in listener.incoming() {
-        let mut stream = incoming?;
+static ACTIVE_AUTH_CANCEL: std::sync::Mutex<Option<Arc<AtomicBool>>> = std::sync::Mutex::new(None);
+
+fn wait_for_oauth_code(
+    listener: TcpListener,
+    expected_state: &str,
+    cancel: &AtomicBool,
+) -> Result<String> {
+    listener.set_nonblocking(true)?;
+    let deadline = Instant::now() + Duration::from_secs(180);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(anyhow!("Login cancelled"));
+        }
+        if Instant::now() >= deadline {
+            return Err(anyhow!("Login timed out"));
+        }
+        let mut stream = match listener.accept() {
+            Ok((s, _)) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        stream.set_nonblocking(false)?;
+        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         let mut buf = [0u8; 4096];
         let n = stream.read(&mut buf)?;
         let request = String::from_utf8_lossy(&buf[..n]);
@@ -770,7 +796,7 @@ fn wait_for_oauth_code(listener: TcpListener, expected_state: &str) -> Result<St
         }
 
         let html = if error.is_none() && code.is_some() {
-            "<html><body style='background:#4e4b42;color:#cdc8b0;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>Authentication Complete</h2><p>You can close this tab and return to YoRHa: Continuum.</p></body></html>"
+            "<html><body style='background:#4e4b42;color:#cdc8b0;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>Authentication Complete</h2><p>You can close this tab and return to YoRHa: Continuum.</p><script>setTimeout(function(){window.open('','_self');window.close();},300);</script></body></html>"
         } else {
             "<html><body style='background:#4e4b42;color:#cdc8b0;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>Authentication Failed</h2><p>Please return to YoRHa: Continuum and try again.</p></body></html>"
         };
@@ -790,8 +816,6 @@ fn wait_for_oauth_code(listener: TcpListener, expected_state: &str) -> Result<St
         }
         return code.ok_or_else(|| anyhow!("Missing OAuth authorization code"));
     }
-
-    Err(anyhow!("OAuth callback listener closed before receiving code"))
 }
 
 /// Safe ZIP extraction matching `src/main/ipc/registerIpc.ts` (`fs:extractZip`):
