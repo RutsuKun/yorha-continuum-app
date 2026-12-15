@@ -101,7 +101,11 @@ pub fn current_channel() -> String {
             return ch.to_string();
         }
     }
-    "stable".to_string()
+    if cfg!(debug_assertions) {
+        "dev".to_string()
+    } else {
+        "stable".to_string()
+    }
 }
 
 pub fn all_release_profiles() -> Vec<ReleaseProfile> {

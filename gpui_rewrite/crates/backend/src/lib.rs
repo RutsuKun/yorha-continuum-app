@@ -1,3 +1,4 @@
+pub mod auth_store;
 pub mod config_store;
 pub mod desktop_shortcut;
 pub mod discord_ipc;

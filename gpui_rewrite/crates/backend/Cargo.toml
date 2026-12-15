@@ -31,5 +31,12 @@ thiserror.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui-updater-sparkle.workspace = true
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }

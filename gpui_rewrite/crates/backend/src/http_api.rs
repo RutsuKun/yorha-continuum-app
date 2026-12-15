@@ -1,4 +1,4 @@
-use crate::config_store::auth_storage_path;
+use crate::auth_store;
 use crate::logging::log_backend;
 use anyhow::{anyhow, Result};
 use base64::Engine;
@@ -417,22 +417,15 @@ impl HttpApiClient {
     // ─── Logto OAuth2 PKCE & My Account API ─────────────────────────────────
 
     pub fn load_auth_session(&self) -> Option<StoredAuthSession> {
-        let path = auth_storage_path();
-        let text = fs::read_to_string(path).ok()?;
-        serde_json::from_str(&text).ok()
+        auth_store::load_auth_session()
     }
 
     pub fn save_auth_session(&self, session: &StoredAuthSession) -> Result<()> {
-        let path = auth_storage_path();
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, serde_json::to_string_pretty(session)?)?;
-        Ok(())
+        auth_store::save_auth_session(session)
     }
 
     pub fn clear_auth_session(&self) {
-        let _ = fs::remove_file(auth_storage_path());
+        auth_store::clear_auth_session();
     }
 
     pub async fn run_logto_auth_flow(&self, flow: AuthFlow) -> Result<Option<StoredAuthSession>> {

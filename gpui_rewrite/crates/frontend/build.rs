@@ -13,7 +13,15 @@ fn main() {
 fn embed_windows_icon() {
     use std::path::PathBuf;
 
-    let channel = std::env::var("APP_RELEASE_CHANNEL").unwrap_or_else(|_| "stable".to_string());
+    let default_channel = if std::env::var("PROFILE").as_deref() == Ok("debug") {
+        "dev"
+    } else {
+        "stable"
+    };
+    let channel = std::env::var("APP_RELEASE_CHANNEL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| default_channel.to_string());
     let icon_dir = match channel.as_str() {
         "beta" => "icons-beta",
         "dev" => "icons-dev",
