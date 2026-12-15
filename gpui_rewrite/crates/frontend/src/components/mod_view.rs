@@ -1028,7 +1028,9 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
         .flex()
         .items_center()
         .gap_2()
-        .when(props.primary_disabled, |el| el.opacity(0.55))
+        .when(props.primary_disabled && !props.is_busy, |el| {
+            el.opacity(0.55)
+        })
         .when(!props.primary_disabled, |el| {
             el.cursor_pointer()
                 .on_hover(move |is_hovered, window, cx| {

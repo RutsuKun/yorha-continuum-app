@@ -51,6 +51,7 @@ pub enum ActiveModal {
 pub struct ModalsProps {
     pub modal: ActiveModal,
     pub hovered_btn: Option<String>,
+    pub close_on_backdrop_click: bool,
 }
 
 #[derive(Clone, Debug, HotAction)]
@@ -287,7 +288,20 @@ pub fn render_modals(
         };
 
         let has_modal = !matches!(modal, ActiveModal::None);
-        (ModalsProps { modal, hovered_btn }, slots, has_modal)
+        let close_on_backdrop_click = match &modal {
+            ActiveModal::None | ActiveModal::Initialization { .. } => false,
+            ActiveModal::WineSelect { .. } | ActiveModal::Info { .. } => true,
+            ActiveModal::Profile(prof) => !prof.is_saving,
+        };
+        (
+            ModalsProps {
+                modal,
+                hovered_btn,
+                close_on_backdrop_click,
+            },
+            slots,
+            has_modal,
+        )
     };
 
     if !has_modal {
@@ -395,6 +409,7 @@ pub fn render_modals_view(
                 body,
                 None,
                 None,
+                props.close_on_backdrop_click,
                 on_action,
             )
             .into_any_element()
@@ -481,6 +496,7 @@ pub fn render_modals_view(
                 list.into_any_element(),
                 Some(footer),
                 Some(ModalAction::CloseWineModal),
+                props.close_on_backdrop_click,
                 on_action,
             )
             .into_any_element()
@@ -668,6 +684,7 @@ pub fn render_modals_view(
                 body,
                 Some(footer),
                 Some(ModalAction::CloseProfileModal),
+                props.close_on_backdrop_click,
                 on_action,
             )
             .into_any_element()
@@ -703,6 +720,7 @@ pub fn render_modals_view(
                 body,
                 Some(footer),
                 Some(ModalAction::CloseInfoModal),
+                props.close_on_backdrop_click,
                 on_action,
             )
             .into_any_element()
@@ -746,6 +764,7 @@ fn hot_modal_shell(
     body: AnyElement,
     footer: Option<AnyElement>,
     close_action: Option<ModalAction>,
+    close_on_backdrop_click: bool,
     on_action: UiCallback<ModalAction>,
 ) -> gpui::Div {
     let title_upper = title.to_uppercase();
@@ -790,7 +809,14 @@ fn hot_modal_shell(
         .gap_3()
         .child(header_left);
 
+    let backdrop_close_action = if close_on_backdrop_click {
+        close_action.clone()
+    } else {
+        None
+    };
+
     if let Some(act) = close_action {
+        let cb_close = on_action.clone();
         header = header.child(
             div()
                 .id("modal-close-btn")
@@ -807,7 +833,7 @@ fn hot_modal_shell(
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::nier_dark()))
                 .on_click(move |_, window, cx| {
-                    on_action.emit(act.clone(), window, cx);
+                    cb_close.emit(act.clone(), window, cx);
                 })
                 .child(
                     svg()
@@ -819,12 +845,18 @@ fn hot_modal_shell(
         );
     }
 
+    let cb_backdrop = on_action.clone();
     div()
         .absolute()
         .inset_0()
         .bg(rgba(0x00000099))
         .occlude()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            if let Some(act) = &backdrop_close_action {
+                cb_backdrop.emit(act.clone(), window, cx);
+            }
+            cx.stop_propagation();
+        })
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .flex()
@@ -842,6 +874,7 @@ fn hot_modal_shell(
                 .flex()
                 .flex_col()
                 .shadow_lg()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(header)
                 .child(div().flex_1().p_5().overflow_hidden().child(body))
                 .when_some(footer, |el, f| {

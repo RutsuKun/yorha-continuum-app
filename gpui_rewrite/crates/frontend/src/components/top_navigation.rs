@@ -448,44 +448,54 @@ pub fn render_top_navigation_view(
     if !props.is_macos {
         if props.use_native_windows_controls {
             right_controls = right_controls.child(
-                div()
-                    .h_full()
-                    .flex()
-                    .child(windows_native_control_btn(
-                        "win-native-minimize",
-                        "icons/win-minimize.svg",
-                        nav_fg,
-                        false,
-                        TopNavAction::MinimizeWindow,
-                        on_action.clone(),
-                    ))
-                    .child(windows_native_control_btn(
-                        "win-native-close",
-                        "icons/win-close.svg",
-                        nav_fg,
-                        true,
-                        TopNavAction::CloseWindow,
-                        on_action.clone(),
-                    )),
+                deferred(
+                    div()
+                        .h_full()
+                        .flex()
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(windows_native_control_btn(
+                            "win-native-minimize",
+                            "icons/win-minimize.svg",
+                            nav_fg,
+                            false,
+                            TopNavAction::MinimizeWindow,
+                            on_action.clone(),
+                        ))
+                        .child(windows_native_control_btn(
+                            "win-native-close",
+                            "icons/win-close.svg",
+                            nav_fg,
+                            true,
+                            TopNavAction::CloseWindow,
+                            on_action.clone(),
+                        )),
+                )
+                .with_priority(50),
             );
         } else {
             right_controls = right_controls.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(window_control_btn(
-                        "win-minimize",
-                        "icons/minimize.svg",
-                        TopNavAction::MinimizeWindow,
-                        on_action.clone(),
-                    ))
-                    .child(window_control_btn(
-                        "win-close",
-                        "icons/x.svg",
-                        TopNavAction::CloseWindow,
-                        on_action.clone(),
-                    )),
+                deferred(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(window_control_btn(
+                            "win-minimize",
+                            "icons/minimize.svg",
+                            TopNavAction::MinimizeWindow,
+                            on_action.clone(),
+                        ))
+                        .child(window_control_btn(
+                            "win-close",
+                            "icons/x.svg",
+                            TopNavAction::CloseWindow,
+                            on_action.clone(),
+                        )),
+                )
+                .with_priority(50),
             );
         }
     }
