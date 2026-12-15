@@ -10,8 +10,9 @@ use crate::screens::splash::open_splash_window;
 use crate::state::{AppState, CachedImageState};
 use crate::theme;
 use gpui::{
-    deferred, div, img, prelude::*, px, size, Context, Entity, ImageSource, MouseButton, ObjectFit,
-    Render, Resource, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    deferred, div, img, prelude::*, px, rgba, size, svg, Context, Entity, ImageSource, MouseButton,
+    ObjectFit, Render, Resource, SharedString, TitlebarOptions, Window, WindowBounds,
+    WindowOptions,
 };
 use std::time::{Duration, Instant};
 use yorha_bridge::ToastKind;
@@ -89,7 +90,7 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             titlebar: Some(TitlebarOptions {
                 title: Some(current_release_profile().app_name.into()),
                 appears_transparent: true,
-                traffic_light_position: Some(gpui::point(px(16.0), px(24.0))),
+                traffic_light_position: Some(gpui::point(px(16.0), px(16.0))),
             }),
             ..Default::default()
         },
@@ -228,34 +229,85 @@ impl Render for MainScreen {
             render_browse(self.state.clone(), state)
         };
 
-        // Top-center toast overlay
+        // Top-right YoRHa-styled toast stack
         let mut toast_layer = div()
             .absolute()
-            .top(px(74.0))
-            .left_0()
-            .right_0()
+            .top(px(theme::TOP_NAV_HEIGHT + 12.0))
+            .right(px(20.0))
             .flex()
             .flex_col()
-            .items_center()
+            .items_end()
             .gap_2();
 
         for toast in &state.toasts {
-            let bg = match toast.kind {
-                ToastKind::Success => theme::success_bg(),
-                ToastKind::Error => theme::danger_bg(),
-                ToastKind::Info => theme::nier_dark(),
+            let (border_accent, icon_path) = match toast.kind {
+                ToastKind::Success => (theme::success_bg(), "icons/check.svg"),
+                ToastKind::Error => (theme::danger_bg(), "icons/alert-triangle.svg"),
+                ToastKind::Info => (theme::nier_dark(), "icons/info-circle.svg"),
             };
+            let toast_id = toast.id;
+            let se_dismiss = self.state.clone();
             toast_layer = toast_layer.child(
                 div()
-                    .px_4()
-                    .py_2()
+                    .id(SharedString::from(format!("toast-{toast_id}")))
+                    .min_w(px(240.0))
+                    .max_w(px(380.0))
+                    .px_3()
+                    .py(px(10.0))
                     .rounded(px(10.0))
-                    .bg(bg)
-                    .text_color(theme::white())
-                    .text_xs()
-                    .font_weight(gpui::FontWeight::BOLD)
+                    .bg(theme::nier_light_95())
+                    .border_l(px(4.0))
+                    .border_color(border_accent)
                     .shadow_lg()
-                    .child(toast.message.clone()),
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        div()
+                            .size(px(32.0))
+                            .rounded_full()
+                            .bg(theme::nier_dark())
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                svg()
+                                    .path(icon_path)
+                                    .size(px(20.0))
+                                    .text_color(theme::nier_light()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme::nier_dark())
+                            .child(toast.message.clone()),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("toast-dismiss-{toast_id}")))
+                            .size(px(22.0))
+                            .rounded(px(6.0))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgba(0x4e4b4226)))
+                            .on_click(move |_, _, cx| {
+                                se_dismiss.update(cx, |s, cx| s.dismiss_toast(toast_id, cx));
+                            })
+                            .child(
+                                svg()
+                                    .path("icons/x.svg")
+                                    .size(px(13.0))
+                                    .text_color(theme::nier_dark()),
+                            ),
+                    ),
             );
         }
 
@@ -414,7 +466,9 @@ impl Render for MainScreen {
                 )
             },
             )
-            .when(!state.toasts.is_empty(), |el| el.child(toast_layer))
+            .when(!state.toasts.is_empty(), |el| {
+                el.child(deferred(toast_layer).with_priority(30))
+            })
             .when_some(modal_overlay, |el, modal| {
                 el.child(deferred(modal).with_priority(20))
             })

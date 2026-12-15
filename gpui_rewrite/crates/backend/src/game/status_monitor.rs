@@ -2,28 +2,64 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use parking_lot::Mutex;
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+#[cfg(not(target_os = "windows"))]
+use sysinfo::UpdateKind;
 
 const MONITORED_PROCESSES: &[&str] = &["nams.exe"];
 
 pub fn is_game_opened() -> bool {
     let mut sys = System::new();
-    sys.refresh_processes(ProcessesToUpdate::All, true);
-    for proc in sys.processes().values() {
-        let name = proc.name().to_string_lossy().to_lowercase();
-        let cmd = proc
-            .cmd()
-            .iter()
-            .map(|s| s.to_string_lossy().to_lowercase())
-            .collect::<Vec<_>>()
-            .join(" ");
-        for target in MONITORED_PROCESSES {
-            if name.contains(target) || cmd.contains(target) {
+
+    #[cfg(target_os = "windows")]
+    {
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing(),
+        );
+        for proc in sys.processes().values() {
+            let name = proc.name().to_string_lossy().to_ascii_lowercase();
+            if MONITORED_PROCESSES.iter().any(|target| name == *target) {
                 return true;
             }
         }
+        false
     }
-    false
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        for proc in sys.processes().values() {
+            let name = proc.name().to_string_lossy().to_ascii_lowercase();
+            if MONITORED_PROCESSES.iter().any(|target| name == *target) {
+                return true;
+            }
+            let is_compat_runner = name.contains("wine")
+                || name.contains("proton")
+                || name.contains("crossover")
+                || name.contains("umu");
+            if is_compat_runner {
+                for arg in proc.cmd() {
+                    let arg_lower = arg.to_string_lossy().to_ascii_lowercase();
+                    let basename = arg_lower
+                        .trim_matches(['"', '\''])
+                        .rsplit(['/', '\\'])
+                        .next();
+                    if let Some(base) = basename {
+                        if MONITORED_PROCESSES.iter().any(|target| base == *target) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
 }
 
 pub struct GameStatusMonitor {

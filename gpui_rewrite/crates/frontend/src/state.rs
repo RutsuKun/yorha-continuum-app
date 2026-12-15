@@ -477,6 +477,10 @@ impl AppState {
         let id = self.next_toast_id;
         self.next_toast_id += 1;
         self.toasts.push(ToastItem { id, kind, message });
+        if self.toasts.len() > 4 {
+            let excess = self.toasts.len() - 4;
+            self.toasts.drain(0..excess);
+        }
         cx.notify();
 
         cx.spawn(async move |this, cx| {
@@ -489,6 +493,14 @@ impl AppState {
             });
         })
         .detach();
+    }
+
+    pub fn dismiss_toast(&mut self, id: u64, cx: &mut Context<Self>) {
+        let before = self.toasts.len();
+        self.toasts.retain(|t| t.id != id);
+        if self.toasts.len() != before {
+            cx.notify();
+        }
     }
 
     pub fn has_pending_config_save(&self) -> bool {

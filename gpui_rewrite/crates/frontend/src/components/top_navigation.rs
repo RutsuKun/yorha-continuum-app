@@ -13,6 +13,7 @@ pub fn render_top_navigation(
 ) -> gpui::Div {
     let os = state.bridge.os_type();
     let is_macos = os == OsType::Macos;
+    let use_native_windows_controls = theme::use_native_windows_controls();
     let is_nexus = is_nexus_mods_build();
     let current_tab = state.config.current_tab.clone();
     let current_sub = state.current_sub_tab.clone();
@@ -27,7 +28,7 @@ pub fn render_top_navigation(
     let nav_bg = theme::top_nav_bg();
     let nav_fg = theme::top_nav_fg();
 
-    let mut nav_items = div().flex().items_center().gap(px(12.0)).px(px(12.0));
+    let mut nav_items = div().flex().items_center().gap(px(8.0)).px(px(8.0));
 
     if is_ranked_sub {
         // Back button to Mod view
@@ -178,27 +179,72 @@ pub fn render_top_navigation(
     // Account button / dropdown on right
     let account_section = render_account_area(state_entity.clone(), state, nav_fg);
 
-    // Custom window controls on non-macOS
-    let mut right_controls = div().flex().items_center().gap(px(12.0)).child(account_section);
+    // Window controls on non-macOS: native Windows caption controls on Windows,
+    // custom NieR-styled buttons on other platforms.
+    let mut right_controls = div()
+        .h_full()
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .child(account_section);
     if !is_macos {
         let se_close = state_entity.clone();
-        right_controls = right_controls.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(window_control_btn("win-minimize", "icons/minimize.svg", |_, window, _| {
-                    window.minimize_window();
-                }))
-                .child(window_control_btn("win-close", "icons/x.svg", move |_, window, cx| {
-                    crate::screens::main_screen::close_main_window_when_saved(
-                        se_close.clone(),
-                        window,
+        if use_native_windows_controls {
+            right_controls = right_controls.child(
+                div()
+                    .h_full()
+                    .flex()
+                    .child(windows_native_control_btn(
+                        "win-native-minimize",
+                        "icons/win-minimize.svg",
+                        nav_fg,
+                        false,
+                        |_, window, _| {
+                            window.minimize_window();
+                        },
+                    ))
+                    .child(windows_native_control_btn(
+                        "win-native-close",
+                        "icons/win-close.svg",
+                        nav_fg,
                         true,
-                        cx,
-                    );
-                })),
-        );
+                        move |_, window, cx| {
+                            crate::screens::main_screen::close_main_window_when_saved(
+                                se_close.clone(),
+                                window,
+                                true,
+                                cx,
+                            );
+                        },
+                    )),
+            );
+        } else {
+            right_controls = right_controls.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(window_control_btn(
+                        "win-minimize",
+                        "icons/minimize.svg",
+                        |_, window, _| {
+                            window.minimize_window();
+                        },
+                    ))
+                    .child(window_control_btn(
+                        "win-close",
+                        "icons/x.svg",
+                        move |_, window, cx| {
+                            crate::screens::main_screen::close_main_window_when_saved(
+                                se_close.clone(),
+                                window,
+                                true,
+                                cx,
+                            );
+                        },
+                    )),
+            );
+        }
     }
 
     div()
@@ -210,13 +256,13 @@ pub fn render_top_navigation(
         } else {
             10.0
         }))
-        .pr(px(14.0))
+        .pr(px(if use_native_windows_controls { 0.0 } else { 14.0 }))
         .flex()
         .items_center()
         .relative()
         .child(
             div()
-                .w(px(40.0))
+                .w(px(32.0))
                 .h_full()
                 .flex()
                 .items_center()
@@ -226,8 +272,8 @@ pub fn render_top_navigation(
                 .child(
                     svg()
                         .path("app-icon.svg")
-                        .w(px(36.0))
-                        .h(px(42.0))
+                        .w(px(26.0))
+                        .h(px(30.0))
                         .text_color(theme::nier_light()),
                 ),
         )
@@ -269,9 +315,9 @@ fn nav_btn(
     let se_hover = state_entity.clone();
     div()
         .id(SharedString::from(id))
-        .h(px(40.0))
-        .px(px(14.0))
-        .rounded(px(20.0))
+        .h(px(32.0))
+        .px(px(12.0))
+        .rounded(px(16.0))
         .bg(effective_bg)
         .text_color(effective_fg)
         .text_sm()
@@ -279,7 +325,7 @@ fn nav_btn(
         .cursor_pointer()
         .flex()
         .items_center()
-        .gap(px(8.0))
+        .gap(px(6.0))
         .on_hover(move |is_hovered, _, cx| {
             se_hover.update(cx, |s, cx| {
                 if *is_hovered {
@@ -297,7 +343,7 @@ fn nav_btn(
         .child(
             svg()
                 .path(icon_path)
-                .size(px(20.0))
+                .size(px(16.0))
                 .flex_shrink_0()
                 .text_color(effective_fg),
         )
@@ -312,8 +358,8 @@ fn nav_back_btn(
     div()
         .id(SharedString::from(id))
         .group(id)
-        .w(px(40.0))
-        .h(px(40.0))
+        .w(px(32.0))
+        .h(px(32.0))
         .rounded_full()
         .border_2()
         .border_color(fg)
@@ -326,9 +372,50 @@ fn nav_back_btn(
         .child(
             svg()
                 .path("icons/chevron-left.svg")
-                .size(px(20.0))
+                .size(px(16.0))
                 .text_color(fg)
                 .group_hover(id, |s| s.text_color(theme::nier_dark())),
+        )
+}
+
+fn windows_native_control_btn(
+    id: &'static str,
+    icon_path: &'static str,
+    fg: Hsla,
+    is_close: bool,
+    on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let hover_bg: Hsla = if is_close {
+        gpui::rgba(0xc42b1cff).into()
+    } else {
+        gpui::rgba(0xffffff1a).into()
+    };
+    let active_bg: Hsla = if is_close {
+        gpui::rgba(0xb22719ff).into()
+    } else {
+        gpui::rgba(0xffffff10).into()
+    };
+
+    div()
+        .id(SharedString::from(id))
+        .group(id)
+        .w(px(46.0))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_default()
+        .hover(move |s| s.bg(hover_bg))
+        .active(move |s| s.bg(active_bg))
+        .on_click(on_click)
+        .child(
+            svg()
+                .path(icon_path)
+                .size(px(10.0))
+                .text_color(fg)
+                .when(is_close, |el| {
+                    el.group_hover(id, |s| s.text_color(theme::white()))
+                }),
         )
 }
 
@@ -431,8 +518,8 @@ fn render_account_area(
             div()
                 .id("nav-login-btn")
                 .group("nav-login-btn")
-                .w(px(48.0))
-                .h(px(40.0))
+                .w(px(40.0))
+                .h(px(32.0))
                 .rounded_full()
                 .bg(theme::nier_light())
                 .flex()
@@ -446,7 +533,7 @@ fn render_account_area(
                 .child(
                     svg()
                         .path("icons/key.svg")
-                        .size(px(18.0))
+                        .size(px(16.0))
                         .text_color(theme::nier_dark())
                         .group_hover("nav-login-btn", |s| s.text_color(theme::nier_light())),
                 ),
@@ -482,7 +569,7 @@ fn render_account_area(
     let initials: String = display_name.chars().take(2).collect::<String>().to_uppercase();
 
     let avatar_inner = div()
-        .size(px(36.0))
+        .size(px(28.0))
         .rounded_full()
         .overflow_hidden()
         .bg(theme::nier_dark())
@@ -526,7 +613,7 @@ fn render_account_area(
 
     let mut avatar_wrapper = div()
         .relative()
-        .size(px(36.0))
+        .size(px(28.0))
         .flex_shrink_0()
         .child(avatar_inner);
 
@@ -536,14 +623,19 @@ fn render_account_area(
                 .absolute()
                 .right(px(-1.0))
                 .bottom(px(-1.0))
-                .size(px(16.0))
+                .size(px(13.0))
                 .rounded_full()
                 .bg(badge_bg)
                 .shadow_sm()
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(svg().path(badge_icon).size(px(11.0)).text_color(badge_fg)),
+                .child(
+                    svg()
+                        .path(badge_icon)
+                        .size(px(9.0))
+                        .text_color(badge_fg),
+                ),
         );
     }
 
@@ -564,10 +656,10 @@ fn render_account_area(
     let mut container = div().relative().child(
         div()
             .id("nav-account-trigger")
-            .h(px(40.0))
+            .h(px(32.0))
             .pl_0()
-            .pr(px(14.0))
-            .rounded(px(20.0))
+            .pr(px(12.0))
+            .rounded(px(16.0))
             .bg(account_bg)
             .border_2()
             .border_color(fg)
@@ -577,7 +669,7 @@ fn render_account_area(
             .cursor_pointer()
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(6.0))
             .on_hover(move |is_hovered, _, cx| {
                 se_hover.update(cx, |s, cx| {
                     if *is_hovered {
@@ -608,7 +700,7 @@ fn render_account_area(
         let mut menu = div()
             .id("nav-account-dropdown")
             .absolute()
-            .top(px(46.0))
+            .top(px(38.0))
             .right_0()
             .w(px(230.0))
             .rounded(px(12.0))

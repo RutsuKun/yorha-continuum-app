@@ -40,6 +40,10 @@ const ICON_MINIMIZE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width=
 
 const ICON_X: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>"##;
 
+const ICON_WIN_MINIMIZE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#ffffff" stroke-width="1"><path d="M0 5h10"/></svg>"##;
+
+const ICON_WIN_CLOSE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#ffffff" stroke-width="1"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/></svg>"##;
+
 const ICON_CODE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8l-4 4l4 4"/><path d="M17 8l4 4l-4 4"/><path d="M14 4l-4 16"/></svg>"##;
 
 const ICON_CROWN_FILLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#ffffff"><path d="M19 19h-14c-.5 0 -.9 -.3 -1 -.8l-2 -10c0 -.4 .1 -.8 .5 -1.1c.4 -.2 .8 -.2 1.1 0l4.1 3.3l3.4 -5.1c.4 -.6 1.3 -.6 1.7 0l3.4 5.1l4.1 -3.3c.3 -.3 .8 -.3 1.1 0c.4 .2 .5 .6 .5 1.1l-2 10c0 .5 -.5 .8 -1 .8z"/></svg>"##;
@@ -169,6 +173,8 @@ impl AssetSource for EmbeddedAssets {
             "icons/key.svg" => Some(Cow::Borrowed(ICON_KEY)),
             "icons/minimize.svg" => Some(Cow::Borrowed(ICON_MINIMIZE)),
             "icons/x.svg" => Some(Cow::Borrowed(ICON_X)),
+            "icons/win-minimize.svg" => Some(Cow::Borrowed(ICON_WIN_MINIMIZE)),
+            "icons/win-close.svg" => Some(Cow::Borrowed(ICON_WIN_CLOSE)),
             "icons/code.svg" => Some(Cow::Borrowed(ICON_CODE)),
             "icons/crown.svg" => Some(Cow::Borrowed(ICON_CROWN_FILLED)),
             "icons/shield.svg" => Some(Cow::Borrowed(ICON_SHIELD_FILLED)),
@@ -245,6 +251,8 @@ impl AssetSource for EmbeddedAssets {
             "icons/key.svg".into(),
             "icons/minimize.svg".into(),
             "icons/x.svg".into(),
+            "icons/win-minimize.svg".into(),
+            "icons/win-close.svg".into(),
             "icons/code.svg".into(),
             "icons/crown.svg".into(),
             "icons/shield.svg".into(),
