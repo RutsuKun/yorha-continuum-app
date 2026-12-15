@@ -182,29 +182,40 @@ impl BackendUpdater {
             .flatten()
             .or(nexus.file_group_id);
 
+        let Some(target_group_id) = group_id else {
+            *self.cached_nexus_update.lock() = None;
+            return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
+        };
+
+        let current_ver = profile.effective_version();
         let query = r#"
-            query CheckNexusModFileUpdate($gameId: ID!, $modId: ID!) {
-                modFiles(modId: $modId, gameId: $gameId) {
+            query CheckNexusModFileUpdate($gameIdStr: ID!, $modIdStr: ID!) {
+                modFiles(gameId: $gameIdStr, modId: $modIdStr) {
                     fileId
+                    groupId
+                    modUid
+                    sqid
+                    name
                     version
                     category
-                    primary
+                    changelogText
                     date
                     description
-                    changelogText
-                    mod { uid }
+                    primary
                 }
             }
         "#;
 
         let client = reqwest::Client::new();
+        let ua = format!("{}/{}", profile.artifact_prefix, current_ver);
         let resp = client
             .post(NEXUS_GRAPHQL_ENDPOINT)
+            .header("User-Agent", ua)
             .json(&json!({
                 "query": query,
                 "variables": {
-                    "gameId": nexus.game_id.to_string(),
-                    "modId": nexus.mod_id.to_string(),
+                    "gameIdStr": nexus.game_id.to_string(),
+                    "modIdStr": nexus.mod_id.to_string(),
                 }
             }))
             .send()
@@ -215,9 +226,19 @@ impl BackendUpdater {
         let Ok(resp) = resp else {
             return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
         };
+        if !resp.status().is_success() {
+            return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
+        }
         let Ok(body) = resp.json::<Value>().await else {
             return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
         };
+        if body
+            .get("errors")
+            .and_then(|e| e.as_array())
+            .is_some_and(|arr| !arr.is_empty())
+        {
+            return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
+        }
 
         let files = body
             .pointer("/data/modFiles")
@@ -225,60 +246,45 @@ impl BackendUpdater {
             .cloned()
             .unwrap_or_default();
 
-        let current_ver = profile.effective_version();
-        let mut best: Option<(String, Option<String>)> = None;
+        let latest_file = select_latest_nexus_file_in_group(
+            &files,
+            target_group_id,
+            nexus.mod_uid.as_deref(),
+        );
 
-        for f in files {
-            let category = f.get("category").and_then(|v| v.as_str()).unwrap_or("");
-            if category == "ARCHIVED" || category == "OLD_VERSION" {
-                continue;
-            }
-            if let Some(expected_uid) = &nexus.mod_uid {
-                if let Some(uid) = f.pointer("/mod/uid").and_then(|v| v.as_str()) {
-                    if uid != expected_uid {
-                        continue;
-                    }
-                }
-            }
-            let _ = group_id;
-            if let Some(ver) = f.get("version").and_then(|v| v.as_str()) {
-                if is_version_newer(ver, &current_ver) {
-                    let notes = f
-                        .get("changelogText")
-                        .and_then(|v| v.as_array())
-                        .map(|arr| {
-                            arr.iter()
-                                .filter_map(|x| x.as_str())
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        })
-                        .or_else(|| {
-                            f.get("description")
-                                .and_then(|v| v.as_str())
-                                .map(|s| s.to_string())
-                        });
-                    best = Some((ver.to_string(), notes));
-                    break;
-                }
-            }
+        let Some(latest_file) = latest_file else {
+            *self.cached_nexus_update.lock() = None;
+            return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
+        };
+
+        let Some(latest_ver) = latest_file
+            .get("version")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            *self.cached_nexus_update.lock() = None;
+            return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
+        };
+
+        if !is_version_newer(latest_ver, &current_ver) {
+            *self.cached_nexus_update.lock() = None;
+            return UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None);
         }
 
-        if let Some((version, notes)) = best {
-            let info = UpdateInfo {
-                version,
-                notes,
-                mandatory: true,
-                package_type: None,
-                update_action: Some(UpdateAction::Nexus),
-                store_url: Some(nexus.mod_page_url.clone()),
-                store_fallback_url: Some(nexus.mod_page_url),
-                store_name: Some("Nexus Mods".to_string()),
-            };
-            *self.cached_nexus_update.lock() = Some(info.clone());
-            UpdaterBackendEvent::Status(UpdateStatus::Available, Some(info), None)
-        } else {
-            UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None)
-        }
+        let notes = format_nexus_file_changelog(latest_file);
+        let info = UpdateInfo {
+            version: latest_ver.to_string(),
+            notes: Some(notes),
+            mandatory: true,
+            package_type: None,
+            update_action: Some(UpdateAction::Nexus),
+            store_url: Some(nexus.mod_page_url.clone()),
+            store_fallback_url: Some(nexus.mod_page_url),
+            store_name: Some("Nexus Mods".to_string()),
+        };
+        *self.cached_nexus_update.lock() = Some(info.clone());
+        UpdaterBackendEvent::Status(UpdateStatus::Available, Some(info), None)
     }
 
     async fn check_linux_store_update(&self, pkg: LinuxPackageType) -> UpdaterBackendEvent {
@@ -386,24 +392,206 @@ impl Default for BackendUpdater {
     }
 }
 
+fn nexus_category_priority(category: &str) -> u8 {
+    match category {
+        "MAIN" => 4,
+        "UPDATE" => 3,
+        "OPTIONAL" => 2,
+        "MISCELLANEOUS" => 1,
+        _ => 0,
+    }
+}
+
+fn select_latest_nexus_file_in_group<'a>(
+    files: &'a [Value],
+    file_group_id: u64,
+    mod_uid: Option<&str>,
+) -> Option<&'a Value> {
+    let group_files: Vec<&Value> = files
+        .iter()
+        .filter(|file| {
+            let matches_group = file.get("groupId").and_then(|v| v.as_u64()) == Some(file_group_id);
+            let matches_uid = match mod_uid {
+                Some(expected) => file
+                    .get("modUid")
+                    .and_then(|v| v.as_str())
+                    .map(|u| u == expected)
+                    .unwrap_or(true),
+                None => true,
+            };
+            matches_group && matches_uid
+        })
+        .collect();
+
+    if group_files.is_empty() {
+        return None;
+    }
+
+    let active_files: Vec<&Value> = group_files
+        .iter()
+        .copied()
+        .filter(|file| {
+            let cat = file.get("category").and_then(|v| v.as_str()).unwrap_or("");
+            cat != "ARCHIVED" && cat != "OLD_VERSION"
+        })
+        .collect();
+
+    let mut candidates = if !active_files.is_empty() {
+        active_files
+    } else {
+        group_files
+    };
+
+    candidates.sort_by(|a, b| {
+        let cat_a = nexus_category_priority(a.get("category").and_then(|v| v.as_str()).unwrap_or(""));
+        let cat_b = nexus_category_priority(b.get("category").and_then(|v| v.as_str()).unwrap_or(""));
+        cat_b
+            .cmp(&cat_a)
+            .then_with(|| {
+                let prim_a = a.get("primary").and_then(|v| v.as_u64()).unwrap_or(0);
+                let prim_b = b.get("primary").and_then(|v| v.as_u64()).unwrap_or(0);
+                prim_b.cmp(&prim_a)
+            })
+            .then_with(|| {
+                let ver_a = a.get("version").and_then(|v| v.as_str()).unwrap_or("");
+                let ver_b = b.get("version").and_then(|v| v.as_str()).unwrap_or("");
+                compare_versions(ver_b, ver_a)
+            })
+            .then_with(|| {
+                let date_a = a.get("date").and_then(|v| v.as_u64()).unwrap_or(0);
+                let date_b = b.get("date").and_then(|v| v.as_u64()).unwrap_or(0);
+                date_b.cmp(&date_a)
+            })
+    });
+
+    candidates.into_iter().next()
+}
+
+fn format_nexus_file_changelog(file: &Value) -> String {
+    if let Some(arr) = file.get("changelogText").and_then(|v| v.as_array()) {
+        let lines: Vec<&str> = arr
+            .iter()
+            .filter_map(|x| x.as_str().map(str::trim))
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !lines.is_empty() {
+            return lines.join("\n");
+        }
+    }
+
+    if let Some(desc) = file
+        .get("description")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return desc.to_string();
+    }
+
+    "A new version is available on Nexus Mods.".to_string()
+}
+
 pub fn parse_semver_lenient(input: &str) -> Option<Version> {
-    let cleaned = input.trim().trim_start_matches('v');
+    let cleaned = input.trim().trim_start_matches(['v', 'V']);
     if let Ok(v) = Version::parse(cleaned) {
         return Some(v);
     }
-    let parts: Vec<u64> = cleaned
-        .split('.')
-        .filter_map(|p| p.parse::<u64>().ok())
-        .collect();
-    if parts.len() >= 3 {
-        return Some(Version::new(parts[0], parts[1], parts[2]));
+    let parts = parse_numeric_version_parts(cleaned)?;
+    let major = *parts.first()?;
+    let minor = parts.get(1).copied().unwrap_or(0);
+    let patch = parts.get(2).copied().unwrap_or(0);
+    Some(Version::new(major, minor, patch))
+}
+
+fn parse_numeric_version_parts(input: &str) -> Option<Vec<u64>> {
+    let cleaned = input.trim().trim_start_matches(['v', 'V']);
+    let core = cleaned.split(['-', '+']).next().unwrap_or("");
+    if core.is_empty() {
+        return None;
     }
-    None
+    let mut parts = Vec::new();
+    for seg in core.split('.') {
+        let num = seg.parse::<u64>().ok()?;
+        parts.push(num);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts)
+    }
+}
+
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    match (parse_numeric_version_parts(a), parse_numeric_version_parts(b)) {
+        (Some(pa), Some(pb)) => {
+            let max_len = pa.len().max(pb.len());
+            for i in 0..max_len {
+                let va = pa.get(i).copied().unwrap_or(0);
+                let vb = pb.get(i).copied().unwrap_or(0);
+                match va.cmp(&vb) {
+                    std::cmp::Ordering::Equal => continue,
+                    ord => return ord,
+                }
+            }
+            std::cmp::Ordering::Equal
+        }
+        _ => std::cmp::Ordering::Equal,
+    }
 }
 
 pub fn is_version_newer(candidate: &str, current: &str) -> bool {
-    match (parse_semver_lenient(candidate), parse_semver_lenient(current)) {
-        (Some(a), Some(b)) => a > b,
-        _ => candidate.trim() != current.trim(),
+    compare_versions(candidate, current) == std::cmp::Ordering::Greater
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_four_part_versions_accurately() {
+        assert!(!is_version_newer("3.0.0.0", "3.0.0.0"));
+        assert!(!is_version_newer("3.0.0", "3.0.0.0"));
+        assert!(!is_version_newer("2.3.9.1", "3.0.0.0"));
+        assert!(is_version_newer("3.0.0.1", "3.0.0.0"));
+        assert!(is_version_newer("2.3.9.2", "2.3.9.1"));
+        assert!(!is_version_newer("invalid", "3.0.0.0"));
+    }
+
+    #[test]
+    fn selects_only_matching_file_group() {
+        let files = vec![
+            json!({
+                "fileId": 1,
+                "groupId": 9999999,
+                "modUid": "8375186227844",
+                "version": "9.9.9.9",
+                "category": "MAIN",
+                "primary": 1,
+                "date": 200
+            }),
+            json!({
+                "fileId": 2,
+                "groupId": 8567058,
+                "modUid": "8375186227844",
+                "version": "3.0.0.0",
+                "category": "MAIN",
+                "primary": 1,
+                "date": 150
+            }),
+            json!({
+                "fileId": 3,
+                "groupId": 8567058,
+                "modUid": "8375186227844",
+                "version": "2.3.9.1",
+                "category": "OLD_VERSION",
+                "primary": 0,
+                "date": 100
+            }),
+        ];
+
+        let selected = select_latest_nexus_file_in_group(&files, 8567058, Some("8375186227844"))
+            .expect("should match group 8567058");
+        assert_eq!(selected.get("fileId").and_then(|v| v.as_u64()), Some(2));
+        assert_eq!(selected.get("version").and_then(|v| v.as_str()), Some("3.0.0.0"));
     }
 }
