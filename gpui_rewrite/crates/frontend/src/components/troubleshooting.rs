@@ -578,21 +578,19 @@ pub fn render_troubleshooting_view(
                 on_action.clone(),
             ))
             .into_any_element(),
-        div()
-            .id("ts-summary-box")
-            .w_full()
-            .max_h(px(260.0))
-            .overflow_y_scroll()
-            .p_3()
-            .rounded(px(8.0))
-            .bg(theme::pvp_header_bg())
-            .border_1()
-            .border_color(rgba(0x4e4b4266))
-            .text_xs()
-            .line_height(px(18.0))
-            .text_color(theme::nier_light())
-            .child(summary_display)
-            .into_any_element(),
+        ui::nested_scroll_box(
+            "ts-summary-box",
+            260.0,
+            div()
+                .w_full()
+                .p_3()
+                .pr(px(18.0))
+                .text_xs()
+                .line_height(px(18.0))
+                .text_color(theme::nier_light())
+                .child(summary_display)
+                .into_any_element(),
+        ),
     );
 
     // 5. Cache

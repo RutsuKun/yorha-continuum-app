@@ -3,6 +3,7 @@ pub mod library;
 pub mod mod_view;
 pub mod modals;
 pub mod pvp;
+pub mod scrollbar;
 pub mod settings;
 pub mod top_navigation;
 pub mod troubleshooting;

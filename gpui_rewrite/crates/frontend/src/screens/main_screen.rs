@@ -6,7 +6,7 @@ use crate::components::modals::render_modals;
 use crate::components::settings::render_settings;
 use crate::components::top_navigation::render_top_navigation;
 use crate::components::troubleshooting::render_troubleshooting;
-use crate::components::ui::background_image_skeleton;
+use crate::components::ui::{self, background_image_skeleton, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::screens::splash::open_splash_window;
 use crate::state::{AppState, CachedImageState};
@@ -703,13 +703,20 @@ pub fn render_main_screen_view(
                         .into_any_element()
                 } else {
                     div()
-                        .id("main-scroll-container")
                         .relative()
                         .size_full()
-                        .px(px(30.0))
-                        .py(px(16.0))
-                        .overflow_y_scroll()
-                        .child(body_content)
+                        .child(
+                            div()
+                                .id("main-scroll-container")
+                                .relative()
+                                .size_full()
+                                .px(px(30.0))
+                                .py(px(16.0))
+                                .overflow_y_scroll()
+                                .track_scroll_id("main-scroll-container")
+                                .child(body_content),
+                        )
+                        .child(ui::vertical_scrollbar("main-scroll-container"))
                         .into_any_element()
                 }),
         )

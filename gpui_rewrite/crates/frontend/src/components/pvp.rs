@@ -1,4 +1,4 @@
-use crate::components::ui::{self, ButtonVariant};
+use crate::components::ui::{self, ButtonVariant, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::state::AppState;
 use crate::theme;
@@ -1317,8 +1317,10 @@ fn render_search_popover(
                 let mut list = div()
                     .id("pvp-search-results-list")
                     .p_1()
+                    .pr(px(14.0))
                     .max_h(px(240.0))
                     .overflow_y_scroll()
+                    .track_scroll_id("pvp-search-results-list")
                     .flex()
                     .flex_col()
                     .gap(px(2.0));
@@ -1408,7 +1410,13 @@ fn render_search_popover(
                     );
                 }
 
-                popover = popover.child(list);
+                popover = popover.child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .child(list)
+                        .child(ui::vertical_scrollbar_light("pvp-search-results-list")),
+                );
 
                 if props.total_count > 0 {
                     let has_prev = props.has_prev;
@@ -2385,15 +2393,12 @@ pub fn render_pvp_leaderboard_view(
         );
 
         // Scrollable table body
+        let lb_scroll_id = format!("pvp-leaderboard-scroll-body-p{}", props.current_page);
         let mut body = div()
-            .id(SharedString::from(format!(
-                "pvp-leaderboard-scroll-body-p{}",
-                props.current_page
-            )))
-            .flex_1()
-            .min_h_0()
-            .w_full()
+            .id(SharedString::from(lb_scroll_id.clone()))
+            .size_full()
             .overflow_y_scroll()
+            .track_scroll_id(lb_scroll_id.clone())
             .flex()
             .flex_col();
 
@@ -2718,7 +2723,15 @@ pub fn render_pvp_leaderboard_view(
             }
         }
 
-        panel = panel.child(body);
+        panel = panel.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(body)
+                .child(ui::vertical_scrollbar(lb_scroll_id)),
+        );
 
         // Fixed pagination footer
         if let Some(page) = &props.pagination {
@@ -2929,15 +2942,12 @@ pub fn render_pvp_matches_view(
         );
 
         // Scrollable table body
+        let matches_scroll_id = format!("pvp-matches-scroll-body-p{}", props.current_page);
         let mut body = div()
-            .id(SharedString::from(format!(
-                "pvp-matches-scroll-body-p{}",
-                props.current_page
-            )))
-            .flex_1()
-            .min_h_0()
-            .w_full()
+            .id(SharedString::from(matches_scroll_id.clone()))
+            .size_full()
             .overflow_y_scroll()
+            .track_scroll_id(matches_scroll_id.clone())
             .flex()
             .flex_col();
 
@@ -3144,7 +3154,15 @@ pub fn render_pvp_matches_view(
             }
         }
 
-        panel = panel.child(body);
+        panel = panel.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(body)
+                .child(ui::vertical_scrollbar(matches_scroll_id)),
+        );
 
         // Fixed pagination footer
         if let Some(page) = &props.pagination {
@@ -3538,16 +3556,23 @@ pub fn render_pvp_stats_view(
             ));
 
         div()
-            .id("pvp-stats-scroll-body")
+            .relative()
             .flex_1()
             .min_h_0()
             .w_full()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(kpi_row)
-            .child(modes_row)
+            .child(
+                div()
+                    .id("pvp-stats-scroll-body")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll_id("pvp-stats-scroll-body")
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(kpi_row)
+                    .child(modes_row),
+            )
+            .child(ui::vertical_scrollbar("pvp-stats-scroll-body"))
             .into_any_element()
     } else {
         div().flex_1().into_any_element()

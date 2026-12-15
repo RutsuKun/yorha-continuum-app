@@ -1,4 +1,5 @@
 use crate::assets::{apply_window_icon, restore_and_focus_window};
+use crate::components::ui::{self, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::screens::main_screen::{open_main_window, resolve_saved_display};
 use crate::state::AppState;
@@ -542,25 +543,33 @@ pub fn render_splash_view(
                 );
 
             let notes_card = div()
-                .id("splash-notes-scroll")
-                .flex()
-                .flex_col()
-                .gap_1()
+                .relative()
                 .bg(theme::nier_light())
-                .p_2()
                 .rounded(px(6.0))
                 .min_w(px(200.0))
                 .max_w(px(300.0))
-                .max_h(px(130.0))
-                .overflow_y_scroll()
-                .text_color(theme::nier_dark())
-                .text_sm()
-                .child(div().font_weight(FontWeight::BOLD).child(if *is_nexus {
-                    "Changelog:"
-                } else {
-                    "Notes:"
-                }))
-                .child(div().child(notes_text.clone()));
+                .overflow_hidden()
+                .child(
+                    div()
+                        .id("splash-notes-scroll")
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_2()
+                        .pr(px(14.0))
+                        .max_h(px(130.0))
+                        .overflow_y_scroll()
+                        .track_scroll_id("splash-notes-scroll")
+                        .text_color(theme::nier_dark())
+                        .text_sm()
+                        .child(div().font_weight(FontWeight::BOLD).child(if *is_nexus {
+                            "Changelog:"
+                        } else {
+                            "Notes:"
+                        }))
+                        .child(div().child(notes_text.clone())),
+                )
+                .child(ui::vertical_scrollbar_light("splash-notes-scroll"));
 
             let actions_bar = if !*is_auto {
                 let cb_quit = on_action.clone();
@@ -644,58 +653,66 @@ pub fn render_splash_view(
             let cb_exit = on_action.clone();
 
             let error_card = div()
-                .id("splash-error-scroll")
-                .flex()
-                .flex_col()
-                .gap_1()
+                .relative()
                 .bg(theme::nier_light())
-                .p_2()
                 .rounded(px(6.0))
                 .max_w(px(300.0))
-                .max_h(px(130.0))
-                .overflow_y_scroll()
-                .text_color(theme::nier_dark())
-                .text_sm()
+                .overflow_hidden()
                 .child(
                     div()
+                        .id("splash-error-scroll")
                         .flex()
-                        .flex_wrap()
-                        .items_center()
+                        .flex_col()
+                        .gap_1()
+                        .p_2()
+                        .pr(px(14.0))
+                        .max_h(px(130.0))
+                        .overflow_y_scroll()
+                        .track_scroll_id("splash-error-scroll")
+                        .text_color(theme::nier_dark())
+                        .text_sm()
                         .child(
-                            "Check your Internet connection, if the problem persists report it on the ",
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .child(
+                                    "Check your Internet connection, if the problem persists report it on the ",
+                                )
+                                .child(
+                                    div()
+                                        .id("splash-discord-channel-link")
+                                        .font_weight(FontWeight::BOLD)
+                                        .cursor_pointer()
+                                        .hover(|s| s.underline())
+                                        .on_click(move |_, window, cx| {
+                                            cb_sup.emit(SplashAction::OpenDiscordSupport, window, cx);
+                                        })
+                                        .child("Discord channel"),
+                                )
+                                .child("."),
                         )
                         .child(
                             div()
-                                .id("splash-discord-channel-link")
-                                .font_weight(FontWeight::BOLD)
-                                .cursor_pointer()
-                                .hover(|s| s.underline())
-                                .on_click(move |_, window, cx| {
-                                    cb_sup.emit(SplashAction::OpenDiscordSupport, window, cx);
-                                })
-                                .child("Discord channel"),
-                        )
-                        .child("."),
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .child("If you do not have access to the channel, ")
+                                .child(
+                                    div()
+                                        .id("splash-discord-invite-link")
+                                        .font_weight(FontWeight::BOLD)
+                                        .cursor_pointer()
+                                        .hover(|s| s.underline())
+                                        .on_click(move |_, window, cx| {
+                                            cb_inv.emit(SplashAction::OpenDiscordInvite, window, cx);
+                                        })
+                                        .child("there is an invitation"),
+                                )
+                                .child(" to the server."),
+                        ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .child("If you do not have access to the channel, ")
-                        .child(
-                            div()
-                                .id("splash-discord-invite-link")
-                                .font_weight(FontWeight::BOLD)
-                                .cursor_pointer()
-                                .hover(|s| s.underline())
-                                .on_click(move |_, window, cx| {
-                                    cb_inv.emit(SplashAction::OpenDiscordInvite, window, cx);
-                                })
-                                .child("there is an invitation"),
-                        )
-                        .child(" to the server."),
-                );
+                .child(ui::vertical_scrollbar_light("splash-error-scroll"));
 
             root = root.child(
                 div()

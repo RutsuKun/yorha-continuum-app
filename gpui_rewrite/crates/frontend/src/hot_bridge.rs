@@ -36,8 +36,9 @@ mod inner {
     };
 
     use crate::components::ui::{
-        cover_image_skeleton, nier_button, nier_chip, role_badges, section_card,
-        section_card_with_action, ButtonVariant,
+        cover_image_skeleton, nested_scroll_box, nier_button, nier_chip, role_badges, section_card,
+        section_card_with_action, vertical_scrollbar, vertical_scrollbar_light, ButtonVariant,
+        ScrollTrackExt,
     };
     use crate::theme;
 
@@ -1075,6 +1076,10 @@ mod inner {
                         "overflow_scroll" => {
                             return Ok(RtVal::Node(BuiltNode::StatefulDiv(d.overflow_scroll())));
                         }
+                        "track_scroll_id" => {
+                            let id = expect_string(&args, 0, "track_scroll_id")?;
+                            return Ok(RtVal::Node(BuiltNode::StatefulDiv(d.track_scroll_id(id))));
+                        }
                         _ => {}
                     }
                     let (d, args) = match apply_styled(d, method, args, ctx)? {
@@ -1435,6 +1440,7 @@ mod inner {
                 "overflow_y_scroll",
                 "overflow_x_scroll",
                 "overflow_scroll",
+                "track_scroll_id",
                 "w",
                 "h",
                 "size",
@@ -1734,6 +1740,24 @@ mod inner {
                 header_action,
                 body,
             ))))
+        });
+        table.register_fn("ui::vertical_scrollbar", |args, _| {
+            let id = expect_string(&args, 0, "vertical_scrollbar")?;
+            Ok(RtVal::Element(vertical_scrollbar(id)))
+        });
+        table.register_fn("ui::vertical_scrollbar_light", |args, _| {
+            let id = expect_string(&args, 0, "vertical_scrollbar_light")?;
+            Ok(RtVal::Element(vertical_scrollbar_light(id)))
+        });
+        table.register_fn("ui::nested_scroll_box", |args, ctx| {
+            let id = expect_string(&args, 0, "nested_scroll_box")?;
+            let max_h = expect_f32(&args, 1, "nested_scroll_box")?;
+            let content_val = args
+                .into_iter()
+                .nth(2)
+                .ok_or_else(|| "nested_scroll_box expects content element at arg #2".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(nested_scroll_box(id, max_h, content)))
         });
     }
 

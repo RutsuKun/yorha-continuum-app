@@ -1,3 +1,6 @@
+pub use crate::components::scrollbar::{
+    nested_scroll_box, vertical_scrollbar, vertical_scrollbar_light, ScrollTrackExt,
+};
 use crate::theme;
 use gpui::{
     div, prelude::*, pulsating_between, px, svg, Animation, AnimationExt, AnyElement, Hsla,

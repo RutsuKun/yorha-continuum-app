@@ -597,21 +597,19 @@ pub fn render_settings_view(
             "Configuration",
             "icons/code.svg",
             "Raw config.json",
-            div()
-                .id("settings-config-dump")
-                .w_full()
-                .max_h(px(220.0))
-                .overflow_y_scroll()
-                .p_3()
-                .rounded(px(8.0))
-                .bg(theme::pvp_header_bg())
-                .border_1()
-                .border_color(rgba(0x4e4b4266))
-                .text_xs()
-                .line_height(px(18.0))
-                .text_color(theme::nier_light())
-                .child(props.config_dump.clone())
-                .into_any_element(),
+            ui::nested_scroll_box(
+                "settings-config-dump",
+                220.0,
+                div()
+                    .w_full()
+                    .p_3()
+                    .pr(px(18.0))
+                    .text_xs()
+                    .line_height(px(18.0))
+                    .text_color(theme::nier_light())
+                    .child(props.config_dump.clone())
+                    .into_any_element(),
+            ),
         ));
     }
 
