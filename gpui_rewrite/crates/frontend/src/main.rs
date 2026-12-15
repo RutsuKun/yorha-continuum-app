@@ -32,6 +32,7 @@ fn main() {
     // Single-instance lock & `--launch-mod=<id>` forwarding
     let bridge_for_ipc = bridge.clone();
     let _single_instance = match SingleInstanceGuard::acquire(&args, move |maybe_mod| {
+        bridge_for_ipc.emit_event(BackendEvent::ActivateWindow);
         if let Some(mod_id) = maybe_mod {
             bridge_for_ipc.emit_event(BackendEvent::LaunchModRequested(mod_id));
         }

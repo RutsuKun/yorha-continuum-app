@@ -424,12 +424,7 @@ impl AppState {
                 self.auth_user = user;
                 if !was_logged_in && self.auth_user.is_some() {
                     // Login finished in the browser: bring the app window back to front.
-                    cx.defer(|cx| {
-                        cx.activate(true);
-                        for handle in cx.windows() {
-                            let _ = handle.update(cx, |_, window, _| window.activate_window());
-                        }
-                    });
+                    Self::activate_and_focus_windows(cx);
                 }
                 self.access_token = access_token;
                 if synced_user_id.is_some() {
@@ -455,11 +450,26 @@ impl AppState {
                     self.launch_shortcut_mod(&mod_id, cx);
                 }
             }
+            BackendEvent::ActivateWindow => {
+                Self::activate_and_focus_windows(cx);
+            }
             BackendEvent::Toast { kind, message } => {
                 self.push_toast(kind, message, cx);
             }
         }
         cx.notify();
+    }
+
+    fn activate_and_focus_windows(cx: &mut Context<Self>) {
+        cx.defer(|cx| {
+            cx.activate(true);
+            for handle in cx.windows() {
+                let _ = handle.update(cx, |_, window, _| {
+                    crate::assets::restore_and_focus_window(window);
+                    window.activate_window();
+                });
+            }
+        });
     }
 
     pub fn push_toast(&mut self, kind: ToastKind, message: String, cx: &mut Context<Self>) {

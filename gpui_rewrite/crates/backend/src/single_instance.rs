@@ -30,6 +30,18 @@ fn lock_port_file() -> std::path::PathBuf {
     app_data_dir().join(".instance-port")
 }
 
+#[cfg(target_os = "windows")]
+fn allow_set_foreground_window() {
+    const ASFW_ANY: u32 = u32::MAX;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+    }
+    unsafe {
+        AllowSetForegroundWindow(ASFW_ANY);
+    }
+}
+
 pub struct SingleInstanceGuard {
     _listener_thread: Option<std::thread::JoinHandle<()>>,
     pending_launch_mod: Arc<Mutex<Option<String>>>,
@@ -53,6 +65,9 @@ impl SingleInstanceGuard {
                 if let Ok(mut stream) =
                     TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300))
                 {
+                    #[cfg(target_os = "windows")]
+                    allow_set_foreground_window();
+
                     let msg = match &launch_mod {
                         Some(m) => format!("LAUNCH:{m}\n"),
                         None => "ACTIVATE\n".to_string(),

@@ -28,6 +28,7 @@ pub enum BackendEvent {
         synced_user_id: Option<String>,
     },
     LaunchModRequested(String),
+    ActivateWindow,
     Toast {
         kind: ToastKind,
         message: String,

@@ -134,11 +134,13 @@ if (process.platform === "win32") {
     );
   } else {
     console.log(`Using NSIS compiler: ${makensis}`);
+    const iconPath = path.join(repoRoot, "build", profile.iconDirectory, "win", "icon.ico");
     const nsisArgs = [
       `/DPRODUCT_NAME=${profile.productName}`,
       `/DAPP_ID=${profile.appId}`,
       `/DAPP_VERSION=${version}`,
       `/DEXE_PATH=${exeSrc}`,
+      `/DICON_PATH=${iconPath}`,
       `/DOUT_FILE=${installerOut}`,
     ];
     if (enableElectronMigration) {
