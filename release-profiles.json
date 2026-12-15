@@ -8,6 +8,8 @@
     "electronAppDataDirectory": "yorha-continuum-app-core",
     "updateUrl": "https://launcher-updates.yasupa.de/stable/{platform}/",
     "apiGraphqlEndpoint": "https://gitlab.yasupa.de/api-graphql",
+    "logtoEndpoint": "https://tbnf2e.logto.app/",
+    "logtoAppId": "ox1qalwhl2bbs03p6i7jz",
     "artifactPrefix": "yorha-continuum",
     "iconDirectory": "icons",
     "snapStoreAppId": "yorha-continuum",
@@ -24,6 +26,8 @@
     "electronAppDataDirectory": "yorha-continuum-app-beta-core",
     "updateUrl": "https://launcher-updates.yasupa.de/beta/{platform}/",
     "apiGraphqlEndpoint": "https://gitlab.yasupa.de/api-graphql",
+    "logtoEndpoint": "https://tbnf2e.logto.app/",
+    "logtoAppId": "ox1qalwhl2bbs03p6i7jz",
     "artifactPrefix": "yorha-continuum-beta",
     "iconDirectory": "icons-beta",
     "snapStoreAppId": "yorha-continuum-beta",
@@ -40,6 +44,8 @@
     "electronAppDataDirectory": "yorha-continuum-app-dev-core",
     "updateUrl": "https://launcher-updates.yasupa.de/dev/{platform}/",
     "apiGraphqlEndpoint": "http://localhost:3001/api-graphql",
+    "logtoEndpoint": "https://n259sh.logto.app/",
+    "logtoAppId": "yesgxxbm1mv338rlxjmdv",
     "artifactPrefix": "yorha-continuum-dev",
     "iconDirectory": "icons-dev",
     "snapStoreAppId": "yorha-continuum-dev",
@@ -57,6 +63,8 @@
     "electronAppDataDirectory": "yorha-network-app-core",
     "updateUrl": "",
     "apiGraphqlEndpoint": "https://gitlab.yasupa.de/api-graphql",
+    "logtoEndpoint": "https://tbnf2e.logto.app/",
+    "logtoAppId": "ox1qalwhl2bbs03p6i7jz",
     "artifactPrefix": "yorha-network-app",
     "iconDirectory": "icons",
     "nexusMods": {
@@ -75,4 +83,3 @@
     }
   }
 ]
-

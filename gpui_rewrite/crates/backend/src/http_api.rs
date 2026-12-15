@@ -488,13 +488,18 @@ impl HttpApiClient {
                 .append_pair("state", &state);
             match flow {
                 AuthFlow::SignInDiscord => {
-                    q.append_pair("direct_sign_in", "social:discord");
+                    q.append_pair("direct_sign_in", "social:discord")
+                        .append_pair("prompt", "consent");
                 }
                 AuthFlow::ReAuth => {
-                    q.append_pair("prompt", "login")
+                    // Logto only issues a refresh_token when `consent` is in the prompt.
+                    q.append_pair("prompt", "login consent")
                         .append_pair("max_age", "600");
                 }
-                _ => {}
+                _ => {
+                    // Required by Logto for `offline_access` to yield a refresh_token.
+                    q.append_pair("prompt", "consent");
+                }
             }
         }
 

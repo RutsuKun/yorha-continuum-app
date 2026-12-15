@@ -45,6 +45,8 @@ pub struct ReleaseProfile {
     pub electron_app_data_directory: String,
     pub update_url: String,
     pub api_graphql_endpoint: String,
+    pub logto_endpoint: String,
+    pub logto_app_id: String,
     pub artifact_prefix: String,
     pub icon_directory: String,
     pub snap_store_app_id: Option<String>,
@@ -92,13 +94,15 @@ pub fn current_platform_slug() -> &'static str {
 
 pub fn current_channel() -> String {
     if let Ok(ch) = std::env::var("APP_RELEASE_CHANNEL") {
-        if !ch.trim().is_empty() {
-            return ch;
+        let trimmed = ch.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_ascii_lowercase();
         }
     }
     if let Some(ch) = option_env!("APP_RELEASE_CHANNEL") {
-        if !ch.is_empty() {
-            return ch.to_string();
+        let trimmed = ch.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_ascii_lowercase();
         }
     }
     if cfg!(debug_assertions) {
@@ -149,11 +153,7 @@ pub fn logto_endpoint() -> String {
             return v.to_string();
         }
     }
-    if current_channel() == "dev" {
-        "https://n259sh.logto.app/".to_string()
-    } else {
-        "https://tbnf2e.logto.app/".to_string()
-    }
+    current_release_profile().logto_endpoint
 }
 
 pub fn logto_app_id() -> String {
@@ -167,9 +167,5 @@ pub fn logto_app_id() -> String {
             return v.to_string();
         }
     }
-    if current_channel() == "dev" {
-        "yesgxxbm1mv338rlxjmdv".to_string()
-    } else {
-        "ox1qalwhl2bbs03p6i7jz".to_string()
-    }
+    current_release_profile().logto_app_id
 }

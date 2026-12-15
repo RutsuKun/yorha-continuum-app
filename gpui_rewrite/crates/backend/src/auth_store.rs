@@ -149,7 +149,18 @@ fn load_from_disk_file() -> Option<StoredAuthSession> {
 
 pub fn load_auth_session() -> Option<StoredAuthSession> {
     if should_use_disk_auth_file() {
-        return load_from_disk_file();
+        let path = auth_storage_path();
+        let session = load_from_disk_file();
+        log_backend(
+            "INFO",
+            "auth_store",
+            &format!(
+                "load_auth_session (disk): path={}, found={}",
+                path.display(),
+                session.is_some()
+            ),
+        );
+        return session;
     }
 
     let service = keyring_service_name();
@@ -201,13 +212,23 @@ pub fn save_auth_session(session: &StoredAuthSession) -> Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, serde_json::to_string_pretty(session)?)?;
+        fs::write(&path, serde_json::to_string_pretty(session)?)?;
+        log_backend(
+            "INFO",
+            "auth_store",
+            &format!("Saved auth session to disk: {}", path.display()),
+        );
         return Ok(());
     }
 
     let service = keyring_service_name();
     save_to_keyring(&service, session)?;
     remove_disk_auth_file();
+    log_backend(
+        "INFO",
+        "auth_store",
+        &format!("Saved auth session to OS keyring (service={service})"),
+    );
     Ok(())
 }
 

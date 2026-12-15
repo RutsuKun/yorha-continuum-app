@@ -498,6 +498,16 @@ impl BackendBridge {
         {
             Ok(id) => Ok((token, id)),
             Err(first_err) => {
+                // Network failures (API server unreachable) say nothing about token
+                // validity; refreshing would only risk logging the user out.
+                if format!("{first_err:#}").contains("error sending request") {
+                    log_backend(
+                        "WARN",
+                        "auth",
+                        &format!("syncData skipped, API unreachable: {first_err}"),
+                    );
+                    return;
+                }
                 log_backend(
                     "WARN",
                     "auth",
