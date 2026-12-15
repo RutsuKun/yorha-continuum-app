@@ -1,0 +1,542 @@
+use crate::events::{BackendEvent, ToastKind};
+use crate::mod_installer::{install_mod_flow, uninstall_mod_flow, update_mod_flow};
+use anyhow::Result;
+use async_channel::{Receiver, Sender};
+use parking_lot::Mutex;
+use std::sync::Arc;
+use tokio::runtime::Runtime;
+use yorha_backend::config_store::{ensure_initialized_and_migrate, load_config, save_config};
+use yorha_backend::desktop_shortcut::{create_desktop_shortcut, delete_desktop_shortcut};
+use yorha_backend::discord_presence::DiscordPresenceService;
+use yorha_backend::electron_migration::uninstall_previous_electron_in_background;
+use yorha_backend::game::{
+    detect_game_path_for_wine_runtime, detect_steam_game_path, detect_wine_app_data_path,
+    detect_wine_candidates, detect_wine_runtime, is_game_opened, run_game,
+    verify_game_in_wine_runtime, GameStatusMonitor,
+};
+use yorha_backend::http_api::{HttpApiClient, StoredAuthSession};
+use yorha_backend::logging::{initialize_logging, log_backend};
+use yorha_backend::nexus_bundle::get_nexus_bundled_manifest;
+use yorha_backend::platform::{app_data_dir, get_environment_info, get_os_type};
+use yorha_backend::updater::{BackendUpdater, UpdaterBackendEvent};
+use yorha_shared::{
+    current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow, DiscordUserWithRoles,
+    EnvironmentInfo, LeaderboardPage, ManifestCatalog, ManifestRelease, MatchHistoryPage, OsType,
+    PlayableModManifest, PlayerStats, ProfileUpdatePayload, ProfileUpdateResult, RankedMode,
+    RankedSeason, SearchUserPage, UpdateStatus, WineRuntimeInfo, WineVerificationResult,
+};
+
+struct BridgeInner {
+    runtime: Runtime,
+    http: HttpApiClient,
+    updater: BackendUpdater,
+    discord: DiscordPresenceService,
+    game_monitor: GameStatusMonitor,
+    event_tx: Sender<BackendEvent>,
+    event_rx: Receiver<BackendEvent>,
+    auth_session: Mutex<Option<StoredAuthSession>>,
+    synced_user_id: Mutex<Option<String>>,
+    discord_user_id: Mutex<Option<String>>,
+}
+
+/// Preload-style typed bridge decoupling the GPUI frontend from the Rust backend.
+#[derive(Clone)]
+pub struct BackendBridge {
+    inner: Arc<BridgeInner>,
+}
+
+impl BackendBridge {
+    pub fn new() -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_name("yorha-backend")
+            .build()
+            .expect("Failed to create backend Tokio runtime");
+
+        let (event_tx, event_rx) = async_channel::unbounded();
+
+        Self {
+            inner: Arc::new(BridgeInner {
+                runtime,
+                http: HttpApiClient::new(),
+                updater: BackendUpdater::new(),
+                discord: DiscordPresenceService::new(),
+                game_monitor: GameStatusMonitor::new(),
+                event_tx,
+                event_rx,
+                auth_session: Mutex::new(None),
+                synced_user_id: Mutex::new(None),
+                discord_user_id: Mutex::new(None),
+            }),
+        }
+    }
+
+    pub fn events(&self) -> Receiver<BackendEvent> {
+        self.inner.event_rx.clone()
+    }
+
+    pub fn emit_event(&self, event: BackendEvent) {
+        let _ = self.inner.event_tx.try_send(event);
+    }
+
+    pub fn runtime_handle(&self) -> tokio::runtime::Handle {
+        self.inner.runtime.handle().clone()
+    }
+
+    /// Starts backend services: logging, legacy Electron background cleanup,
+    /// Discord RPC IPC, and game process monitor.
+    pub fn bootstrap(&self) {
+        initialize_logging();
+        uninstall_previous_electron_in_background();
+
+        // Load saved auth session if any
+        if let Some(session) = self.inner.http.load_auth_session() {
+            let user = session.user.clone();
+            let token = session.access_token.clone();
+            *self.inner.auth_session.lock() = Some(session);
+            self.emit_event(BackendEvent::AuthChanged {
+                user,
+                access_token: Some(token.clone()),
+                synced_user_id: None,
+            });
+            let bridge = self.clone();
+            self.inner.runtime.spawn(async move {
+                bridge.sync_current_user().await;
+            });
+        }
+
+        // Start game status monitor -> updates Discord presence & notifies frontend
+        let bridge_for_game = self.clone();
+        self.inner.game_monitor.start(move |opened, start_ts| {
+            bridge_for_game.inner.discord.set_game_active(opened, start_ts);
+            bridge_for_game.emit_event(BackendEvent::GameStatus { opened });
+        });
+
+        // Start Discord RPC -> looks up roles via GraphQL & notifies frontend
+        let bridge_for_discord = self.clone();
+        self.inner.discord.start(move |maybe_user| {
+            let Some(user) = maybe_user else {
+                *bridge_for_discord.inner.discord_user_id.lock() = None;
+                bridge_for_discord.emit_event(BackendEvent::DiscordUser(None));
+                return;
+            };
+            *bridge_for_discord.inner.discord_user_id.lock() = Some(user.id.clone());
+            let b = bridge_for_discord.clone();
+            bridge_for_discord.inner.runtime.spawn(async move {
+                let with_roles = match b.inner.http.check_discord_user(&user.id).await {
+                    Ok(Some(res)) => res,
+                    _ => DiscordUserWithRoles {
+                        user,
+                        has_patreon_role: false,
+                        has_developer_role: false,
+                        has_moderator_role: false,
+                    },
+                };
+                b.emit_event(BackendEvent::DiscordUser(Some(with_roles)));
+                b.sync_current_user().await;
+            });
+        });
+    }
+
+    pub fn shutdown(&self) {
+        self.inner.game_monitor.stop();
+        self.inner.discord.stop();
+    }
+
+    pub fn spawn<F>(&self, fut: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.inner.runtime.spawn(fut);
+    }
+
+    // ─── App Data & Config ──────────────────────────────────────────────────
+
+    pub fn app_data_path(&self) -> String {
+        app_data_dir().to_string_lossy().to_string()
+    }
+
+    pub fn os_type(&self) -> OsType {
+        get_os_type()
+    }
+
+    pub fn environment_info(&self) -> EnvironmentInfo {
+        get_environment_info()
+    }
+
+    pub fn initialize_and_load_config(&self) -> Result<(AppConfig, bool, Vec<WineRuntimeInfo>)> {
+        let migrated = ensure_initialized_and_migrate()?;
+        let profile = current_release_profile();
+
+        let (mut cfg, needs_save) = match load_config()? {
+            Some(c) => (c, false),
+            None => {
+                let detected_game = detect_steam_game_path();
+                let mut c = AppConfig::default();
+                c.game_path = detected_game;
+                c.normalize(profile.is_nexus_build());
+                (c, true)
+            }
+        };
+
+        let candidates = detect_wine_candidates(cfg.game_path.as_deref());
+        if cfg.wine_path.is_none() && !cfg!(target_os = "windows") && candidates.len() == 1 {
+            cfg.wine_path = candidates[0].path.clone();
+            save_config(&cfg)?;
+        } else if needs_save {
+            save_config(&cfg)?;
+        }
+
+        Ok((cfg, migrated, candidates))
+    }
+
+    pub fn save_config(&self, config: &AppConfig) -> Result<()> {
+        save_config(config)
+    }
+
+    // ─── Manifests & Mods ───────────────────────────────────────────────────
+
+    pub async fn fetch_manifests(&self) -> Result<ManifestCatalog> {
+        self.inner.http.fetch_manifests().await
+    }
+
+    pub async fn fetch_release(&self, manifest_id: &str, url: &str) -> Result<ManifestRelease> {
+        if is_nexus_mods_build() {
+            if let Ok(Some(bundled)) = get_nexus_bundled_manifest() {
+                if let Some(item) = bundled.items.get(manifest_id) {
+                    return Ok(item.release.clone());
+                }
+            }
+        }
+        self.inner.http.fetch_release(url).await
+    }
+
+    pub async fn install_mod(
+        &self,
+        catalog: &ManifestCatalog,
+        manifest: &PlayableModManifest,
+        variation_id: Option<&str>,
+        config: AppConfig,
+    ) -> Result<AppConfig> {
+        let updated = install_mod_flow(
+            &self.inner.http,
+            catalog,
+            manifest,
+            variation_id,
+            config,
+            &self.inner.event_tx,
+        )
+        .await?;
+        self.emit_event(BackendEvent::Toast {
+            kind: ToastKind::Success,
+            message: "Mod installed successfully".to_string(),
+        });
+        Ok(updated)
+    }
+
+    pub async fn update_mod(
+        &self,
+        catalog: &ManifestCatalog,
+        manifest: &PlayableModManifest,
+        variation_id: Option<&str>,
+        config: AppConfig,
+    ) -> Result<AppConfig> {
+        let updated = update_mod_flow(
+            &self.inner.http,
+            catalog,
+            manifest,
+            variation_id,
+            config,
+            &self.inner.event_tx,
+        )
+        .await?;
+        self.emit_event(BackendEvent::Toast {
+            kind: ToastKind::Success,
+            message: "Mod updated successfully".to_string(),
+        });
+        Ok(updated)
+    }
+
+    pub fn uninstall_mod(
+        &self,
+        catalog: &ManifestCatalog,
+        manifest: Option<&PlayableModManifest>,
+        mod_id: &str,
+        shortcut_name: &str,
+        config: AppConfig,
+    ) -> Result<AppConfig> {
+        let _ = delete_desktop_shortcut(mod_id, shortcut_name);
+        let updated = uninstall_mod_flow(catalog, manifest, mod_id, config)?;
+        self.emit_event(BackendEvent::Toast {
+            kind: ToastKind::Success,
+            message: "Mod uninstalled successfully".to_string(),
+        });
+        Ok(updated)
+    }
+
+    // ─── Game & Wine Runtime ────────────────────────────────────────────────
+
+    pub fn detect_steam_game_path(&self) -> Option<String> {
+        detect_steam_game_path()
+    }
+
+    pub fn detect_wine_candidates(&self, game_path: Option<&str>) -> Vec<WineRuntimeInfo> {
+        detect_wine_candidates(game_path)
+    }
+
+    pub fn detect_wine_runtime(
+        &self,
+        game_path: Option<&str>,
+        wine_path: Option<&str>,
+    ) -> WineRuntimeInfo {
+        detect_wine_runtime(game_path, wine_path)
+    }
+
+    pub fn verify_game_in_wine_runtime(
+        &self,
+        game_path: Option<&str>,
+        wine_path: Option<&str>,
+    ) -> WineVerificationResult {
+        verify_game_in_wine_runtime(game_path, wine_path)
+    }
+
+    pub fn detect_game_path_for_wine_runtime(&self, wine_path: Option<&str>) -> Option<String> {
+        detect_game_path_for_wine_runtime(wine_path)
+    }
+
+    pub fn detect_wine_app_data_path(
+        &self,
+        game_path: Option<&str>,
+        wine_path: Option<&str>,
+    ) -> Option<String> {
+        detect_wine_app_data_path(game_path, wine_path)
+    }
+
+    pub fn pick_game_exe(&self) -> Option<String> {
+        rfd::FileDialog::new()
+            .set_title("Select NieRAutomata.exe")
+            .add_filter("Executable", &["exe"])
+            .pick_file()
+            .map(|p| p.to_string_lossy().to_string())
+    }
+
+    pub fn pick_wine_binary(&self) -> Option<String> {
+        rfd::FileDialog::new()
+            .set_title("Select Wine / Proton / CrossOver binary")
+            .pick_file()
+            .map(|p| p.to_string_lossy().to_string())
+    }
+
+    pub fn run_game(
+        &self,
+        launcher_file: &str,
+        game_exe_path: &str,
+        wine_path: Option<&str>,
+        extra_args: &[String],
+    ) -> Result<()> {
+        let launcher_path = app_data_dir().join(launcher_file);
+        run_game(
+            &launcher_path.to_string_lossy(),
+            game_exe_path,
+            wine_path,
+            extra_args,
+        )
+    }
+
+    pub fn is_game_opened(&self) -> bool {
+        is_game_opened()
+    }
+
+    pub fn create_desktop_shortcut(&self, mod_id: &str, name: &str) -> Result<String> {
+        let path = create_desktop_shortcut(mod_id, name)?;
+        self.emit_event(BackendEvent::Toast {
+            kind: ToastKind::Success,
+            message: "Desktop shortcut created".to_string(),
+        });
+        Ok(path)
+    }
+
+    pub fn open_folder(&self, path: &str) {
+        let _ = open::that(path);
+    }
+
+    pub fn open_external(&self, url: &str) {
+        let _ = open::that(url);
+    }
+
+    // ─── Updater ────────────────────────────────────────────────────────────
+
+    pub async fn check_updates_backend(&self, background: bool) {
+        self.emit_event(BackendEvent::UpdaterStatus {
+            status: UpdateStatus::Checking,
+            info: None,
+            error: None,
+        });
+        match self.inner.updater.check_for_updates(background).await {
+            UpdaterBackendEvent::Status(status, info, error) => {
+                self.emit_event(BackendEvent::UpdaterStatus {
+                    status,
+                    info,
+                    error,
+                });
+            }
+            UpdaterBackendEvent::Progress(p) => {
+                self.emit_event(BackendEvent::UpdaterProgress(p));
+            }
+        }
+    }
+
+    pub fn open_store_url(&self, target: Option<&str>, fallback: Option<&str>) {
+        BackendUpdater::open_store_url(target, fallback);
+    }
+
+    // ─── Auth & GraphQL Ranked API ──────────────────────────────────────────
+
+    pub fn current_access_token(&self) -> Option<String> {
+        self.inner
+            .auth_session
+            .lock()
+            .as_ref()
+            .map(|s| s.access_token.clone())
+    }
+
+    pub fn synced_user_id(&self) -> Option<String> {
+        self.inner.synced_user_id.lock().clone()
+    }
+
+    pub async fn start_auth_flow(&self, flow: AuthFlow) {
+        match self.inner.http.run_logto_auth_flow(flow).await {
+            Ok(Some(session)) => {
+                let user = session.user.clone();
+                let token = session.access_token.clone();
+                *self.inner.auth_session.lock() = Some(session);
+                self.sync_current_user().await;
+                let synced = self.inner.synced_user_id.lock().clone();
+                self.emit_event(BackendEvent::AuthChanged {
+                    user,
+                    access_token: Some(token),
+                    synced_user_id: synced,
+                });
+            }
+            Ok(None) => {
+                *self.inner.auth_session.lock() = None;
+                *self.inner.synced_user_id.lock() = None;
+                self.emit_event(BackendEvent::AuthChanged {
+                    user: None,
+                    access_token: None,
+                    synced_user_id: None,
+                });
+            }
+            Err(err) => {
+                log_backend("WARN", "auth", &format!("Auth flow {:?} failed: {err}", flow));
+                self.emit_event(BackendEvent::Toast {
+                    kind: ToastKind::Error,
+                    message: format!("Authentication failed: {err}"),
+                });
+            }
+        }
+    }
+
+    pub async fn sync_current_user(&self) {
+        let token = self.current_access_token();
+        let Some(token) = token else { return };
+        let discord_id = self.inner.discord_user_id.lock().clone();
+        if let Ok(Some(id)) = self
+            .inner
+            .http
+            .sync_data(&token, discord_id.as_deref())
+            .await
+        {
+            *self.inner.synced_user_id.lock() = Some(id.clone());
+            let user = self
+                .inner
+                .auth_session
+                .lock()
+                .as_ref()
+                .and_then(|s| s.user.clone());
+            self.emit_event(BackendEvent::AuthChanged {
+                user,
+                access_token: Some(token),
+                synced_user_id: Some(id),
+            });
+        }
+    }
+
+    pub async fn update_profile(&self, payload: ProfileUpdatePayload) -> Result<ProfileUpdateResult> {
+        let token = self
+            .current_access_token()
+            .ok_or_else(|| anyhow::anyhow!("Not authenticated"))?;
+        let res = self.inner.http.update_user_profile(&token, &payload).await?;
+        if res.success {
+            if let Ok(updated_user) = self.inner.http.fetch_userinfo(&token).await {
+                if let Some(sess) = self.inner.auth_session.lock().as_mut() {
+                    sess.user = Some(updated_user.clone());
+                    let _ = self.inner.http.save_auth_session(sess);
+                }
+                let synced = self.inner.synced_user_id.lock().clone();
+                self.emit_event(BackendEvent::AuthChanged {
+                    user: Some(updated_user),
+                    access_token: Some(token),
+                    synced_user_id: synced,
+                });
+            }
+            self.emit_event(BackendEvent::Toast {
+                kind: ToastKind::Success,
+                message: "Profile updated successfully".to_string(),
+            });
+        }
+        Ok(res)
+    }
+
+    pub async fn get_ranked_seasons(&self) -> Result<Vec<RankedSeason>> {
+        self.inner.http.get_ranked_seasons().await
+    }
+
+    pub async fn get_leaderboard(
+        &self,
+        mode: Option<RankedMode>,
+        season_id: Option<i32>,
+        page: i32,
+        page_size: i32,
+    ) -> Result<LeaderboardPage> {
+        self.inner
+            .http
+            .get_leaderboard(mode, season_id, page, page_size)
+            .await
+    }
+
+    pub async fn get_match_history(
+        &self,
+        user_id: &str,
+        mode: Option<RankedMode>,
+        season_id: Option<i32>,
+        page: i32,
+        page_size: i32,
+    ) -> Result<MatchHistoryPage> {
+        self.inner
+            .http
+            .get_match_history_by_user_id(user_id, mode, season_id, page, page_size)
+            .await
+    }
+
+    pub async fn get_player_stats(
+        &self,
+        user_id: &str,
+        season_id: Option<i32>,
+    ) -> Result<PlayerStats> {
+        self.inner
+            .http
+            .get_stats_by_user_id(user_id, season_id)
+            .await
+    }
+
+    pub async fn search_user(&self, query: &str, page: i32, page_size: i32) -> Result<SearchUserPage> {
+        self.inner.http.search_user(query, page, page_size).await
+    }
+}
+
+impl Default for BackendBridge {
+    fn default() -> Self {
+        Self::new()
+    }
+}

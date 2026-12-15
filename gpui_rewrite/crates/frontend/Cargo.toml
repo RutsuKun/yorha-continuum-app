@@ -1,0 +1,31 @@
+[package]
+name = "yorha-continuum"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+electron-migration = ["yorha-bridge/electron-migration"]
+
+[[bin]]
+name = "yorha-continuum"
+path = "src/main.rs"
+
+[dependencies]
+yorha-shared.workspace = true
+yorha-backend.workspace = true
+yorha-bridge.workspace = true
+gpui.workspace = true
+gpui-updater.workspace = true
+gpui-updater-core.workspace = true
+tokio.workspace = true
+async-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui-updater-sparkle.workspace = true

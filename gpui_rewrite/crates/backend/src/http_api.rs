@@ -1,0 +1,796 @@
+use crate::config_store::auth_storage_path;
+use crate::logging::log_backend;
+use anyhow::{anyhow, Result};
+use base64::Engine;
+use futures::StreamExt;
+use rand::RngCore;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use url::Url;
+use yorha_shared::{
+    current_release_profile, format_bytes, is_nexus_mods_build, logto_app_id, logto_endpoint,
+    AuthFlow, AuthUser, DiscordUserWithRoles, DownloadProgress, LeaderboardPage, ManifestCatalog,
+    ManifestRelease, MatchHistoryPage, PlayableModManifest, PlayerStats, ProfileUpdatePayload,
+    ProfileUpdateResult, RankedMode, RankedSeason, RawManifest, SearchUserPage,
+};
+
+pub const MANIFESTS_URL: &str = "http://releases.yasupa.de/manifests.json";
+pub const LOGTO_CALLBACK_PORT: u16 = 5173;
+pub const LOGTO_REDIRECT_URI: &str = "http://localhost:5173/auth.html";
+pub const LOGTO_POST_LOGOUT_URI: &str = "http://localhost:5173/";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredAuthSession {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub id_token: Option<String>,
+    pub expires_at: i64,
+    pub user: Option<AuthUser>,
+}
+
+pub fn with_fresh_release_url(raw_url: &str) -> String {
+    let should_bust = raw_url == MANIFESTS_URL
+        || Url::parse(raw_url)
+            .ok()
+            .and_then(|u| u.host_str().map(|h| h.to_string()))
+            .map(|h| h == "releases.yasupa.de" || h == "launcher-updates.yasupa.de")
+            .unwrap_or(false);
+
+    if !should_bust {
+        return raw_url.to_string();
+    }
+
+    if let Ok(mut parsed) = Url::parse(raw_url) {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let pairs: Vec<(String, String)> = parsed
+            .query_pairs()
+            .filter(|(k, _)| k != "_t")
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        parsed.query_pairs_mut().clear().extend_pairs(pairs).append_pair("_t", &ts.to_string());
+        parsed.to_string()
+    } else {
+        raw_url.to_string()
+    }
+}
+
+#[derive(Clone)]
+pub struct HttpApiClient {
+    client: Client,
+}
+
+impl HttpApiClient {
+    pub fn new() -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        Self { client }
+    }
+
+    pub async fn fetch_manifests(&self) -> Result<ManifestCatalog> {
+        let url = with_fresh_release_url(MANIFESTS_URL);
+        let resp = self
+            .client
+            .get(&url)
+            .header("Cache-Control", "no-store")
+            .send()
+            .await?
+            .error_for_status()?;
+        let raw_list: Vec<RawManifest> = resp.json().await?;
+
+        let mut mods = Vec::new();
+        let mut launchers = Vec::new();
+        for item in raw_list {
+            match item {
+                RawManifest::Launcher(l) => launchers.push(l),
+                RawManifest::Mod(m) => mods.push(PlayableModManifest::Classic(m)),
+                RawManifest::NamsMod(n) => mods.push(PlayableModManifest::Nams(n)),
+            }
+        }
+        Ok(ManifestCatalog { mods, launchers })
+    }
+
+    pub async fn fetch_release(&self, url: &str) -> Result<ManifestRelease> {
+        let req_url = with_fresh_release_url(url);
+        let resp = self
+            .client
+            .get(&req_url)
+            .header("Cache-Control", "no-store")
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(resp.json().await?)
+    }
+
+    pub async fn download_file_with_progress<F>(
+        &self,
+        download_id: &str,
+        url: &str,
+        target: &Path,
+        mut on_progress: F,
+    ) -> Result<()>
+    where
+        F: FnMut(DownloadProgress),
+    {
+        if is_nexus_mods_build() {
+            return Err(anyhow!("Remote file downloads are disabled in Nexus builds"));
+        }
+
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let file_name = target
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("file");
+        let temp_path = target.with_file_name(format!(".{file_name}.{download_id}.download"));
+
+        let req_url = with_fresh_release_url(url);
+        let resp = self
+            .client
+            .get(&req_url)
+            .header("Cache-Control", "no-store")
+            .send()
+            .await?
+            .error_for_status()?;
+
+        let total = resp.content_length();
+        let mut loaded: u64 = 0;
+
+        on_progress(DownloadProgress {
+            id: download_id.to_string(),
+            percent: total.map(|_| 0.0),
+            loaded: 0,
+            total,
+            loaded_formatted: format_bytes(0),
+            total_formatted: total.map(format_bytes).unwrap_or_else(|| "Unknown size".to_string()),
+        });
+
+        let mut file = File::create(&temp_path)?;
+        let mut stream = resp.bytes_stream();
+        let mut last_emit = Instant::now();
+
+        let write_result: Result<()> = async {
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk?;
+                file.write_all(&chunk)?;
+                loaded += chunk.len() as u64;
+
+                if last_emit.elapsed() >= Duration::from_millis(150) {
+                    let percent = total.map(|t| if t > 0 { (loaded as f64 / t as f64) * 100.0 } else { 100.0 });
+                    on_progress(DownloadProgress {
+                        id: download_id.to_string(),
+                        percent,
+                        loaded,
+                        total,
+                        loaded_formatted: format_bytes(loaded),
+                        total_formatted: total
+                            .map(format_bytes)
+                            .unwrap_or_else(|| "Unknown size".to_string()),
+                    });
+                    last_emit = Instant::now();
+                }
+            }
+            file.flush()?;
+            Ok(())
+        }
+        .await;
+
+        if let Err(err) = write_result {
+            drop(file);
+            let _ = fs::remove_file(&temp_path);
+            return Err(err);
+        }
+
+        drop(file);
+        if target.exists() {
+            let _ = fs::remove_file(target);
+        }
+        fs::rename(&temp_path, target)?;
+
+        on_progress(DownloadProgress {
+            id: download_id.to_string(),
+            percent: Some(100.0),
+            loaded,
+            total: Some(total.unwrap_or(loaded)),
+            loaded_formatted: format_bytes(loaded),
+            total_formatted: format_bytes(total.unwrap_or(loaded)),
+        });
+
+        Ok(())
+    }
+
+    // ─── GraphQL Operations ─────────────────────────────────────────────────
+
+    async fn graphql(&self, query: &str, variables: Value, access_token: Option<&str>) -> Result<Value> {
+        let endpoint = current_release_profile().api_graphql_endpoint;
+        let mut req = self.client.post(&endpoint).json(&json!({
+            "query": query,
+            "variables": variables,
+        }));
+        if let Some(token) = access_token {
+            req = req.bearer_auth(token);
+        }
+        let resp = req.send().await?.error_for_status()?;
+        let body: Value = resp.json().await?;
+        if let Some(errors) = body.get("errors").and_then(|e| e.as_array()) {
+            if let Some(first) = errors.first() {
+                let msg = first
+                    .get("message")
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("GraphQL error");
+                return Err(anyhow!("{msg}"));
+            }
+        }
+        Ok(body.get("data").cloned().unwrap_or(Value::Null))
+    }
+
+    pub async fn sync_data(
+        &self,
+        access_token: &str,
+        discord_user_id: Option<&str>,
+    ) -> Result<Option<String>> {
+        let query = r#"
+            mutation SyncData($discordUserId: String) {
+                syncData(discordUserId: $discordUserId) { id }
+            }
+        "#;
+        let data = self
+            .graphql(
+                query,
+                json!({ "discordUserId": discord_user_id }),
+                Some(access_token),
+            )
+            .await?;
+        Ok(data
+            .pointer("/syncData/id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()))
+    }
+
+    pub async fn check_discord_user(&self, user_id: &str) -> Result<Option<DiscordUserWithRoles>> {
+        let escaped = user_id.replace('"', "");
+        let query = format!(
+            r#"{{ checkDiscordUser(userId: "{escaped}") {{ user {{ id name username avatar }} hasPatreonRole hasDeveloperRole hasModeratorRole }} }}"#
+        );
+        let data = self.graphql(&query, json!({}), None).await?;
+        let Some(node) = data.get("checkDiscordUser") else {
+            return Ok(None);
+        };
+        if node.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(serde_json::from_value(node.clone())?))
+    }
+
+    pub async fn get_ranked_seasons(&self) -> Result<Vec<RankedSeason>> {
+        let query = r#"query Seasons { seasons { id name startedAt endedAt isActive } }"#;
+        let data = self.graphql(query, json!({}), None).await?;
+        let list = data.get("seasons").cloned().unwrap_or(json!([]));
+        Ok(serde_json::from_value(list)?)
+    }
+
+    pub async fn get_leaderboard(
+        &self,
+        mode: Option<RankedMode>,
+        season_id: Option<i32>,
+        page: i32,
+        page_size: i32,
+    ) -> Result<LeaderboardPage> {
+        let query = r#"
+            query Leaderboard($mode: RankedMode, $seasonId: Int, $page: Int, $pageSize: Int) {
+                leaderboard(mode: $mode, seasonId: $seasonId, page: $page, pageSize: $pageSize) {
+                    items {
+                        rank mode rating games wins losses draws winRate streak bestStreak lastPlayedAt
+                        user { id externalUserId name username avatar roles }
+                    }
+                    totalCount page pageSize totalPages hasNextPage hasPreviousPage
+                }
+            }
+        "#;
+        let data = self
+            .graphql(
+                query,
+                json!({
+                    "mode": mode.map(|m| m.as_str()),
+                    "seasonId": season_id,
+                    "page": page,
+                    "pageSize": page_size,
+                }),
+                None,
+            )
+            .await?;
+        Ok(serde_json::from_value(
+            data.get("leaderboard").cloned().unwrap_or(json!({})),
+        )?)
+    }
+
+    pub async fn get_match_history_by_user_id(
+        &self,
+        user_id: &str,
+        mode: Option<RankedMode>,
+        season_id: Option<i32>,
+        page: i32,
+        page_size: i32,
+    ) -> Result<MatchHistoryPage> {
+        let query = r#"
+            query MatchHistoryByUserId($userId: String!, $mode: RankedMode, $seasonId: Int, $page: Int, $pageSize: Int) {
+                matchHistoryByUserId(userId: $userId, mode: $mode, seasonId: $seasonId, page: $page, pageSize: $pageSize) {
+                    items {
+                        matchId seasonId mode status startedAt endedAt durationSecs ratingBefore ratingAfter ratingDelta
+                        participants {
+                            userId outcome ratingBefore ratingAfter ratingDelta placement
+                            user { id externalUserId name username avatar }
+                        }
+                    }
+                    totalCount page pageSize totalPages hasNextPage hasPreviousPage
+                }
+            }
+        "#;
+        let data = self
+            .graphql(
+                query,
+                json!({
+                    "userId": user_id,
+                    "mode": mode.map(|m| m.as_str()),
+                    "seasonId": season_id,
+                    "page": page,
+                    "pageSize": page_size,
+                }),
+                None,
+            )
+            .await?;
+        Ok(serde_json::from_value(
+            data.get("matchHistoryByUserId").cloned().unwrap_or(json!({})),
+        )?)
+    }
+
+    pub async fn get_stats_by_user_id(
+        &self,
+        user_id: &str,
+        season_id: Option<i32>,
+    ) -> Result<PlayerStats> {
+        let query = r#"
+            query StatsByUserId($userId: String!, $seasonId: Int) {
+                statsByUserId(userId: $userId, seasonId: $seasonId) {
+                    userId seasonId rating games wins losses draws winRate bestStreak lastPlayedAt
+                    duel { rank seasonId mode rating games wins losses draws winRate streak bestStreak lastPlayedAt }
+                    battleRoyale { rank seasonId mode rating games wins losses draws winRate streak bestStreak lastPlayedAt }
+                }
+            }
+        "#;
+        let data = self
+            .graphql(
+                query,
+                json!({
+                    "userId": user_id,
+                    "seasonId": season_id,
+                }),
+                None,
+            )
+            .await?;
+        Ok(serde_json::from_value(
+            data.get("statsByUserId").cloned().unwrap_or(json!({})),
+        )?)
+    }
+
+    pub async fn search_user(
+        &self,
+        search_query: &str,
+        page: i32,
+        page_size: i32,
+    ) -> Result<SearchUserPage> {
+        let query = r#"
+            query SearchUser($query: String!, $page: Int, $pageSize: Int) {
+                searchUser(query: $query, page: $page, pageSize: $pageSize) {
+                    items { id externalUserId name username avatar }
+                    totalCount page pageSize totalPages hasNextPage hasPreviousPage
+                }
+            }
+        "#;
+        let data = self
+            .graphql(
+                query,
+                json!({
+                    "query": search_query,
+                    "page": page,
+                    "pageSize": page_size,
+                }),
+                None,
+            )
+            .await?;
+        Ok(serde_json::from_value(
+            data.get("searchUser").cloned().unwrap_or(json!({})),
+        )?)
+    }
+
+    // ─── Logto OAuth2 PKCE & My Account API ─────────────────────────────────
+
+    pub fn load_auth_session(&self) -> Option<StoredAuthSession> {
+        let path = auth_storage_path();
+        let text = fs::read_to_string(path).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    pub fn save_auth_session(&self, session: &StoredAuthSession) -> Result<()> {
+        let path = auth_storage_path();
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, serde_json::to_string_pretty(session)?)?;
+        Ok(())
+    }
+
+    pub fn clear_auth_session(&self) {
+        let _ = fs::remove_file(auth_storage_path());
+    }
+
+    pub async fn run_logto_auth_flow(&self, flow: AuthFlow) -> Result<Option<StoredAuthSession>> {
+        let endpoint = logto_endpoint().trim_end_matches('/').to_string();
+        let app_id = logto_app_id();
+
+        if flow == AuthFlow::SignOut {
+            self.clear_auth_session();
+            let post_logout = std::env::var("LOGTO_POST_LOGOUT_URI")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| LOGTO_POST_LOGOUT_URI.to_string());
+            let mut logout_url = Url::parse(&format!("{endpoint}/oidc/session/end"))?;
+            logout_url
+                .query_pairs_mut()
+                .append_pair("client_id", &app_id)
+                .append_pair("post_logout_redirect_uri", &post_logout);
+            let _ = open::that(logout_url.as_str());
+            return Ok(None);
+        }
+
+        // Bind a constant loopback callback port so the Logto redirect URI never changes
+        let port = std::env::var("LOGTO_CALLBACK_PORT")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .unwrap_or(LOGTO_CALLBACK_PORT);
+        let redirect_uri = std::env::var("LOGTO_REDIRECT_URI")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| LOGTO_REDIRECT_URI.to_string());
+
+        let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
+            anyhow!(
+                "Failed to bind Logto callback listener on 127.0.0.1:{port} ({e}). \
+                 Make sure port {port} is not in use."
+            )
+        })?;
+
+        // Generate PKCE code_verifier & S256 code_challenge
+        let mut verifier_bytes = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut verifier_bytes);
+        let code_verifier = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(verifier_bytes);
+        let challenge_hash = Sha256::digest(code_verifier.as_bytes());
+        let code_challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(challenge_hash);
+
+        let mut state_bytes = [0u8; 16];
+        rand::thread_rng().fill_bytes(&mut state_bytes);
+        let state = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(state_bytes);
+
+        let scopes = "openid offline_access profile email custom_data identities urn:logto:scope:organizations urn:logto:scope:roles";
+        let mut auth_url = Url::parse(&format!("{endpoint}/oidc/auth"))?;
+        {
+            let mut q = auth_url.query_pairs_mut();
+            q.append_pair("client_id", &app_id)
+                .append_pair("redirect_uri", &redirect_uri)
+                .append_pair("response_type", "code")
+                .append_pair("scope", scopes)
+                .append_pair("code_challenge", &code_challenge)
+                .append_pair("code_challenge_method", "S256")
+                .append_pair("state", &state);
+            match flow {
+                AuthFlow::SignInDiscord => {
+                    q.append_pair("direct_sign_in", "social:discord");
+                }
+                AuthFlow::ReAuth => {
+                    q.append_pair("prompt", "login")
+                        .append_pair("max_age", "600");
+                }
+                _ => {}
+            }
+        }
+
+        log_backend("INFO", "auth", &format!("Opening Logto auth URL for flow {:?}", flow));
+        open::that(auth_url.as_str())?;
+
+        // Wait for loopback callback (up to 3 minutes)
+        let code = tokio::task::spawn_blocking(move || wait_for_oauth_code(listener, &state))
+            .await??;
+
+        // Exchange authorization code for tokens
+        let token_resp = self
+            .client
+            .post(format!("{endpoint}/oidc/token"))
+            .form(&[
+                ("grant_type", "authorization_code"),
+                ("client_id", &app_id),
+                ("code", &code),
+                ("redirect_uri", &redirect_uri),
+                ("code_verifier", &code_verifier),
+            ])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Value>()
+            .await?;
+
+        let access_token = token_resp
+            .get("access_token")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("Missing access_token in Logto response"))?
+            .to_string();
+        let refresh_token = token_resp
+            .get("refresh_token")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let id_token = token_resp
+            .get("id_token")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let expires_in = token_resp
+            .get("expires_in")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(3600);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+
+        let user = self.fetch_userinfo(&access_token).await.ok();
+        let session = StoredAuthSession {
+            access_token,
+            refresh_token,
+            id_token,
+            expires_at: now + expires_in,
+            user,
+        };
+        self.save_auth_session(&session)?;
+        Ok(Some(session))
+    }
+
+    pub async fn fetch_userinfo(&self, access_token: &str) -> Result<AuthUser> {
+        let endpoint = logto_endpoint().trim_end_matches('/').to_string();
+        let resp = self
+            .client
+            .get(format!("{endpoint}/oidc/me"))
+            .bearer_auth(access_token)
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Value>()
+            .await?;
+
+        let country = resp
+            .get("country")
+            .and_then(|v| v.as_str())
+            .or_else(|| resp.pointer("/custom_data/country").and_then(|v| v.as_str()))
+            .map(|s| s.to_string());
+
+        let roles = resp
+            .get("roles")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Ok(AuthUser {
+            sub: resp
+                .get("sub")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            name: resp.get("name").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            username: resp
+                .get("username")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+            picture: resp
+                .get("picture")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+            email: resp.get("email").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            country,
+            roles,
+        })
+    }
+
+    pub async fn update_user_profile(
+        &self,
+        access_token: &str,
+        payload: &ProfileUpdatePayload,
+    ) -> Result<ProfileUpdateResult> {
+        let endpoint = logto_endpoint().trim_end_matches('/').to_string();
+        let resp = self
+            .client
+            .patch(format!("{endpoint}/api/my-account"))
+            .bearer_auth(access_token)
+            .json(payload)
+            .send()
+            .await?;
+
+        if resp.status().is_success() {
+            return Ok(ProfileUpdateResult {
+                success: true,
+                step_up_required: false,
+                error: None,
+            });
+        }
+
+        let status = resp.status();
+        let www_auth = resp
+            .headers()
+            .get("www-authenticate")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_lowercase();
+        let text = resp.text().await.unwrap_or_default();
+        let lower = text.to_lowercase();
+
+        if status.as_u16() == 401
+            && (www_auth.contains("insufficient_user_authentication")
+                || www_auth.contains("max_age")
+                || lower.contains("verification_record.permission_denied")
+                || lower.contains("insufficient_user_authentication")
+                || lower.contains("re-authenticate"))
+        {
+            return Ok(ProfileUpdateResult {
+                success: false,
+                step_up_required: true,
+                error: Some("Re-authentication required".to_string()),
+            });
+        }
+
+        Ok(ProfileUpdateResult {
+            success: false,
+            step_up_required: false,
+            error: Some(format!("Profile update failed ({status}): {text}")),
+        })
+    }
+}
+
+impl Default for HttpApiClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn wait_for_oauth_code(listener: TcpListener, expected_state: &str) -> Result<String> {
+    listener.set_nonblocking(false)?;
+    for incoming in listener.incoming() {
+        let mut stream = incoming?;
+        let mut buf = [0u8; 4096];
+        let n = stream.read(&mut buf)?;
+        let request = String::from_utf8_lossy(&buf[..n]);
+        let first_line = request.lines().next().unwrap_or("");
+        let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+        let parsed = Url::parse(&format!("http://localhost{path}"))?;
+
+        // Ignore browser auxiliary requests such as /favicon.ico
+        if parsed.path() != "/auth.html" && parsed.path() != "/callback" {
+            let not_found = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(not_found.as_bytes());
+            let _ = stream.flush();
+            continue;
+        }
+
+        let mut code = None;
+        let mut state = None;
+        let mut error = None;
+        for (k, v) in parsed.query_pairs() {
+            match k.as_ref() {
+                "code" => code = Some(v.into_owned()),
+                "state" => state = Some(v.into_owned()),
+                "error" => error = Some(v.into_owned()),
+                _ => {}
+            }
+        }
+
+        let html = if error.is_none() && code.is_some() {
+            "<html><body style='background:#4e4b42;color:#cdc8b0;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>Authentication Complete</h2><p>You can close this tab and return to YoRHa: Continuum.</p></body></html>"
+        } else {
+            "<html><body style='background:#4e4b42;color:#cdc8b0;font-family:sans-serif;text-align:center;padding-top:80px;'><h2>Authentication Failed</h2><p>Please return to YoRHa: Continuum and try again.</p></body></html>"
+        };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            html.len(),
+            html
+        );
+        let _ = stream.write_all(response.as_bytes());
+        let _ = stream.flush();
+
+        if let Some(err) = error {
+            return Err(anyhow!("OAuth error: {err}"));
+        }
+        if state.as_deref() != Some(expected_state) {
+            return Err(anyhow!("OAuth state mismatch"));
+        }
+        return code.ok_or_else(|| anyhow!("Missing OAuth authorization code"));
+    }
+
+    Err(anyhow!("OAuth callback listener closed before receiving code"))
+}
+
+/// Safe ZIP extraction matching `src/main/ipc/registerIpc.ts` (`fs:extractZip`):
+/// strips a single root folder if its name case-insensitively matches `target` folder name,
+/// and rejects absolute paths / `..` traversal.
+pub fn extract_zip_safe(zip_path: &Path, target_dir: &Path) -> Result<()> {
+    let file = File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    fs::create_dir_all(target_dir)?;
+
+    let target_basename = target_dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    // Check if all entries live under a single top-level directory matching target_basename
+    let mut top_dirs = std::collections::HashSet::new();
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        let name = entry.name().replace('\\', "/");
+        if let Some(first) = name.split('/').next() {
+            if !first.is_empty() {
+                top_dirs.insert(first.to_lowercase());
+            }
+        }
+    }
+    let strip_prefix = top_dirs.len() == 1 && top_dirs.contains(&target_basename);
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let raw_name = entry.name().replace('\\', "/");
+        let rel_str = if strip_prefix {
+            raw_name
+                .split_once('/')
+                .map(|(_, rest)| rest)
+                .unwrap_or("")
+        } else {
+            raw_name.as_str()
+        };
+        if rel_str.is_empty() {
+            continue;
+        }
+        let rel_path = Path::new(rel_str);
+        if rel_path.is_absolute()
+            || rel_path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(anyhow!("Unsafe zip entry path: {raw_name}"));
+        }
+
+        let out_path = target_dir.join(rel_path);
+        if entry.is_dir() {
+            fs::create_dir_all(&out_path)?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut outfile = File::create(&out_path)?;
+            std::io::copy(&mut entry, &mut outfile)?;
+        }
+    }
+
+    Ok(())
+}
