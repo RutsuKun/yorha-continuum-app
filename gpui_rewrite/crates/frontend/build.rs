@@ -59,4 +59,42 @@ fn embed_windows_icon() {
     embed_resource::compile(&rc_path, embed_resource::NONE)
         .manifest_required()
         .expect("failed to compile Windows icon resource");
+
+    // Extract the 256x256 PNG frame from icon.ico so runtime code can downscale it
+    // with Lanczos3 to exact DPI-aware SM_CXICON / SM_CXSMICON dimensions.
+    let ico_bytes = std::fs::read(&icon_path).expect("failed to read icon.ico");
+    let png_frame = extract_png_frame_from_ico(&ico_bytes)
+        .expect("Windows icon.ico must contain a 256x256 PNG frame");
+    std::fs::write(out_dir.join("app_icon_256.png"), png_frame)
+        .expect("failed to write app_icon_256.png");
+}
+
+#[cfg(target_os = "windows")]
+fn extract_png_frame_from_ico(ico: &[u8]) -> Option<&[u8]> {
+    if ico.len() < 6 {
+        return None;
+    }
+    let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
+    let mut best: Option<(u32, &[u8])> = None;
+    for i in 0..count {
+        let off = 6 + i * 16;
+        if off + 16 > ico.len() {
+            break;
+        }
+        let w = if ico[off] == 0 { 256 } else { ico[off] as u32 };
+        let size = u32::from_le_bytes([ico[off + 8], ico[off + 9], ico[off + 10], ico[off + 11]])
+            as usize;
+        let img_off =
+            u32::from_le_bytes([ico[off + 12], ico[off + 13], ico[off + 14], ico[off + 15]])
+                as usize;
+        if img_off + size <= ico.len() {
+            let slice = &ico[img_off..img_off + size];
+            if slice.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+                if best.map(|(bw, _)| w > bw).unwrap_or(true) {
+                    best = Some((w, slice));
+                }
+            }
+        }
+    }
+    best.map(|(_, s)| s)
 }

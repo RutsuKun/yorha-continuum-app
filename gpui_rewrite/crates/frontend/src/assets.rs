@@ -406,17 +406,51 @@ pub fn blurred_default_bg() -> Option<Arc<RenderImage>> {
     BLURRED_DEFAULT_BG.clone()
 }
 
-/// Applies high-resolution embedded icon frames (`ICON_BIG` = 256x256 PNG, `ICON_SMALL` = 64x64 PNG)
-/// to a GPUI window on Windows. GPUI's default `LoadImageW(..., LR_DEFAULTSIZE)` only loads a 32x32
-/// icon into `WNDCLASSW.hIcon`, which appears pixelated on high-DPI taskbars and Alt+Tab.
+/// Applies crisp, DPI-aware `ICON_BIG` and `ICON_SMALL` icons to a GPUI window on Windows.
+/// Passing an oversized 256x256 icon to `WM_SETICON` causes the Windows taskbar to decimate it
+/// with nearest-neighbor filtering, while `LoadImageW` upscales smaller frames with nearest-neighbor
+/// on fractional DPIs (e.g. 125% -> 40x40). Instead, we Lanczos3-resample the 256x256 PNG frame
+/// to the exact `SM_CXICON`/`SM_CXSMICON` pixel size for the window's DPI.
 pub fn apply_window_icon(window: &gpui::Window) {
     #[cfg(target_os = "windows")]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, WM_SETICON,
+            CreateIconFromResourceEx, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON,
+            LR_DEFAULTCOLOR, LR_SHARED, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON,
         };
+
+        const APP_ICON_256_PNG: &[u8] =
+            include_bytes!(concat!(env!("OUT_DIR"), "/app_icon_256.png"));
+
+        fn create_scaled_hicon(src: &image::DynamicImage, w: i32, h: i32) -> *mut core::ffi::c_void {
+            let resized = src.resize_exact(
+                w.max(1) as u32,
+                h.max(1) as u32,
+                image::imageops::FilterType::Lanczos3,
+            );
+            let mut png_buf = std::io::Cursor::new(Vec::new());
+            if resized
+                .write_to(&mut png_buf, image::ImageFormat::Png)
+                .is_err()
+            {
+                return core::ptr::null_mut();
+            }
+            let bytes = png_buf.into_inner();
+            unsafe {
+                CreateIconFromResourceEx(
+                    bytes.as_ptr(),
+                    bytes.len() as u32,
+                    1,
+                    0x0003_0000,
+                    w,
+                    h,
+                    LR_DEFAULTCOLOR,
+                )
+            }
+        }
 
         let Ok(handle) = HasWindowHandle::window_handle(window) else {
             return;
@@ -427,28 +461,50 @@ pub fn apply_window_icon(window: &gpui::Window) {
         let hwnd = win32.hwnd.get() as *mut core::ffi::c_void;
 
         unsafe {
-            let hinstance = GetModuleHandleW(core::ptr::null());
+            let dpi = match GetDpiForWindow(hwnd) {
+                0 => 96,
+                d => d,
+            };
+            let big_w = GetSystemMetricsForDpi(SM_CXICON, dpi).max(32);
+            let big_h = GetSystemMetricsForDpi(SM_CYICON, dpi).max(32);
+            let small_w = GetSystemMetricsForDpi(SM_CXSMICON, dpi).max(16);
+            let small_h = GetSystemMetricsForDpi(SM_CYSMICON, dpi).max(16);
 
-            let big_icon = LoadImageW(
-                hinstance,
-                1usize as *const u16,
-                IMAGE_ICON,
-                256,
-                256,
-                LR_SHARED,
-            );
+            let hinstance = GetModuleHandleW(core::ptr::null());
+            let decoded = image::load_from_memory(APP_ICON_256_PNG).ok();
+
+            let mut big_icon = decoded
+                .as_ref()
+                .map(|img| create_scaled_hicon(img, big_w, big_h))
+                .unwrap_or(core::ptr::null_mut());
+            if big_icon.is_null() {
+                big_icon = LoadImageW(
+                    hinstance,
+                    1usize as *const u16,
+                    IMAGE_ICON,
+                    big_w,
+                    big_h,
+                    LR_SHARED,
+                );
+            }
             if !big_icon.is_null() {
                 SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, big_icon as isize);
             }
 
-            let small_icon = LoadImageW(
-                hinstance,
-                1usize as *const u16,
-                IMAGE_ICON,
-                64,
-                64,
-                LR_SHARED,
-            );
+            let mut small_icon = decoded
+                .as_ref()
+                .map(|img| create_scaled_hicon(img, small_w, small_h))
+                .unwrap_or(core::ptr::null_mut());
+            if small_icon.is_null() {
+                small_icon = LoadImageW(
+                    hinstance,
+                    1usize as *const u16,
+                    IMAGE_ICON,
+                    small_w,
+                    small_h,
+                    LR_SHARED,
+                );
+            }
             if !small_icon.is_null() {
                 SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, small_icon as isize);
             }
