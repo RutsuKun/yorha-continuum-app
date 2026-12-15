@@ -100,6 +100,7 @@ pub struct AppState {
     // Core config & manifests
     pub config: AppConfig,
     pub config_loaded: bool,
+    pub config_init_finished: bool,
     pub pending_launch_mod_id: Option<String>,
     pub catalog: ManifestCatalog,
     pub manifests_state: ManifestsLoadState,
@@ -178,6 +179,7 @@ impl AppState {
             gpui_updater: gpui_updater.clone(),
             config: AppConfig::default(),
             config_loaded: false,
+            config_init_finished: false,
             pending_launch_mod_id: None,
             catalog: ManifestCatalog {
                 mods: Vec::new(),
@@ -198,7 +200,8 @@ impl AppState {
             is_game_opened: bridge.is_game_opened(),
             is_game_initializing: false,
             is_easter_egg_active: false,
-            initialization_message: Some("Pre-configuration in progress".to_string()),
+            initialization_message: yorha_backend::config_store::pending_initialization_message()
+                .map(str::to_string),
             release_cache: HashMap::new(),
             download_progress: None,
             mod_busy_label: None,
@@ -311,10 +314,7 @@ impl AppState {
 
             let _ = this.update(cx, |state, cx| {
                 match init_res {
-                    Ok((cfg, migrated, candidates)) => {
-                        if migrated {
-                            state.initialization_message = Some("Migration in progress".to_string());
-                        }
+                    Ok((cfg, _migrated, candidates)) => {
                         state.config = cfg;
                         state.config_loaded = true;
                         state.wine_candidates = candidates;
@@ -331,6 +331,8 @@ impl AppState {
                         );
                     }
                 }
+                state.config_init_finished = true;
+                state.initialization_message = None;
                 cx.notify();
             });
 
@@ -362,7 +364,6 @@ impl AppState {
                         state.manifests_state = ManifestsLoadState::Error;
                     }
                 }
-                state.initialization_message = None;
                 cx.notify();
             });
 
@@ -488,6 +489,10 @@ impl AppState {
             });
         })
         .detach();
+    }
+
+    pub fn has_pending_config_save(&self) -> bool {
+        !self.config_init_finished || yorha_backend::config_store::has_pending_config_save()
     }
 
     pub fn save_config(&self) {

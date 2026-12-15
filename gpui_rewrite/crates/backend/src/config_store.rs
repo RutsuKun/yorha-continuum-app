@@ -4,8 +4,39 @@ use crate::platform::{app_data_dir, app_data_root};
 use crate::platform::home_dir;
 use anyhow::Result;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use yorha_shared::{current_release_profile, AppConfig};
+
+static CONFIG_SAVE_LOCK: Mutex<()> = Mutex::new(());
+static PENDING_CONFIG_SAVES: AtomicUsize = AtomicUsize::new(0);
+
+struct PendingSaveGuard;
+
+impl PendingSaveGuard {
+    fn new() -> Self {
+        PENDING_CONFIG_SAVES.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for PendingSaveGuard {
+    fn drop(&mut self) {
+        PENDING_CONFIG_SAVES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Returns `true` if a `config.json` write is currently in progress or queued.
+pub fn has_pending_config_save() -> bool {
+    PENDING_CONFIG_SAVES.load(Ordering::SeqCst) > 0
+}
+
+/// Blocks until all in-flight `save_config` calls have finished writing to disk.
+pub fn wait_for_pending_config_saves() {
+    let _guard = CONFIG_SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+}
 
 pub const CONFIG_FILE_NAME: &str = "config.json";
 pub const LEGACY_APP_FOLDER: &str = "nao-app";
@@ -33,6 +64,32 @@ pub fn cache_dir() -> PathBuf {
 
 pub fn auth_storage_path() -> PathBuf {
     app_data_dir().join("auth-session.json")
+}
+
+/// Checks whether first-time pre-configuration or legacy migration is needed before startup.
+/// Returns `None` on normal subsequent launches when directories and `config.json` already exist.
+pub fn pending_initialization_message() -> Option<&'static str> {
+    let data_dir = app_data_dir();
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let profile = current_release_profile();
+        let legacy_home_dir = home_dir().join(&profile.app_data_directory);
+        if legacy_home_dir != data_dir && legacy_home_dir.exists() {
+            return Some("Migration in progress");
+        }
+    }
+
+    let legacy_nao_dir = app_data_root().join(LEGACY_APP_FOLDER);
+    if legacy_nao_dir != data_dir && legacy_nao_dir.exists() {
+        return Some("Migration in progress");
+    }
+
+    if !data_dir.exists() || !plugins_dir().exists() || !config_path().exists() {
+        return Some("Pre-configuration in progress");
+    }
+
+    None
 }
 
 /// Ensures app data directories exist and migrates legacy Electron/NAO configs if present.
@@ -145,6 +202,9 @@ pub fn load_config() -> Result<Option<AppConfig>> {
 }
 
 pub fn save_config(config: &AppConfig) -> Result<()> {
+    let _pending = PendingSaveGuard::new();
+    let _lock = CONFIG_SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
     let path = config_path();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -153,6 +213,17 @@ pub fn save_config(config: &AppConfig) -> Result<()> {
     let profile = current_release_profile();
     normalized.normalize(profile.is_nexus_build());
     let json = serde_json::to_string_pretty(&normalized)?;
-    fs::write(path, json)?;
+
+    let tmp_path = path.with_extension("json.tmp");
+    {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(json.as_bytes())?;
+        let _ = file.sync_all();
+    }
+    if fs::rename(&tmp_path, &path).is_err() {
+        // Fallback if target is transiently locked on Windows
+        let _ = fs::remove_file(&tmp_path);
+        fs::write(&path, &json)?;
+    }
     Ok(())
 }

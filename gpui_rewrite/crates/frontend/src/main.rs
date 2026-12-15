@@ -8,12 +8,11 @@ mod screens;
 mod state;
 mod theme;
 
-use crate::assets::{apply_window_icon, register_embedded_fonts, EmbeddedAssets};
+use crate::assets::{register_embedded_fonts, EmbeddedAssets};
 use crate::http_client::ReqwestHttpClient;
 use crate::screens::main_screen::open_main_window;
-use crate::screens::splash::SplashScreen;
 use crate::state::AppState;
-use gpui::{px, size, AppContext, Application, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui::{AppContext, Application};
 #[cfg(target_os = "macos")]
 use gpui_updater::AppcastSource;
 #[cfg(not(target_os = "macos"))]
@@ -109,29 +108,15 @@ fn main() {
 
             let app_state = cx.new(|cx| AppState::new(bridge_for_app, gpui_updater_entity, cx));
 
-            let show_splash =
-                is_packaged() || std::env::var("FORCE_UPDATE_CHECK").ok().as_deref() == Some("1");
+            // Always open the main window immediately for instant startup.
+            open_main_window(app_state.clone(), cx);
 
-            if show_splash {
-                let bounds = WindowBounds::centered(size(px(400.0), px(300.0)), cx);
-                let _ = cx.open_window(
-                    WindowOptions {
-                        window_bounds: Some(bounds),
-                        is_resizable: false,
-                        titlebar: Some(TitlebarOptions {
-                            title: Some(profile.app_name.into()),
-                            appears_transparent: true,
-                            traffic_light_position: None,
-                        }),
-                        ..Default::default()
-                    },
-                    move |window, cx| {
-                        apply_window_icon(window);
-                        cx.new(|cx| SplashScreen::new(app_state, cx))
-                    },
-                );
-            } else {
-                open_main_window(app_state, cx);
+            // Run the update check immediately in the background; MainScreen will open the
+            // update splash window only if an update is actually available.
+            let should_check_updates =
+                is_packaged() || std::env::var("FORCE_UPDATE_CHECK").ok().as_deref() == Some("1");
+            if should_check_updates {
+                app_state.update(cx, |s, cx| s.trigger_update_check(true, cx));
             }
 
             cx.activate(true);

@@ -6,6 +6,7 @@ use crate::components::modals::render_modals;
 use crate::components::settings::render_settings;
 use crate::components::top_navigation::render_top_navigation;
 use crate::components::ui::background_image_skeleton;
+use crate::screens::splash::open_splash_window;
 use crate::state::{AppState, CachedImageState};
 use crate::theme;
 use gpui::{
@@ -14,11 +15,12 @@ use gpui::{
 };
 use std::time::{Duration, Instant};
 use yorha_bridge::ToastKind;
-use yorha_shared::current_release_profile;
+use yorha_shared::{current_release_profile, UpdateStatus};
 
 pub struct MainScreen {
     state: Entity<AppState>,
     last_version_click: Option<Instant>,
+    opened_update_splash: bool,
 }
 
 impl MainScreen {
@@ -27,8 +29,55 @@ impl MainScreen {
         Self {
             state,
             last_version_click: None,
+            opened_update_splash: false,
         }
     }
+}
+
+pub fn close_main_window_when_saved(
+    state: Entity<AppState>,
+    window: &mut Window,
+    quit_after: bool,
+    cx: &mut gpui::App,
+) {
+    if !state.read(cx).has_pending_config_save() {
+        window.remove_window();
+        if quit_after {
+            cx.quit();
+        }
+        return;
+    }
+
+    let win_handle = window.window_handle();
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor()
+                .spawn(async {
+                    yorha_backend::config_store::wait_for_pending_config_saves();
+                })
+                .await;
+
+            let still_pending = state
+                .read_with(cx, |s, _| s.has_pending_config_save())
+                .unwrap_or(false);
+            if !still_pending {
+                break;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(50))
+                .await;
+        }
+
+        let _ = cx.update(|cx| {
+            let _ = win_handle.update(cx, |_, win, _| {
+                win.remove_window();
+            });
+            if quit_after {
+                cx.quit();
+            }
+        });
+    })
+    .detach();
 }
 
 pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
@@ -46,6 +95,14 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
         },
         move |window, cx| {
             apply_window_icon(window);
+            let st_close = state.clone();
+            window.on_window_should_close(cx, move |win, cx| {
+                if !st_close.read(cx).has_pending_config_save() {
+                    return true;
+                }
+                close_main_window_when_saved(st_close.clone(), win, false, cx);
+                false
+            });
             cx.new(|cx| MainScreen::new(state, cx))
         },
     );
@@ -53,6 +110,43 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
 
 impl Render for MainScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // If a background or manual update check found an available update, wait for any
+        // pending config save to complete, then open the update splash and close the main window.
+        if self.state.read(cx).updater_status == UpdateStatus::Available
+            && !self.opened_update_splash
+        {
+            self.opened_update_splash = true;
+            let st = self.state.clone();
+            let win_handle = window.window_handle();
+            cx.spawn(async move |_, cx| {
+                loop {
+                    cx.background_executor()
+                        .spawn(async {
+                            yorha_backend::config_store::wait_for_pending_config_saves();
+                        })
+                        .await;
+
+                    let still_pending = st
+                        .read_with(cx, |s, _| s.has_pending_config_save())
+                        .unwrap_or(false);
+                    if !still_pending {
+                        break;
+                    }
+                    cx.background_executor()
+                        .timer(Duration::from_millis(50))
+                        .await;
+                }
+
+                let _ = cx.update(|cx| {
+                    open_splash_window(st, false, cx);
+                    let _ = win_handle.update(cx, |_, win, _| {
+                        win.remove_window();
+                    });
+                });
+            })
+            .detach();
+        }
+
         let (mod_bg_url, needs_bg_fetch, missing_cover_urls) = {
             let state = self.state.read(cx);
             let is_mod_screen = state.config.current_tab.starts_with("mod-")

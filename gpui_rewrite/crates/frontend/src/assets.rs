@@ -144,6 +144,12 @@ const ICON_TOGGLE_LEFT: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" wid
 
 const ICON_TOGGLE_RIGHT_FILLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#ffffff"><path d="M16 9a3 3 0 1 1 -3 3l.005 -.176a3 3 0 0 1 2.995 -2.824"/><path d="M16 5a7 7 0 0 1 0 14h-8a7 7 0 0 1 0 -14zm0 2h-8a5 5 0 1 0 0 10h8a5 5 0 0 0 0 -10"/></svg>"##;
 
+const ICON_CIRCLE_CHECK: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/></svg>"##;
+
+const ICON_CIRCLE_ARROW_DOWN: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M8 12l4 4"/><path d="M12 8v8"/><path d="M16 12l-4 4"/></svg>"##;
+
+const ICON_SPINNER: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.5" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2.5"/><path d="M21.5 12a9.5 9.5 0 0 0-9.5-9.5" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>"##;
+
 pub struct EmbeddedAssets;
 
 impl AssetSource for EmbeddedAssets {
@@ -215,6 +221,9 @@ impl AssetSource for EmbeddedAssets {
             "icons/rocket.svg" => Some(Cow::Borrowed(ICON_ROCKET)),
             "icons/toggle-left.svg" => Some(Cow::Borrowed(ICON_TOGGLE_LEFT)),
             "icons/toggle-right-filled.svg" => Some(Cow::Borrowed(ICON_TOGGLE_RIGHT_FILLED)),
+            "icons/circle-check.svg" => Some(Cow::Borrowed(ICON_CIRCLE_CHECK)),
+            "icons/circle-arrow-down.svg" => Some(Cow::Borrowed(ICON_CIRCLE_ARROW_DOWN)),
+            "icons/spinner.svg" => Some(Cow::Borrowed(ICON_SPINNER)),
             _ => None,
         };
         Ok(data)
@@ -288,6 +297,9 @@ impl AssetSource for EmbeddedAssets {
             "icons/rocket.svg".into(),
             "icons/toggle-left.svg".into(),
             "icons/toggle-right-filled.svg".into(),
+            "icons/circle-check.svg".into(),
+            "icons/circle-arrow-down.svg".into(),
+            "icons/spinner.svg".into(),
         ])
     }
 }

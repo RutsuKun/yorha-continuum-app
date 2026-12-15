@@ -181,6 +181,7 @@ pub fn render_top_navigation(
     // Custom window controls on non-macOS
     let mut right_controls = div().flex().items_center().gap(px(12.0)).child(account_section);
     if !is_macos {
+        let se_close = state_entity.clone();
         right_controls = right_controls.child(
             div()
                 .flex()
@@ -189,9 +190,13 @@ pub fn render_top_navigation(
                 .child(window_control_btn("win-minimize", "icons/minimize.svg", |_, window, _| {
                     window.minimize_window();
                 }))
-                .child(window_control_btn("win-close", "icons/x.svg", |_, window, cx| {
-                    window.remove_window();
-                    cx.quit();
+                .child(window_control_btn("win-close", "icons/x.svg", move |_, window, cx| {
+                    crate::screens::main_screen::close_main_window_when_saved(
+                        se_close.clone(),
+                        window,
+                        true,
+                        cx,
+                    );
                 })),
         );
     }
