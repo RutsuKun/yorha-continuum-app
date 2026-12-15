@@ -1207,13 +1207,21 @@ pub fn collect_diagnostics(
 
     findings.sort_by_key(|f| f.level);
 
-    // Collect log files & recent WARN/ERROR lines from launcher logs
+    // Collect log files & recent WARN/ERROR lines from launcher logs (newest first)
     let mut log_file_summaries: Vec<String> = Vec::new();
     let mut recent_log_issues: Vec<String> = Vec::new();
     let ldir = logs_dir();
     if let Ok(entries) = fs::read_dir(&ldir) {
         let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-        paths.sort();
+        paths.sort_by(|a, b| {
+            let a_mod = fs::metadata(a)
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            let b_mod = fs::metadata(b)
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            b_mod.cmp(&a_mod).then_with(|| b.cmp(a))
+        });
         for p in paths {
             if p.is_file() {
                 let name = p
