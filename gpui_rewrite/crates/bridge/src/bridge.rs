@@ -7,6 +7,11 @@ use std::sync::Arc;
 use tokio::runtime::Runtime;
 use yorha_backend::config_store::{ensure_initialized_and_migrate, load_config, save_config};
 use yorha_backend::desktop_shortcut::{create_desktop_shortcut, delete_desktop_shortcut};
+use yorha_backend::diagnostics::{
+    build_manual_launch_command, clear_cache, collect_diagnostics, current_cache_size_bytes,
+    resolve_game_folder, resolve_launcher_folder, resolve_logs_folder, resolve_nams_config_folder,
+    save_diagnostics_report_txt, ClearCacheResult, TroubleshootingReport,
+};
 use yorha_backend::discord_presence::DiscordPresenceService;
 use yorha_backend::electron_migration::uninstall_previous_electron_in_background;
 use yorha_backend::game::{
@@ -619,6 +624,69 @@ impl BackendBridge {
 
     pub async fn search_user(&self, query: &str, page: i32, page_size: i32) -> Result<SearchUserPage> {
         self.inner.http.search_user(query, page, page_size).await
+    }
+
+    // ─── Troubleshooting & Diagnostics ──────────────────────────────────────
+
+    pub fn collect_diagnostics(
+        &self,
+        config: &AppConfig,
+        catalog: &ManifestCatalog,
+        wine_runtime: &WineRuntimeInfo,
+    ) -> TroubleshootingReport {
+        collect_diagnostics(config, catalog, wine_runtime)
+    }
+
+    pub fn build_manual_launch_command(
+        &self,
+        launcher_file: &str,
+        game_exe_path: &str,
+        wine_path: Option<&str>,
+        extra_args: &[String],
+    ) -> String {
+        build_manual_launch_command(launcher_file, game_exe_path, wine_path, extra_args)
+    }
+
+    pub fn clear_cache(&self) -> ClearCacheResult {
+        clear_cache()
+    }
+
+    pub fn current_cache_size_bytes(&self) -> u64 {
+        current_cache_size_bytes()
+    }
+
+    pub fn open_game_folder(&self, game_path: Option<&str>) -> bool {
+        if let Some(dir) = resolve_game_folder(game_path) {
+            self.open_folder(&dir.to_string_lossy());
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn open_nams_config_folder(&self, game_path: Option<&str>) -> bool {
+        if let Some(dir) = resolve_nams_config_folder(game_path) {
+            self.open_folder(&dir.to_string_lossy());
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn open_logs_folder(&self) {
+        let dir = resolve_logs_folder();
+        let _ = std::fs::create_dir_all(&dir);
+        self.open_folder(&dir.to_string_lossy());
+    }
+
+    pub fn open_launcher_folder(&self) {
+        let dir = resolve_launcher_folder();
+        let _ = std::fs::create_dir_all(&dir);
+        self.open_folder(&dir.to_string_lossy());
+    }
+
+    pub fn save_diagnostics_report(&self, report: &TroubleshootingReport) -> Result<std::path::PathBuf> {
+        save_diagnostics_report_txt(report)
     }
 }
 

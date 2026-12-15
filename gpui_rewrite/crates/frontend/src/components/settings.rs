@@ -1,3 +1,4 @@
+use crate::components::ui;
 use crate::hot_bridge::UiCallback;
 use crate::state::AppState;
 use crate::theme;
@@ -330,64 +331,39 @@ pub fn render_settings_view(
 ) -> AnyElement {
     let _ = (window, cx);
 
-    let mut sections = div()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .w_full()
-        .max_w(px(760.0));
+    let mut sections = div().w_full().flex().flex_col().gap_4();
 
     // 1. Environment (Easter Egg only)
     if props.is_easter_egg_active {
-        sections = sections.child(settings_section(
+        let env_grid = div()
+            .w_full()
+            .grid()
+            .grid_cols(2)
+            .gap_2()
+            .child(env_tile("icons/package.svg", "APPLICATION", &props.env.app_version))
+            .child(env_tile("icons/code.svg", "DISTRIBUTION", &props.env.distribution))
+            .child(env_tile("icons/terminal-2.svg", "PLATFORM", &props.env.platform_label))
+            .child(env_tile("icons/terminal-2.svg", "OS VERSION", &props.env.os_label))
+            .child(env_tile("icons/code.svg", "PROCESSOR", &props.env.cpu_label))
+            .child(env_tile("icons/package.svg", "MEMORY", &props.env.mem_label))
+            .child(env_tile(
+                "icons/terminal-2.svg",
+                "RUNTIME",
+                "Rust + GPUI 0.2.2 + gpui-updater 0.4",
+            ))
+            .child(env_tile("icons/git-branch.svg", "RELEASE CHANNEL", &props.env.channel));
+
+        sections = sections.child(ui::section_card(
             "Environment",
             "icons/code.svg",
-            vec![
-                info_row_text(
-                    "icons/package.svg",
-                    "Application",
-                    &props.env.app_version,
-                    vec![],
-                ),
-                info_row_text(
-                    "icons/code.svg",
-                    "Distribution",
-                    &props.env.distribution,
-                    vec![],
-                ),
-                info_row_text(
-                    "icons/terminal-2.svg",
-                    "Platform",
-                    &props.env.platform_label,
-                    vec![],
-                ),
-                info_row_text(
-                    "icons/terminal-2.svg",
-                    "OS version",
-                    &props.env.os_label,
-                    vec![],
-                ),
-                info_row_text("icons/code.svg", "Processor", &props.env.cpu_label, vec![]),
-                info_row_text("icons/package.svg", "Memory", &props.env.mem_label, vec![]),
-                info_row_text(
-                    "icons/terminal-2.svg",
-                    "Runtime",
-                    "Rust + GPUI 0.2.2 + gpui-updater 0.4",
-                    vec![],
-                ),
-                info_row_text(
-                    "icons/terminal-2.svg",
-                    "Release channel",
-                    &props.env.channel,
-                    vec![],
-                ),
-            ],
+            "Developer mode",
+            env_grid.into_any_element(),
         ));
     }
 
     // 2. Storage
     let has_app_data = !props.app_data_path.is_empty();
-    let mut storage_rows = vec![info_row(
+    let mut storage_col = div().w_full().flex().flex_col().gap_2().child(info_row(
         "icons/folder-open.svg",
         "App data path",
         if has_app_data {
@@ -398,16 +374,16 @@ pub fn render_settings_view(
         vec![settings_action_button(
             "settings-open-appdata",
             "icons/eye-filled.svg",
-            24.0,
+            "Open",
             !has_app_data,
             SettingsAction::OpenAppData,
             on_action.clone(),
         )],
-    )];
+    ));
 
     if !props.is_native_win {
         let has_wine_app_data = !props.wine_app_data_path.is_empty();
-        storage_rows.push(info_row(
+        storage_col = storage_col.child(info_row(
             "icons/folder-open.svg",
             &props.wine_app_data_label,
             if has_wine_app_data {
@@ -418,17 +394,18 @@ pub fn render_settings_view(
             vec![settings_action_button(
                 "settings-open-wine-appdata",
                 "icons/eye-filled.svg",
-                24.0,
+                "Open",
                 !has_wine_app_data,
                 SettingsAction::OpenWineAppData,
                 on_action.clone(),
             )],
         ));
     }
-    sections = sections.child(settings_section(
+    sections = sections.child(ui::section_card(
         "Storage",
         "icons/folder-open.svg",
-        storage_rows,
+        "",
+        storage_col.into_any_element(),
     ));
 
     // 3. Game
@@ -436,7 +413,7 @@ pub fn render_settings_view(
         Some(path) => text_value(path),
         None => empty_value("Not configured"),
     };
-    let mut game_rows = vec![info_row(
+    let mut game_col = div().w_full().flex().flex_col().gap_2().child(info_row(
         "icons/device-gamepad-2.svg",
         "NieR:Automata executable",
         game_path_value,
@@ -444,7 +421,7 @@ pub fn render_settings_view(
             settings_action_button(
                 "settings-detect-game",
                 "icons/search.svg",
-                24.0,
+                "Detect",
                 false,
                 SettingsAction::DetectGame,
                 on_action.clone(),
@@ -452,13 +429,13 @@ pub fn render_settings_view(
             settings_action_button(
                 "settings-pick-game",
                 "icons/pencil.svg",
-                24.0,
+                "Browse",
                 false,
                 SettingsAction::PickGame,
                 on_action.clone(),
             ),
         ],
-    )];
+    ));
 
     if !props.is_native_win {
         let wine_value = match &props.wine_runtime_path {
@@ -472,8 +449,8 @@ pub fn render_settings_view(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(14.0))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
                         .text_color(theme::nier_dark())
                         .truncate()
                         .child(path.clone()),
@@ -485,7 +462,7 @@ pub fn render_settings_view(
             None => empty_value("Not detected"),
         };
 
-        game_rows.push(info_row(
+        game_col = game_col.child(info_row(
             "icons/terminal-2.svg",
             &props.wine_runtime_label,
             wine_value,
@@ -493,7 +470,7 @@ pub fn render_settings_view(
                 settings_action_button(
                     "settings-detect-wine",
                     "icons/search.svg",
-                    24.0,
+                    "Detect",
                     false,
                     SettingsAction::DetectWine,
                     on_action.clone(),
@@ -501,7 +478,7 @@ pub fn render_settings_view(
                 settings_action_button(
                     "settings-pick-wine",
                     "icons/pencil.svg",
-                    24.0,
+                    "Browse",
                     false,
                     SettingsAction::PickWine,
                     on_action.clone(),
@@ -516,18 +493,18 @@ pub fn render_settings_view(
         } else {
             "icons/toggle-left.svg"
         };
-        game_rows.push(info_row_text(
+        game_col = game_col.child(info_row(
             "icons/puzzle.svg",
             "Run all mods",
-            if props.run_all_mods {
+            text_value(if props.run_all_mods {
                 "Enabled"
             } else {
                 "Disabled"
-            },
+            }),
             vec![settings_action_button(
                 "settings-run-all-mods",
                 toggle_icon,
-                24.0,
+                if props.run_all_mods { "On" } else { "Off" },
                 false,
                 SettingsAction::ToggleRunAllMods,
                 on_action.clone(),
@@ -536,23 +513,21 @@ pub fn render_settings_view(
     }
 
     let instances = props.game_instances_count;
-    game_rows.push(info_row_text(
+    game_col = game_col.child(info_row(
         "icons/copy.svg",
         "Game instances count",
-        &format!("{instances}"),
+        text_value(&format!("{instances}")),
         vec![
-            settings_action_button(
+            settings_compact_icon_btn(
                 "settings-inst-dec",
                 "icons/minus.svg",
-                20.0,
                 instances <= 1,
                 SettingsAction::DecrementInstances,
                 on_action.clone(),
             ),
-            settings_action_button(
+            settings_compact_icon_btn(
                 "settings-inst-inc",
                 "icons/plus.svg",
-                20.0,
                 instances >= 5,
                 SettingsAction::IncrementInstances,
                 on_action.clone(),
@@ -560,70 +535,83 @@ pub fn render_settings_view(
         ],
     ));
 
-    sections = sections.child(settings_section(
+    sections = sections.child(ui::section_card(
         "Game",
         "icons/device-gamepad-2.svg",
-        game_rows,
+        "",
+        game_col.into_any_element(),
     ));
 
     // 4. Installed
-    sections = sections.child(settings_section(
+    let installed_body = div()
+        .w_full()
+        .grid()
+        .grid_cols(2)
+        .gap_2()
+        .child(installed_item_list(
+            "No installed mods",
+            "icons/puzzle.svg",
+            &props.installed_mods,
+        ))
+        .child(installed_item_list(
+            "No installed launchers",
+            "icons/rocket.svg",
+            &props.installed_launchers,
+        ));
+
+    sections = sections.child(ui::section_card(
         "Installed",
         "icons/package.svg",
-        vec![
-            installed_item_list("No installed mods", "icons/puzzle.svg", &props.installed_mods),
-            installed_item_list(
-                "No installed launchers",
-                "icons/rocket.svg",
-                &props.installed_launchers,
-            ),
-        ],
+        "",
+        installed_body.into_any_element(),
     ));
 
     // 5. App
-    sections = sections.child(settings_section(
+    let app_grid = div()
+        .w_full()
+        .grid()
+        .grid_cols(3)
+        .gap_2()
+        .child(env_tile("icons/git-branch.svg", "CHANNEL", &props.channel))
+        .child(env_tile(&props.platform_icon, "PLATFORM", &props.platform_slug))
+        .child(env_tile("icons/git-merge.svg", "VERSION", &props.app_version));
+
+    sections = sections.child(ui::section_card_with_action(
         "App",
         "icons/app-window.svg",
-        vec![
-            info_row_text("icons/git-branch.svg", "Channel", &props.channel, vec![]),
-            info_row_text(
-                &props.platform_icon,
-                "Platform",
-                &props.platform_slug,
-                vec![],
-            ),
-            info_row_text(
-                "icons/git-merge.svg",
-                "Version",
-                &props.app_version,
-                vec![settings_action_button(
-                    "settings-check-updates",
-                    "icons/refresh.svg",
-                    22.0,
-                    false,
-                    SettingsAction::CheckUpdates,
-                    on_action.clone(),
-                )],
-            ),
-        ],
+        "",
+        settings_action_button(
+            "settings-check-updates",
+            "icons/refresh.svg",
+            "Check Updates",
+            false,
+            SettingsAction::CheckUpdates,
+            on_action.clone(),
+        ),
+        app_grid.into_any_element(),
     ));
 
     // 6. Configuration JSON dump (Easter Egg)
     if props.is_easter_egg_active {
-        sections = sections.child(settings_section(
+        sections = sections.child(ui::section_card(
             "Configuration",
             "icons/code.svg",
-            vec![div()
+            "Raw config.json",
+            div()
+                .id("settings-config-dump")
                 .w_full()
-                .bg(theme::nier_light())
-                .border_2()
-                .border_color(rgba(0x4e4b4280))
+                .max_h(px(220.0))
+                .overflow_y_scroll()
                 .p_3()
-                .rounded(px(6.0))
-                .text_color(theme::nier_dark())
+                .rounded(px(8.0))
+                .bg(theme::pvp_header_bg())
+                .border_1()
+                .border_color(rgba(0x4e4b4266))
                 .text_xs()
+                .line_height(px(18.0))
+                .text_color(theme::nier_light())
                 .child(props.config_dump.clone())
-                .into_any_element()],
+                .into_any_element(),
         ));
     }
 
@@ -631,13 +619,13 @@ pub fn render_settings_view(
         .w_full()
         .flex()
         .flex_col()
-        .gap(px(20.0))
+        .gap_4()
         .pb_8()
         .child(
             div()
                 .font_family(theme::font_nier())
-                .text_size(px(50.0))
-                .line_height(px(56.0))
+                .text_size(px(46.0))
+                .line_height(px(52.0))
                 .text_color(theme::nier_light())
                 .child("Settings"),
         )
@@ -645,54 +633,42 @@ pub fn render_settings_view(
         .into_any_element()
 }
 
-fn settings_section(title: &str, icon_path: &str, children: Vec<AnyElement>) -> gpui::Div {
-    let header_color = rgba(0x4e4b42cc);
-    let mut content = div().flex().flex_col().gap_2().px_2().pt_0().pb_2();
-    for child in children {
-        content = content.child(child);
-    }
-
+fn env_tile(icon_path: &str, label: &str, value: &str) -> gpui::Div {
     div()
         .w_full()
-        .max_w(px(760.0))
+        .min_w_0()
+        .bg(theme::nier_light())
+        .border_1()
+        .border_color(rgba(0x4e4b4238))
+        .px_3()
+        .py_2()
         .rounded(px(8.0))
-        .bg(theme::nier_light_95())
-        .text_color(header_color)
         .flex()
-        .flex_col()
+        .items_center()
+        .gap_2p5()
+        .child(icon_circle(icon_path))
         .child(
             div()
+                .flex_1()
+                .min_w_0()
                 .flex()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_3()
-                .py_2()
+                .flex_col()
                 .child(
-                    svg()
-                        .path(SharedString::from(icon_path.to_string()))
-                        .size(px(18.0))
-                        .flex_shrink_0()
-                        .text_color(header_color),
+                    div()
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgba(0x4e4b4299))
+                        .child(label.to_string()),
                 )
                 .child(
                     div()
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(header_color)
-                        .child(title.to_uppercase()),
+                        .text_color(theme::nier_dark())
+                        .truncate()
+                        .child(value.to_string()),
                 ),
         )
-        .child(content)
-}
-
-fn info_row_text(
-    icon_path: &str,
-    label: &str,
-    value: &str,
-    actions: Vec<AnyElement>,
-) -> AnyElement {
-    info_row(icon_path, label, text_value(value), actions)
 }
 
 fn info_row(
@@ -705,24 +681,24 @@ fn info_row(
 
     let mut row = div()
         .w_full()
-        .flex()
-        .gap_2()
         .min_w_0()
+        .bg(theme::nier_light())
+        .border_1()
+        .border_color(rgba(0x4e4b4238))
+        .px_3()
+        .py_2p5()
+        .rounded(px(8.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .min_h(px(64.0))
                 .flex()
                 .items_center()
-                .gap_3()
-                .bg(theme::nier_light())
-                .border_2()
-                .border_color(rgba(0x4e4b4280))
-                .px_3()
-                .py_3()
-                .rounded(px(6.0))
-                .text_color(theme::nier_dark())
+                .gap_2p5()
                 .child(icon_circle(icon_path))
                 .child(
                     div()
@@ -732,9 +708,9 @@ fn info_row(
                         .flex_col()
                         .child(
                             div()
-                                .text_size(px(11.0))
+                                .text_size(px(10.0))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(rgba(0x4e4b42b3))
+                                .text_color(rgba(0x4e4b4299))
                                 .child(label_upper),
                         )
                         .child(value),
@@ -742,7 +718,7 @@ fn info_row(
         );
 
     if !actions.is_empty() {
-        let mut actions_wrap = div().flex().gap_2().flex_shrink_0();
+        let mut actions_wrap = div().flex().items_center().gap_2().flex_shrink_0();
         for action in actions {
             actions_wrap = actions_wrap.child(action);
         }
@@ -754,10 +730,10 @@ fn info_row(
 
 fn icon_circle(icon_path: &str) -> gpui::Div {
     div()
-        .w(px(36.0))
-        .h(px(36.0))
+        .w(px(32.0))
+        .h(px(32.0))
         .rounded_full()
-        .bg(rgba(0x4e4b421a))
+        .bg(theme::nier_dark())
         .flex()
         .items_center()
         .justify_center()
@@ -765,16 +741,16 @@ fn icon_circle(icon_path: &str) -> gpui::Div {
         .child(
             svg()
                 .path(SharedString::from(icon_path.to_string()))
-                .size(px(20.0))
-                .text_color(theme::nier_dark()),
+                .size(px(16.0))
+                .text_color(theme::nier_light()),
         )
 }
 
 fn text_value(value: &str) -> AnyElement {
     div()
-        .mt(px(2.0))
-        .text_size(px(14.0))
-        .font_weight(FontWeight::SEMIBOLD)
+        .mt(px(1.0))
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
         .text_color(theme::nier_dark())
         .truncate()
         .child(value.to_string())
@@ -783,11 +759,11 @@ fn text_value(value: &str) -> AnyElement {
 
 fn empty_value(text: &str) -> AnyElement {
     div()
-        .mt(px(2.0))
-        .text_size(px(14.0))
+        .mt(px(1.0))
+        .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
         .italic()
-        .text_color(rgba(0x4e4b42e6))
+        .text_color(rgba(0x4e4b42a6))
         .child(text.to_string())
         .into_any_element()
 }
@@ -798,8 +774,8 @@ fn badge_pill(text: &str) -> gpui::Div {
         .px_2()
         .py(px(2.0))
         .rounded_full()
-        .text_size(px(11.0))
-        .line_height(px(13.0))
+        .text_size(px(10.0))
+        .line_height(px(12.0))
         .font_weight(FontWeight::BOLD)
         .text_color(theme::nier_dark())
         .flex_shrink_0()
@@ -809,18 +785,59 @@ fn badge_pill(text: &str) -> gpui::Div {
 fn settings_action_button(
     id: &str,
     icon_path: &str,
-    icon_size: f32,
+    label: &str,
     disabled: bool,
     action: SettingsAction,
     on_action: UiCallback<SettingsAction>,
 ) -> AnyElement {
     let base = div()
         .id(SharedString::from(id.to_string()))
-        .w(px(64.0))
-        .min_h(px(64.0))
-        .h_full()
+        .h(px(28.0))
+        .px_3()
         .flex_shrink_0()
-        .rounded(px(8.0))
+        .rounded_full()
+        .bg(theme::nier_dark())
+        .text_color(theme::nier_light())
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .child(
+            svg()
+                .path(SharedString::from(icon_path.to_string()))
+                .size(px(13.0))
+                .flex_shrink_0()
+                .text_color(theme::nier_light()),
+        )
+        .child(label.to_string());
+
+    if disabled {
+        base.opacity(0.5).cursor_default().into_any_element()
+    } else {
+        base.cursor_pointer()
+            .hover(|s| s.bg(theme::nier_dark_hover()))
+            .on_click(move |_, window, cx| {
+                on_action.emit(action.clone(), window, cx);
+            })
+            .into_any_element()
+    }
+}
+
+fn settings_compact_icon_btn(
+    id: &str,
+    icon_path: &str,
+    disabled: bool,
+    action: SettingsAction,
+    on_action: UiCallback<SettingsAction>,
+) -> AnyElement {
+    let base = div()
+        .id(SharedString::from(id.to_string()))
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink_0()
+        .rounded_full()
         .bg(theme::nier_dark())
         .flex()
         .items_center()
@@ -828,7 +845,7 @@ fn settings_action_button(
         .child(
             svg()
                 .path(SharedString::from(icon_path.to_string()))
-                .size(px(icon_size))
+                .size(px(14.0))
                 .text_color(theme::nier_light()),
         );
 
@@ -836,7 +853,7 @@ fn settings_action_button(
         base.opacity(0.5).cursor_default().into_any_element()
     } else {
         base.cursor_pointer()
-            .hover(|s| s.bg(rgba(0x3f3c35ff)))
+            .hover(|s| s.bg(theme::nier_dark_hover()))
             .on_click(move |_, window, cx| {
                 on_action.emit(action.clone(), window, cx);
             })
@@ -853,23 +870,19 @@ fn installed_item_list(
         return div()
             .w_full()
             .bg(theme::nier_light())
-            .border_2()
-            .border_color(rgba(0x4e4b4280))
+            .border_1()
+            .border_color(rgba(0x4e4b4238))
             .px_3()
-            .py_4()
-            .rounded(px(6.0))
-            .text_size(px(14.0))
-            .text_color(theme::nier_dark())
-            .child(
-                div()
-                    .italic()
-                    .text_color(rgba(0x4e4b42e6))
-                    .child(empty_label.to_string()),
-            )
+            .py_3()
+            .rounded(px(8.0))
+            .text_xs()
+            .italic()
+            .text_color(rgba(0x4e4b42a6))
+            .child(empty_label.to_string())
             .into_any_element();
     }
 
-    let mut list = div().flex().flex_col().gap_2();
+    let mut list = div().w_full().flex().flex_col().gap_2();
     for item in items {
         let mut text_col = div()
             .flex_1()
@@ -885,9 +898,9 @@ fn installed_item_list(
                     .child(
                         div()
                             .min_w_0()
-                            .whitespace_nowrap()
+                            .truncate()
                             .font_weight(FontWeight::BOLD)
-                            .text_size(px(14.0))
+                            .text_xs()
                             .text_color(theme::nier_dark())
                             .child(item.name.clone()),
                     )
@@ -897,8 +910,8 @@ fn installed_item_list(
         if let Some(variation) = &item.variation_name {
             text_col = text_col.child(
                 div()
-                    .text_xs()
-                    .text_color(rgba(0x4e4b42cc))
+                    .text_size(px(11.0))
+                    .text_color(rgba(0x4e4b42a6))
                     .truncate()
                     .child(format!("Variation: {variation}")),
             );
@@ -909,13 +922,13 @@ fn installed_item_list(
                 .w_full()
                 .flex()
                 .items_center()
-                .gap_3()
+                .gap_2p5()
                 .bg(theme::nier_light())
-                .border_2()
-                .border_color(rgba(0x4e4b4280))
+                .border_1()
+                .border_color(rgba(0x4e4b4238))
                 .px_3()
-                .py_3()
-                .rounded(px(6.0))
+                .py_2p5()
+                .rounded(px(8.0))
                 .min_w_0()
                 .text_color(theme::nier_dark())
                 .child(icon_circle(icon_path))

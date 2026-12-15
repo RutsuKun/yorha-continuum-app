@@ -36,7 +36,8 @@ mod inner {
     };
 
     use crate::components::ui::{
-        cover_image_skeleton, nier_button, nier_chip, role_badges, ButtonVariant,
+        cover_image_skeleton, nier_button, nier_chip, role_badges, section_card,
+        section_card_with_action, ButtonVariant,
     };
     use crate::theme;
 
@@ -1700,6 +1701,40 @@ mod inner {
             let id = expect_string(&args, 0, "cover_image_skeleton")?;
             Ok(RtVal::Element(cover_image_skeleton(id)))
         });
+        table.register_fn("ui::section_card", |args, ctx| {
+            let title = expect_string(&args, 0, "section_card")?;
+            let icon_path = expect_string(&args, 1, "section_card")?;
+            let subtitle = expect_string(&args, 2, "section_card")?;
+            let body_val = args
+                .into_iter()
+                .nth(3)
+                .ok_or_else(|| "section_card expects body element at arg #3".to_string())?;
+            let body = ctx.backend.into_element(body_val, ctx)?;
+            Ok(RtVal::Node(BuiltNode::Div(section_card(
+                title, icon_path, subtitle, body,
+            ))))
+        });
+        table.register_fn("ui::section_card_with_action", |args, ctx| {
+            let title = expect_string(&args, 0, "section_card_with_action")?;
+            let icon_path = expect_string(&args, 1, "section_card_with_action")?;
+            let subtitle = expect_string(&args, 2, "section_card_with_action")?;
+            let mut it = args.into_iter().skip(3);
+            let action_val = it.next().ok_or_else(|| {
+                "section_card_with_action expects header_action at arg #3".to_string()
+            })?;
+            let body_val = it.next().ok_or_else(|| {
+                "section_card_with_action expects body element at arg #4".to_string()
+            })?;
+            let header_action = ctx.backend.into_element(action_val, ctx)?;
+            let body = ctx.backend.into_element(body_val, ctx)?;
+            Ok(RtVal::Node(BuiltNode::Div(section_card_with_action(
+                title,
+                icon_path,
+                subtitle,
+                header_action,
+                body,
+            ))))
+        });
     }
 
     pub fn init(cx: &mut App) {
@@ -1813,6 +1848,10 @@ mod tests {
             ("components::library", include_str!("components/library.rs")),
             ("components::settings", include_str!("components/settings.rs")),
             (
+                "components::troubleshooting",
+                include_str!("components/troubleshooting.rs"),
+            ),
+            (
                 "components::top_navigation",
                 include_str!("components/top_navigation.rs"),
             ),
@@ -1834,6 +1873,7 @@ mod tests {
             ("components::browse", "render_browse_view"),
             ("components::library", "render_library_view"),
             ("components::settings", "render_settings_view"),
+            ("components::troubleshooting", "render_troubleshooting_view"),
             ("components::top_navigation", "render_top_navigation_view"),
             ("components::modals", "render_modals_view"),
             ("components::mod_view", "render_mod_view_inner"),

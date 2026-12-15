@@ -5,6 +5,7 @@ use crate::components::mod_view::render_mod_view;
 use crate::components::modals::render_modals;
 use crate::components::settings::render_settings;
 use crate::components::top_navigation::render_top_navigation;
+use crate::components::troubleshooting::render_troubleshooting;
 use crate::components::ui::background_image_skeleton;
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::screens::splash::open_splash_window;
@@ -357,7 +358,8 @@ impl Render for MainScreen {
         let (mod_bg_url, needs_bg_fetch, missing_cover_urls) = {
             let state = self.state.read(cx);
             let is_mod_screen = state.config.current_tab.starts_with("mod-")
-                && state.current_sub_tab != "settings";
+                && state.current_sub_tab != "settings"
+                && state.current_sub_tab != "troubleshooting";
             let url = if is_mod_screen {
                 state
                     .current_manifest()
@@ -451,6 +453,8 @@ impl Render for MainScreen {
 
         let body_content = if current_tab == "settings" || current_sub == "settings" {
             render_settings(self.state.clone(), window, cx)
+        } else if current_tab == "troubleshooting" || current_sub == "troubleshooting" {
+            render_troubleshooting(self.state.clone(), window, cx)
         } else if current_tab == "browse" {
             render_browse(self.state.clone(), window, cx)
         } else if current_tab == "library" {

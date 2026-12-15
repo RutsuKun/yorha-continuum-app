@@ -1,6 +1,7 @@
 pub mod auth_store;
 pub mod config_store;
 pub mod desktop_shortcut;
+pub mod diagnostics;
 pub mod discord_ipc;
 pub mod discord_presence;
 pub mod electron_migration;

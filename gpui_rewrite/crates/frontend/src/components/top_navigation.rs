@@ -57,10 +57,12 @@ fn static_nav_id(id: &str) -> Option<&'static str> {
         "nav-mod-ranked" => Some("nav-mod-ranked"),
         "nav-mod-videos" => Some("nav-mod-videos"),
         "nav-mod-settings" => Some("nav-mod-settings"),
+        "nav-mod-troubleshooting" => Some("nav-mod-troubleshooting"),
         "nav-nexus-mod" => Some("nav-nexus-mod"),
         "nav-browse" => Some("nav-browse"),
         "nav-library" => Some("nav-library"),
         "nav-settings" => Some("nav-settings"),
+        "nav-troubleshooting" => Some("nav-troubleshooting"),
         "nav-account-trigger" => Some("nav-account-trigger"),
         "menu-profile" => Some("menu-profile"),
         "menu-logout" => Some("menu-logout"),
@@ -165,6 +167,7 @@ pub fn render_top_navigation(
                 "stats" => "stats",
                 "videos" => "videos",
                 "settings" => "settings",
+                "troubleshooting" => "troubleshooting",
                 _ => "mod",
             };
             se.update(cx, |s, cx| s.set_current_sub_tab(static_sub, cx));
@@ -364,6 +367,17 @@ pub fn render_top_navigation_view(
             TopNavAction::SetSubTab("settings".to_string()),
             on_action.clone(),
         ));
+
+        nav_items = nav_items.child(nav_btn(
+            "nav-mod-troubleshooting",
+            "icons/alert-square-rounded.svg",
+            "Troubleshooting",
+            props.current_sub == "troubleshooting",
+            is_hovered_id(&props.hovered_id, "nav-mod-troubleshooting"),
+            nav_fg,
+            TopNavAction::SetSubTab("troubleshooting".to_string()),
+            on_action.clone(),
+        ));
     } else {
         if props.is_nexus {
             nav_items = nav_items.child(nav_btn(
@@ -407,6 +421,17 @@ pub fn render_top_navigation_view(
             is_hovered_id(&props.hovered_id, "nav-settings"),
             nav_fg,
             TopNavAction::SetTab("settings".to_string()),
+            on_action.clone(),
+        ));
+
+        nav_items = nav_items.child(nav_btn(
+            "nav-troubleshooting",
+            "icons/alert-square-rounded.svg",
+            "Troubleshooting",
+            props.current_tab == "troubleshooting",
+            is_hovered_id(&props.hovered_id, "nav-troubleshooting"),
+            nav_fg,
+            TopNavAction::SetTab("troubleshooting".to_string()),
             on_action.clone(),
         ));
     }

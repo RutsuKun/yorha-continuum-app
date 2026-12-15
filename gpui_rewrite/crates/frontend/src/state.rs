@@ -2,7 +2,7 @@ use gpui::{Context, Entity, FocusHandle, RenderImage, ScrollHandle};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use yorha_bridge::{BackendBridge, BackendEvent, ToastKind};
+use yorha_bridge::{BackendBridge, BackendEvent, ToastKind, TroubleshootingReport};
 use yorha_shared::{
     build_mod_launcher_args, current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow,
     AuthUser, DiscordUserWithRoles, DownloadProgress, EnvironmentInfo, LeaderboardPage,
@@ -163,6 +163,12 @@ pub struct AppState {
     pub blurred_bg_cache: HashMap<String, CachedImageState>,
     // Cropped card cover cache (URL -> Loading / Loaded / Failed)
     pub cover_image_cache: HashMap<String, CachedImageState>,
+
+    // Troubleshooting & diagnostics
+    pub troubleshooting_report: Option<TroubleshootingReport>,
+    pub troubleshooting_loading: bool,
+    /// `None` = "Run all mods", `Some(mod_id)` = selected installed mod for manual launch command
+    pub troubleshooting_manual_mod_id: Option<String>,
 }
 
 impl AppState {
@@ -234,6 +240,9 @@ impl AppState {
             next_toast_id: 1,
             blurred_bg_cache: HashMap::new(),
             cover_image_cache: HashMap::new(),
+            troubleshooting_report: None,
+            troubleshooting_loading: false,
+            troubleshooting_manual_mod_id: None,
         };
 
         // Observe gpui-updater entity if active
@@ -536,7 +545,11 @@ impl AppState {
     }
 
     pub fn set_current_tab(&mut self, tab: String, cx: &mut Context<Self>) {
-        if is_nexus_mods_build() && tab != "mod-nao-pvp" && tab != "settings" {
+        if is_nexus_mods_build()
+            && tab != "mod-nao-pvp"
+            && tab != "settings"
+            && tab != "troubleshooting"
+        {
             self.config.current_tab = "mod-nao-pvp".to_string();
         } else {
             self.config.current_tab = tab;
@@ -548,6 +561,9 @@ impl AppState {
         self.mod_error = None;
         self.save_config();
         self.refresh_selected_mod_releases(cx);
+        if self.config.current_tab == "troubleshooting" {
+            self.refresh_troubleshooting(cx);
+        }
         cx.notify();
     }
 
@@ -557,6 +573,7 @@ impl AppState {
         self.show_mod_menu = false;
         self.hovered_mod_btn_id = None;
         match sub_tab {
+            "troubleshooting" => self.refresh_troubleshooting(cx),
             "leaderboard" => self.load_leaderboard(cx),
             "matches" => {
                 if self.pvp.selected_player.is_none()
@@ -1428,5 +1445,121 @@ impl AppState {
             });
         })
         .detach();
+    }
+
+    // ─── Troubleshooting & Diagnostics ──────────────────────────────────────
+
+    pub fn refresh_troubleshooting(&mut self, cx: &mut Context<Self>) {
+        self.troubleshooting_loading = true;
+        cx.notify();
+
+        let bridge = self.bridge.clone();
+        let config = self.config.clone();
+        let catalog = self.catalog.clone();
+        let wine_runtime = self.wine_runtime.clone();
+
+        cx.spawn(async move |this, cx| {
+            let report = cx
+                .background_executor()
+                .spawn(async move { bridge.collect_diagnostics(&config, &catalog, &wine_runtime) })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                state.troubleshooting_report = Some(report);
+                state.troubleshooting_loading = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn clear_all_caches(&mut self, cx: &mut Context<Self>) {
+        self.blurred_bg_cache.clear();
+        self.cover_image_cache.clear();
+        self.release_cache.clear();
+
+        let bridge = self.bridge.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { bridge.clear_cache() })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                let freed_mb = res.freed_bytes as f64 / (1024.0 * 1024.0);
+                let msg = if res.removed_files > 0 {
+                    format!(
+                        "Cleared cache ({} item(s), {:.1} MB freed)",
+                        res.removed_files, freed_mb
+                    )
+                } else {
+                    "Cache cleared".to_string()
+                };
+                state.push_toast(ToastKind::Success, msg, cx);
+                state.refresh_troubleshooting(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Computes the manual launch command for the selected installed mod or "Run all mods" (`None`).
+    pub fn compute_manual_launch_command(&self) -> Result<String, String> {
+        let Some(game_path) = self
+            .config
+            .game_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        else {
+            return Err("Configure your NieR:Automata executable in Settings first.".to_string());
+        };
+
+        let run_all = self.troubleshooting_manual_mod_id.is_none();
+        let target_mod_id = self
+            .troubleshooting_manual_mod_id
+            .as_deref()
+            .or_else(|| self.config.installed.mods.first().map(|m| m.id.as_str()));
+
+        let Some(mod_id) = target_mod_id else {
+            return Err("Install at least one mod to generate a manual launch command.".to_string());
+        };
+
+        let Some(manifest) = self.catalog.mods.iter().find(|m| m.id() == mod_id) else {
+            return Err(format!(
+                "Manifest for installed mod '{mod_id}' is not loaded."
+            ));
+        };
+
+        let installed_entry = self
+            .config
+            .installed
+            .mods
+            .iter()
+            .find(|m| m.id == mod_id);
+        let var_id = installed_entry.and_then(|e| e.variation.as_deref());
+        let Some(launcher_id) = manifest.launcher_id(var_id) else {
+            return Err(format!("No launcher configured for '{mod_id}'."));
+        };
+        let Some(launcher) = self.catalog.launchers.iter().find(|l| l.id == launcher_id) else {
+            return Err(format!("Launcher manifest '{launcher_id}' not found."));
+        };
+
+        let args = build_mod_launcher_args(
+            manifest,
+            &self.catalog.mods,
+            ModLauncherArgsOptions {
+                include_selected_classic_mod: !run_all,
+                count: None,
+                player_info: None,
+                player_access_token: None,
+                multinier: false,
+            },
+        );
+
+        Ok(self.bridge.build_manual_launch_command(
+            &launcher.file,
+            game_path,
+            self.config.wine_path.as_deref(),
+            &args,
+        ))
     }
 }
