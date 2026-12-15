@@ -167,7 +167,7 @@ fn role_badge_pill(icon_path: &'static str, label: &'static str, bg: Hsla, fg: H
         .child(label)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, dead_code)]
 pub fn modal_shell(
     icon_path: Option<&'static str>,
     title: impl Into<SharedString>,

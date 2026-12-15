@@ -2,6 +2,7 @@
 
 mod assets;
 mod components;
+mod hot_bridge;
 mod http_client;
 mod image_cache;
 mod screens;
@@ -58,6 +59,7 @@ fn main() {
         .with_http_client(http_client)
         .run(move |cx| {
             register_embedded_fonts(cx);
+            crate::hot_bridge::init(cx);
 
             let profile = current_release_profile();
             let current_ver = parse_semver_lenient(&profile.effective_version())

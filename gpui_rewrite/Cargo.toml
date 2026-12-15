@@ -19,6 +19,7 @@ yorha-bridge = { path = "crates/bridge" }
 
 # GPUI & Updater
 gpui = "0.2.2"
+hot-ui = "0.2"
 gpui-updater = "0.4"
 gpui-updater-core = "0.4"
 gpui-updater-sparkle = "0.4"

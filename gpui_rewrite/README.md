@@ -28,7 +28,10 @@ Exact Rust + GPUI rewrite of the Electron NAO-App launcher with clean backend/br
 # Run in development mode
 cargo run --manifest-path gpui_rewrite/Cargo.toml
 
-# Build release binary (Electron uninstaller migration disabled by default)
+# Run in development mode with live UI hot-reloading (hot-ui)
+cargo run --manifest-path gpui_rewrite/Cargo.toml -p yorha-continuum --features hot-ui
+
+# Build release binary (Electron uninstaller migration & hot-ui disabled by default)
 cargo build --release --manifest-path gpui_rewrite/Cargo.toml
 
 # Build with Electron migration/uninstaller enabled

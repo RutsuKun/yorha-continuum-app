@@ -6,6 +6,7 @@ edition.workspace = true
 [features]
 default = []
 electron-migration = ["yorha-bridge/electron-migration"]
+hot-ui = ["hot-ui/dev"]
 
 [[bin]]
 name = "yorha-continuum"
@@ -16,6 +17,7 @@ yorha-shared.workspace = true
 yorha-backend.workspace = true
 yorha-bridge.workspace = true
 gpui.workspace = true
+hot-ui.workspace = true
 gpui-updater.workspace = true
 gpui-updater-core.workspace = true
 tokio.workspace = true
