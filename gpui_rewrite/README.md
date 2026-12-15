@@ -1,4 +1,4 @@
-# YoRHa: Continuum — GPUI Rust Rewrite (`egui_rewrite`)
+# YoRHa: Continuum — GPUI Rust Rewrite (`gpui_rewrite`)
 
 Exact Rust + GPUI rewrite of the Electron NAO-App launcher with clean backend/bridge/frontend separation, user-wide installation, background migration from Electron, and automatic updates via `gpui-updater` + Sparkle 2.
 
@@ -26,25 +26,26 @@ Exact Rust + GPUI rewrite of the Electron NAO-App launcher with clean backend/br
 
 ```sh
 # Run in development mode
-cargo run --manifest-path egui_rewrite/Cargo.toml
+cargo run --manifest-path gpui_rewrite/Cargo.toml
 
 # Build release binary (Electron uninstaller migration disabled by default)
-cargo build --release --manifest-path egui_rewrite/Cargo.toml
+cargo build --release --manifest-path gpui_rewrite/Cargo.toml
 
 # Build with Electron migration/uninstaller enabled
-cargo build --release --manifest-path egui_rewrite/Cargo.toml --features electron-migration
+cargo build --release --manifest-path gpui_rewrite/Cargo.toml --features electron-migration
 
 # Build Windows user-wide installer + latest.yml + gpui-updater manifest.json
-node egui_rewrite/packaging/release.mjs stable
+node gpui_rewrite/packaging/release.mjs stable
 # Or with Electron migration/uninstaller enabled:
-node egui_rewrite/packaging/release.mjs stable --electron-migration
+node gpui_rewrite/packaging/release.mjs stable --electron-migration
 
 # Build macOS .app + .dmg + Sparkle 2 appcast
-bash egui_rewrite/packaging/macos/package-macos.sh stable arm64
-bash egui_rewrite/packaging/macos/package-macos.sh stable x64
+bash gpui_rewrite/packaging/macos/package-macos.sh stable arm64
+bash gpui_rewrite/packaging/macos/package-macos.sh stable x64
 ```
 
 ## Seamless Migration from Electron
 
 1. **Windows**: `packaging/release.mjs` outputs both `latest.yml` (for existing `electron-updater` users) and `manifest.json` (for future `gpui-updater` atomic in-place updates). When an existing Electron user updates, `electron-updater` runs the new user-wide NSIS installer silently (`/S`), which installs into `%LOCALAPPDATA%\Programs\YoRHa Continuum`, uninstalls the previous Electron version in the background, preserves `%APPDATA%\yorha-continuum-app`, and launches the new GPUI app. Future updates happen silently in-place via `gpui-updater` without any installer wizard or UAC prompt.
 2. **macOS**: `packaging/macos/package-macos.sh` preserves `CFBundleIdentifier`, `SUFeedURL`, and `SUPublicEDKey`, embeds `Sparkle.framework`, and uses `gpui-updater-sparkle` (`SparkleDriver`). Existing macOS Electron users receive the GPUI build seamlessly through Sparkle 2.
+

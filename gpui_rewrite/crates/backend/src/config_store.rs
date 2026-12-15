@@ -13,6 +13,7 @@ pub const LEGACY_CONFIG_FILE_NAME: &str = "nier-automata-config.json";
 pub const LEGACY_MODS_FOLDER: &str = "mods";
 pub const PLUGINS_FOLDER: &str = "plugins";
 pub const DOWNLOADS_FOLDER: &str = "downloads";
+pub const CACHE_FOLDER: &str = "cache";
 
 pub fn config_path() -> PathBuf {
     app_data_dir().join(CONFIG_FILE_NAME)
@@ -24,6 +25,10 @@ pub fn plugins_dir() -> PathBuf {
 
 pub fn downloads_dir() -> PathBuf {
     app_data_dir().join(DOWNLOADS_FOLDER)
+}
+
+pub fn cache_dir() -> PathBuf {
+    app_data_dir().join(CACHE_FOLDER)
 }
 
 pub fn auth_storage_path() -> PathBuf {
@@ -70,6 +75,7 @@ pub fn ensure_initialized_and_migrate() -> Result<bool> {
 
     fs::create_dir_all(plugins_dir())?;
     fs::create_dir_all(downloads_dir())?;
+    fs::create_dir_all(cache_dir())?;
     let _ = &profile;
     Ok(migrated)
 }

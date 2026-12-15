@@ -2,7 +2,7 @@ use crate::components::ui::{nier_button, nier_chip, ButtonVariant};
 use crate::screens::main_screen::open_main_window;
 use crate::state::AppState;
 use crate::theme;
-use gpui::{div, img, prelude::*, px, Context, Entity, Render, Window};
+use gpui::{div, prelude::*, px, svg, Context, Entity, Render, Window};
 use std::time::Duration;
 use yorha_shared::{current_release_profile, LinuxPackageType, UpdateAction, UpdateStatus};
 
@@ -86,10 +86,16 @@ impl Render for SplashScreen {
                 .items_center()
                 .justify_center()
                 .gap_3()
-                .child(img("app-icon.svg").w(px(56.0)).h(px(56.0)))
+                .child(
+                    svg()
+                        .path("app-icon.svg")
+                        .w(px(56.0))
+                        .h(px(65.0))
+                        .text_color(theme::nier_light()),
+                )
                 .child(
                     div()
-                        .font_family(theme::FONT_NIER)
+                        .font_family(theme::font_nier())
                         .text_size(px(28.0))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(theme::nier_light())
@@ -108,7 +114,13 @@ impl Render for SplashScreen {
                 .items_center()
                 .justify_center()
                 .gap_3()
-                .child(img("app-icon.svg").w(px(56.0)).h(px(56.0)))
+                .child(
+                    svg()
+                        .path("app-icon.svg")
+                        .w(px(56.0))
+                        .h(px(65.0))
+                        .text_color(theme::nier_light()),
+                )
                 .child(
                     div()
                         .text_base()
@@ -164,7 +176,7 @@ impl Render for SplashScreen {
                                     .justify_between()
                                     .child(
                                         div()
-                                            .font_family(theme::FONT_NIER)
+                                            .font_family(theme::font_nier())
                                             .text_size(px(26.0))
                                             .font_weight(gpui::FontWeight::BOLD)
                                             .text_color(theme::nier_light())

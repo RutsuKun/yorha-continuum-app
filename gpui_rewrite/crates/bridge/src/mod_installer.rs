@@ -202,53 +202,71 @@ fn install_mod_recursive<'a>(
         let release = resolve_release(http, manifest.id(), &release_url).await?;
         let dl_id = manifest.id().to_string();
 
-        if is_nexus_mods_build() {
-            let _ = events.try_send(BackendEvent::DownloadProgress(DownloadProgress {
-                id: dl_id.clone(),
-                percent: Some(0.0),
-                loaded: 0,
-                total: None,
-                loaded_formatted: "0.00 B".to_string(),
-                total_formatted: "Bundled".to_string(),
-            }));
-            install_nexus_bundled_file(manifest.id(), &target_path)?;
-            let _ = events.try_send(BackendEvent::DownloadProgress(DownloadProgress {
-                id: dl_id.clone(),
-                percent: Some(100.0),
-                loaded: 100,
-                total: Some(100),
-                loaded_formatted: "Bundled".to_string(),
-                total_formatted: "Bundled".to_string(),
-            }));
-        } else {
-            let ev = events.clone();
-            http.download_file_with_progress(&dl_id, &download_url, &target_path, move |p| {
-                let _ = ev.try_send(BackendEvent::DownloadProgress(p));
+        let mod_already_current = config
+            .installed
+            .mods
+            .iter()
+            .find(|m| m.id == manifest.id())
+            .map(|m| {
+                let file_ok = if is_nams_zip {
+                    nams_dir.as_ref().map(|d| d.exists()).unwrap_or(false)
+                } else {
+                    target_path.exists()
+                };
+                m.version == release.version && m.variation == selected_var_id && file_ok
             })
-            .await?;
-        }
+            .unwrap_or(false);
 
-        if is_nams_zip {
-            if let Some(dir) = nams_dir {
-                if dir.exists() {
-                    let _ = fs::remove_dir_all(&dir);
-                }
-                extract_zip_safe(&target_path, &dir)?;
-                let _ = fs::remove_file(&target_path);
+        if !mod_already_current {
+            if is_nexus_mods_build() {
+                let _ = events.try_send(BackendEvent::DownloadProgress(DownloadProgress {
+                    id: dl_id.clone(),
+                    percent: Some(0.0),
+                    loaded: 0,
+                    total: None,
+                    loaded_formatted: "0.00 B".to_string(),
+                    total_formatted: "Bundled".to_string(),
+                }));
+                install_nexus_bundled_file(manifest.id(), &target_path)?;
+                let _ = events.try_send(BackendEvent::DownloadProgress(DownloadProgress {
+                    id: dl_id.clone(),
+                    percent: Some(100.0),
+                    loaded: 100,
+                    total: Some(100),
+                    loaded_formatted: "Bundled".to_string(),
+                    total_formatted: "Bundled".to_string(),
+                }));
+            } else {
+                let ev = events.clone();
+                http.download_file_with_progress(&dl_id, &download_url, &target_path, move |p| {
+                    let _ = ev.try_send(BackendEvent::DownloadProgress(p));
+                })
+                .await?;
             }
-        }
 
-        if let Some(existing) = config.installed.mods.iter_mut().find(|m| m.id == manifest.id()) {
-            existing.variation = selected_var_id;
-            existing.version = release.version;
-        } else {
-            config.installed.mods.push(InstalledMod {
-                id: manifest.id().to_string(),
-                variation: selected_var_id,
-                version: release.version,
-            });
+            if is_nams_zip {
+                if let Some(dir) = nams_dir {
+                    if dir.exists() {
+                        let _ = fs::remove_dir_all(&dir);
+                    }
+                    extract_zip_safe(&target_path, &dir)?;
+                    let _ = fs::remove_file(&target_path);
+                }
+            }
+
+            if let Some(existing) = config.installed.mods.iter_mut().find(|m| m.id == manifest.id())
+            {
+                existing.variation = selected_var_id;
+                existing.version = release.version;
+            } else {
+                config.installed.mods.push(InstalledMod {
+                    id: manifest.id().to_string(),
+                    variation: selected_var_id,
+                    version: release.version,
+                });
+            }
+            save_config(config)?;
         }
-        save_config(config)?;
 
         if let Some(launcher) = catalog.launchers.iter().find(|l| l.id == launcher_id) {
             install_launcher_if_needed(http, launcher, config, events).await?;

@@ -116,5 +116,8 @@ pub fn top_nav_fg() -> Hsla {
 
 pub const TOP_NAV_HEIGHT: f32 = 64.0;
 pub const MACOS_TRAFFIC_LIGHT_SAFE_AREA: f32 = 84.0;
-pub const FONT_NIER: &str = "ITC Benguiat Std";
 pub const FONT_UI: &str = "Segoe UI";
+
+pub fn font_nier() -> &'static str {
+    crate::assets::nier_font_family()
+}

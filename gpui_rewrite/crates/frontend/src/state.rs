@@ -1,5 +1,6 @@
-use gpui::{Context, Entity};
+use gpui::{Context, Entity, FocusHandle, RenderImage, ScrollHandle};
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 use yorha_bridge::{BackendBridge, BackendEvent, ToastKind};
 use yorha_shared::{
@@ -17,11 +18,53 @@ pub enum ManifestsLoadState {
     Error,
 }
 
+#[derive(Clone)]
+pub enum CachedImageState {
+    Loading,
+    Loaded(Arc<RenderImage>),
+    Failed,
+}
+
 #[derive(Debug, Clone)]
 pub struct ToastItem {
     pub id: u64,
     pub kind: ToastKind,
     pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModActionKind {
+    Install,
+    Update,
+    Uninstall,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModActionError {
+    pub action: ModActionKind,
+    pub variation_override: Option<String>,
+    pub message: String,
+}
+
+impl ModActionError {
+    pub fn title(&self) -> &'static str {
+        match self.action {
+            ModActionKind::Install => "Installation failed",
+            ModActionKind::Update => "Update failed",
+            ModActionKind::Uninstall => "Uninstall failed",
+        }
+    }
+}
+
+pub fn mod_release_cache_key(mod_id: &str, variation_id: Option<&str>) -> String {
+    match variation_id {
+        Some(v) => format!("mod:{mod_id}:{v}"),
+        None => format!("mod:{mod_id}"),
+    }
+}
+
+pub fn launcher_release_cache_key(launcher_id: &str) -> String {
+    format!("launcher:{launcher_id}")
 }
 
 #[derive(Debug, Clone, Default)]
@@ -33,6 +76,11 @@ pub struct PvpState {
     pub selected_player: Option<SelectedPvpPlayer>,
     pub search_query: String,
     pub search_results: Option<SearchUserPage>,
+    pub search_page: i32,
+    pub search_loading: bool,
+    pub search_open: bool,
+    pub search_error: Option<String>,
+    pub search_generation: u64,
     pub show_season_dropdown: bool,
     pub leaderboard: Option<LeaderboardPage>,
     pub leaderboard_page: i32,
@@ -51,6 +99,8 @@ pub struct AppState {
 
     // Core config & manifests
     pub config: AppConfig,
+    pub config_loaded: bool,
+    pub pending_launch_mod_id: Option<String>,
     pub catalog: ManifestCatalog,
     pub manifests_state: ManifestsLoadState,
     pub current_sub_tab: String,
@@ -77,18 +127,26 @@ pub struct AppState {
     pub release_cache: HashMap<String, ManifestRelease>,
     pub download_progress: Option<DownloadProgress>,
     pub mod_busy_label: Option<String>,
-    pub mod_error: Option<(String, String)>,
+    pub is_creating_shortcut: bool,
+    pub mod_error: Option<ModActionError>,
 
     // Dropdowns & Modals
     pub show_account_menu: bool,
+    pub hovered_nav_id: Option<&'static str>,
+    pub hovered_mod_btn_id: Option<String>,
     pub show_mod_menu: bool,
     pub show_profile_modal: bool,
     pub profile_name_draft: String,
     pub profile_avatar_draft: Option<String>,
-    pub active_info_modal: Option<(String, String)>,
+    pub profile_name_focus: FocusHandle,
+    pub is_saving_profile: bool,
+    pub active_info_modal: Option<(Option<&'static str>, String, String)>,
 
     // PvP Ranked state
     pub pvp: PvpState,
+    pub pvp_search_focus: FocusHandle,
+    pub pvp_leaderboard_scroll: ScrollHandle,
+    pub pvp_matches_scroll: ScrollHandle,
 
     // Updater state
     pub updater_status: UpdateStatus,
@@ -99,6 +157,11 @@ pub struct AppState {
     // Toasts
     pub toasts: Vec<ToastItem>,
     next_toast_id: u64,
+
+    // Blurred background cache (URL -> Loading / Loaded / Failed)
+    pub blurred_bg_cache: HashMap<String, CachedImageState>,
+    // Cropped card cover cache (URL -> Loading / Loaded / Failed)
+    pub cover_image_cache: HashMap<String, CachedImageState>,
 }
 
 impl AppState {
@@ -114,6 +177,8 @@ impl AppState {
             bridge: bridge.clone(),
             gpui_updater: gpui_updater.clone(),
             config: AppConfig::default(),
+            config_loaded: false,
+            pending_launch_mod_id: None,
             catalog: ManifestCatalog {
                 mods: Vec::new(),
                 launchers: Vec::new(),
@@ -127,8 +192,8 @@ impl AppState {
             wine_candidates: Vec::new(),
             show_wine_modal: false,
             auth_user: None,
-            access_token: None,
-            synced_user_id: None,
+            access_token: bridge.current_access_token(),
+            synced_user_id: bridge.synced_user_id(),
             discord_user: None,
             is_game_opened: bridge.is_game_opened(),
             is_game_initializing: false,
@@ -137,24 +202,35 @@ impl AppState {
             release_cache: HashMap::new(),
             download_progress: None,
             mod_busy_label: None,
+            is_creating_shortcut: false,
             mod_error: None,
             show_account_menu: false,
+            hovered_nav_id: None,
+            hovered_mod_btn_id: None,
             show_mod_menu: false,
             show_profile_modal: false,
             profile_name_draft: String::new(),
             profile_avatar_draft: None,
+            profile_name_focus: cx.focus_handle(),
+            is_saving_profile: false,
             active_info_modal: None,
             pvp: PvpState {
                 leaderboard_page: 1,
                 matches_page: 1,
+                search_page: 1,
                 ..Default::default()
             },
+            pvp_search_focus: cx.focus_handle(),
+            pvp_leaderboard_scroll: ScrollHandle::new(),
+            pvp_matches_scroll: ScrollHandle::new(),
             updater_status: UpdateStatus::Checking,
             updater_info: None,
             updater_progress: UpdateProgress::default(),
             updater_error: None,
             toasts: Vec::new(),
             next_toast_id: 1,
+            blurred_bg_cache: HashMap::new(),
+            cover_image_cache: HashMap::new(),
         };
 
         // Observe gpui-updater entity if active
@@ -234,15 +310,25 @@ impl AppState {
                 .await;
 
             let _ = this.update(cx, |state, cx| {
-                if let Ok((cfg, migrated, candidates)) = init_res {
-                    if migrated {
-                        state.initialization_message = Some("Migration in progress".to_string());
+                match init_res {
+                    Ok((cfg, migrated, candidates)) => {
+                        if migrated {
+                            state.initialization_message = Some("Migration in progress".to_string());
+                        }
+                        state.config = cfg;
+                        state.config_loaded = true;
+                        state.wine_candidates = candidates;
+                        state.refresh_wine_info();
+                        if state.wine_candidates.len() > 1 && state.config.wine_path.is_none() {
+                            state.show_wine_modal = true;
+                        }
                     }
-                    state.config = cfg;
-                    state.wine_candidates = candidates;
-                    state.refresh_wine_info();
-                    if state.wine_candidates.len() > 1 && state.config.wine_path.is_none() {
-                        state.show_wine_modal = true;
+                    Err(err) => {
+                        yorha_backend::logging::log_backend(
+                            "ERROR",
+                            "config",
+                            &format!("Failed to initialize/load config: {err}"),
+                        );
                     }
                 }
                 cx.notify();
@@ -261,6 +347,11 @@ impl AppState {
                         state.catalog = cat;
                         state.manifests_state = ManifestsLoadState::Fetched;
                         state.refresh_selected_mod_releases(cx);
+                        if state.config_loaded {
+                            if let Some(mod_id) = state.pending_launch_mod_id.take() {
+                                state.launch_shortcut_mod(&mod_id, cx);
+                            }
+                        }
                     }
                     Err(err) => {
                         yorha_backend::logging::log_backend(
@@ -328,6 +419,7 @@ impl AppState {
                 access_token,
                 synced_user_id,
             } => {
+                let prev_synced = self.synced_user_id.clone();
                 self.auth_user = user;
                 self.access_token = access_token;
                 if synced_user_id.is_some() {
@@ -335,15 +427,23 @@ impl AppState {
                 } else if self.auth_user.is_none() {
                     self.synced_user_id = None;
                 }
+                if prev_synced.is_none()
+                    && self.synced_user_id.is_some()
+                    && self.pvp.selected_player.is_none()
+                {
+                    match self.current_sub_tab.as_str() {
+                        "matches" => self.load_matches(cx),
+                        "stats" => self.load_stats(cx),
+                        _ => {}
+                    }
+                }
             }
             BackendEvent::LaunchModRequested(mod_id) => {
-                self.push_toast(
-                    ToastKind::Info,
-                    format!("Launching shortcut mod: {mod_id}"),
-                    cx,
-                );
-                self.set_current_tab(format!("mod-{mod_id}"), cx);
-                self.launch_current_mod(false, cx);
+                if !self.config_loaded || self.manifests_state != ManifestsLoadState::Fetched {
+                    self.pending_launch_mod_id = Some(mod_id);
+                } else {
+                    self.launch_shortcut_mod(&mod_id, cx);
+                }
             }
             BackendEvent::Toast { kind, message } => {
                 self.push_toast(kind, message, cx);
@@ -371,7 +471,20 @@ impl AppState {
     }
 
     pub fn save_config(&self) {
+        if !self.config_loaded {
+            return;
+        }
         let _ = self.bridge.save_config(&self.config);
+    }
+
+    fn launch_shortcut_mod(&mut self, mod_id: &str, cx: &mut Context<Self>) {
+        self.push_toast(
+            ToastKind::Info,
+            format!("Launching shortcut mod: {mod_id}"),
+            cx,
+        );
+        self.set_current_tab(format!("mod-{mod_id}"), cx);
+        self.launch_current_mod(false, cx);
     }
 
     pub fn refresh_wine_info(&mut self) {
@@ -394,6 +507,8 @@ impl AppState {
         self.current_sub_tab = "mod".to_string();
         self.show_account_menu = false;
         self.show_mod_menu = false;
+        self.hovered_mod_btn_id = None;
+        self.mod_error = None;
         self.save_config();
         self.refresh_selected_mod_releases(cx);
         cx.notify();
@@ -403,10 +518,35 @@ impl AppState {
         self.current_sub_tab = sub_tab.to_string();
         self.show_account_menu = false;
         self.show_mod_menu = false;
+        self.hovered_mod_btn_id = None;
         match sub_tab {
             "leaderboard" => self.load_leaderboard(cx),
-            "matches" => self.load_matches(cx),
-            "stats" => self.load_stats(cx),
+            "matches" => {
+                if self.pvp.selected_player.is_none()
+                    && self.auth_user.is_some()
+                    && self.synced_user_id.is_none()
+                {
+                    let bridge = self.bridge.clone();
+                    self.bridge.spawn(async move {
+                        bridge.sync_current_user().await;
+                    });
+                } else {
+                    self.load_matches(cx);
+                }
+            }
+            "stats" => {
+                if self.pvp.selected_player.is_none()
+                    && self.auth_user.is_some()
+                    && self.synced_user_id.is_none()
+                {
+                    let bridge = self.bridge.clone();
+                    self.bridge.spawn(async move {
+                        bridge.sync_current_user().await;
+                    });
+                } else {
+                    self.load_stats(cx);
+                }
+            }
             _ => {}
         }
         cx.notify();
@@ -432,7 +572,7 @@ impl AppState {
             .iter()
             .find(|m| m.id == manifest.id());
 
-        let (mod_id, mod_release_url, launcher_id) = match &manifest {
+        let (mod_id, mod_cache_key, mod_release_url, launcher_id) = match &manifest {
             PlayableModManifest::Classic(c) => {
                 let var = installed
                     .and_then(|e| e.variation.as_deref())
@@ -440,11 +580,21 @@ impl AppState {
                     .or_else(|| manifest.default_variation());
                 let Some(v) = var else { return };
                 let Some(rel) = v.release.clone() else { return };
-                (c.id.clone(), rel, v.launcher.clone())
+                (
+                    c.id.clone(),
+                    mod_release_cache_key(&c.id, Some(&v.id)),
+                    rel,
+                    v.launcher.clone(),
+                )
             }
             PlayableModManifest::Nams(n) => {
                 let Some(rel) = n.release.clone() else { return };
-                (n.id.clone(), rel, n.launcher.clone())
+                (
+                    n.id.clone(),
+                    mod_release_cache_key(&n.id, None),
+                    rel,
+                    n.launcher.clone(),
+                )
             }
         };
 
@@ -483,10 +633,12 @@ impl AppState {
 
             let _ = this.update(cx, |state, cx| {
                 if let Some(r) = mod_rel {
-                    state.release_cache.insert(mod_id, r);
+                    state.release_cache.insert(mod_cache_key, r);
                 }
                 if let Some((lid, r)) = launcher_rel {
-                    state.release_cache.insert(lid, r);
+                    state
+                        .release_cache
+                        .insert(launcher_release_cache_key(&lid), r);
                 }
                 cx.notify();
             });
@@ -506,7 +658,9 @@ impl AppState {
         if self.mod_busy_label.is_some() {
             return;
         }
+        self.show_mod_menu = false;
         self.mod_error = None;
+        self.download_progress = None;
         self.mod_busy_label = Some(if is_update {
             "Updating".to_string()
         } else {
@@ -517,6 +671,7 @@ impl AppState {
         let bridge = self.bridge.clone();
         let catalog = self.catalog.clone();
         let config = self.config.clone();
+        let variation_override_for_err = variation_override.clone();
         let var_id = variation_override.or_else(|| {
             config
                 .installed
@@ -553,12 +708,15 @@ impl AppState {
                         state.refresh_selected_mod_releases(cx);
                     }
                     Err(err) => {
-                        let title = if is_update {
-                            "Update failed"
-                        } else {
-                            "Installation failed"
-                        };
-                        state.mod_error = Some((title.to_string(), err.to_string()));
+                        state.mod_error = Some(ModActionError {
+                            action: if is_update {
+                                ModActionKind::Update
+                            } else {
+                                ModActionKind::Install
+                            },
+                            variation_override: variation_override_for_err,
+                            message: err.to_string(),
+                        });
                     }
                 }
                 cx.notify();
@@ -568,28 +726,104 @@ impl AppState {
     }
 
     pub fn uninstall_mod_by_id(&mut self, mod_id: &str, cx: &mut Context<Self>) {
+        if self.mod_busy_label.is_some() {
+            return;
+        }
+        self.show_mod_menu = false;
+        self.mod_error = None;
+        self.download_progress = None;
+        self.mod_busy_label = Some("Uninstalling".to_string());
+        cx.notify();
+
+        let bridge = self.bridge.clone();
+        let catalog = self.catalog.clone();
+        let config = self.config.clone();
         let manifest = self.catalog.mods.iter().find(|m| m.id() == mod_id).cloned();
         let shortcut_name = manifest
             .as_ref()
             .map(|m| m.name().to_string())
             .unwrap_or_else(|| mod_id.to_string());
+        let mod_id_owned = mod_id.to_string();
 
-        match self.bridge.uninstall_mod(
-            &self.catalog,
-            manifest.as_ref(),
-            mod_id,
-            &shortcut_name,
-            self.config.clone(),
-        ) {
-            Ok(new_cfg) => {
-                self.config = new_cfg;
-                self.mod_error = None;
-            }
-            Err(err) => {
-                self.mod_error = Some(("Uninstall failed".to_string(), err.to_string()));
-            }
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    bridge.uninstall_mod(
+                        &catalog,
+                        manifest.as_ref(),
+                        &mod_id_owned,
+                        &shortcut_name,
+                        config,
+                    )
+                })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                state.mod_busy_label = None;
+                state.download_progress = None;
+                match res {
+                    Ok(new_cfg) => {
+                        state.config = new_cfg;
+                        state.mod_error = None;
+                        state.refresh_selected_mod_releases(cx);
+                    }
+                    Err(err) => {
+                        state.mod_error = Some(ModActionError {
+                            action: ModActionKind::Uninstall,
+                            variation_override: None,
+                            message: err.to_string(),
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn create_desktop_shortcut_for_current_mod(&mut self, cx: &mut Context<Self>) {
+        if self.is_creating_shortcut || self.mod_busy_label.is_some() {
+            return;
         }
+        let Some(manifest) = self.current_manifest() else {
+            return;
+        };
+        if self.config.game_path.is_none() {
+            self.push_toast(
+                ToastKind::Error,
+                "Install the mod and set the game path first".to_string(),
+                cx,
+            );
+            return;
+        }
+        self.show_mod_menu = false;
+        self.is_creating_shortcut = true;
         cx.notify();
+
+        let bridge = self.bridge.clone();
+        let mod_id = manifest.id().to_string();
+        let mod_name = manifest.name().to_string();
+
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { bridge.create_desktop_shortcut(&mod_id, &mod_name) })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                state.is_creating_shortcut = false;
+                if let Err(err) = res {
+                    state.push_toast(
+                        ToastKind::Error,
+                        format!("Could not create desktop shortcut: {err}"),
+                        cx,
+                    );
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn launch_current_mod(&mut self, multiple_instances: bool, cx: &mut Context<Self>) {
@@ -626,6 +860,8 @@ impl AppState {
             1
         };
 
+        let was_already_opened = self.is_game_opened;
+        let easter_egg = self.is_easter_egg_active;
         self.is_game_initializing = true;
         self.is_game_opened = true;
         cx.notify();
@@ -653,7 +889,7 @@ impl AppState {
                         count: if instances > 1 { Some(instances) } else { None },
                         player_info: Some(&info),
                         player_access_token: access_token.as_deref(),
-                        multinier: instances > 1,
+                        multinier: instances > 1 || (was_already_opened && easter_egg),
                     },
                 );
 
@@ -794,10 +1030,17 @@ impl AppState {
     }
 
     pub fn save_profile_changes(&mut self, cx: &mut Context<Self>) {
+        if self.is_saving_profile {
+            return;
+        }
+        let trimmed_name = self.profile_name_draft.trim().to_string();
         let payload = ProfileUpdatePayload {
-            name: Some(self.profile_name_draft.clone()),
+            name: Some(trimmed_name),
             avatar: self.profile_avatar_draft.clone(),
         };
+        self.is_saving_profile = true;
+        cx.notify();
+
         let bridge = self.bridge.clone();
         cx.spawn(async move |this, cx| {
             let res = cx
@@ -810,11 +1053,13 @@ impl AppState {
                 .await;
 
             let _ = this.update(cx, |state, cx| {
+                state.is_saving_profile = false;
                 match res {
                     Ok(r) if r.success => {
                         state.show_profile_modal = false;
                     }
                     Ok(r) if r.step_up_required => {
+                        state.show_profile_modal = false;
                         state.push_toast(
                             ToastKind::Info,
                             "Re-authentication required to update profile".to_string(),
@@ -948,6 +1193,199 @@ impl AppState {
                 match res {
                     Ok(s) => state.pvp.stats = Some(s),
                     Err(e) => state.pvp.error = Some(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn trigger_player_search(&mut self, debounce: bool, cx: &mut Context<Self>) {
+        let trimmed = self.pvp.search_query.trim().to_string();
+        self.pvp.search_generation = self.pvp.search_generation.wrapping_add(1);
+        let generation = self.pvp.search_generation;
+
+        if trimmed.is_empty() {
+            self.pvp.search_results = None;
+            self.pvp.search_error = None;
+            self.pvp.search_loading = false;
+            self.pvp.search_open = false;
+            self.pvp.search_page = 1;
+            cx.notify();
+            return;
+        }
+
+        self.pvp.search_open = true;
+        self.pvp.search_loading = true;
+        self.pvp.search_error = None;
+        let page = self.pvp.search_page.max(1);
+        cx.notify();
+
+        let bridge = self.bridge.clone();
+        cx.spawn(async move |this, cx| {
+            if debounce {
+                cx.background_executor()
+                    .timer(Duration::from_millis(250))
+                    .await;
+            }
+
+            let still_current = this
+                .read_with(cx, |state, _| state.pvp.search_generation == generation)
+                .unwrap_or(false);
+            if !still_current {
+                return;
+            }
+
+            let res = cx
+                .background_executor()
+                .spawn(async move {
+                    bridge
+                        .runtime_handle()
+                        .block_on(bridge.search_user(&trimmed, page, 10))
+                })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                if state.pvp.search_generation != generation {
+                    return;
+                }
+                state.pvp.search_loading = false;
+                match res {
+                    Ok(results) => state.pvp.search_results = Some(results),
+                    Err(err) => state.pvp.search_error = Some(err.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn clear_player_search(&mut self, cx: &mut Context<Self>) {
+        self.pvp.search_generation = self.pvp.search_generation.wrapping_add(1);
+        self.pvp.search_query.clear();
+        self.pvp.search_results = None;
+        self.pvp.search_error = None;
+        self.pvp.search_loading = false;
+        self.pvp.search_open = false;
+        self.pvp.search_page = 1;
+        cx.notify();
+    }
+
+    pub fn ensure_blurred_bg(&mut self, url: String, cx: &mut Context<Self>) {
+        if self.blurred_bg_cache.contains_key(&url) {
+            return;
+        }
+        self.blurred_bg_cache
+            .insert(url.clone(), CachedImageState::Loading);
+        let bridge = self.bridge.clone();
+        let url_for_fetch = url.clone();
+
+        cx.spawn(async move |this, cx| {
+            let blurred = cx
+                .background_executor()
+                .spawn(async move {
+                    if let Some((w, h, bgra)) =
+                        crate::image_cache::read_cached_bgra(&url_for_fetch, "bg")
+                    {
+                        if let Some(img) = crate::assets::render_image_from_bgra(w, h, bgra) {
+                            return Some(img);
+                        }
+                    }
+
+                    let bytes = if let Some(cached) = crate::image_cache::read_cached(&url_for_fetch)
+                    {
+                        cached
+                    } else {
+                        let fetched = bridge.runtime_handle().block_on(async {
+                            let resp = reqwest::get(&url_for_fetch).await.ok()?;
+                            if !resp.status().is_success() {
+                                return None;
+                            }
+                            resp.bytes().await.ok()
+                        })?;
+                        crate::image_cache::write_cached(&url_for_fetch, &fetched);
+                        fetched.to_vec()
+                    };
+
+                    let (w, h, bgra) = crate::assets::build_blurred_bgra(&bytes)?;
+                    crate::image_cache::write_cached_bgra(&url_for_fetch, "bg", w, h, &bgra);
+                    crate::assets::render_image_from_bgra(w, h, bgra)
+                })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                match blurred {
+                    Some(img) => {
+                        state
+                            .blurred_bg_cache
+                            .insert(url, CachedImageState::Loaded(img));
+                    }
+                    None => {
+                        state
+                            .blurred_bg_cache
+                            .insert(url, CachedImageState::Failed);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn ensure_cover_image(&mut self, url: String, cx: &mut Context<Self>) {
+        if self.cover_image_cache.contains_key(&url) {
+            return;
+        }
+        self.cover_image_cache
+            .insert(url.clone(), CachedImageState::Loading);
+        let bridge = self.bridge.clone();
+        let url_for_fetch = url.clone();
+
+        cx.spawn(async move |this, cx| {
+            let cover = cx
+                .background_executor()
+                .spawn(async move {
+                    if let Some((w, h, bgra)) =
+                        crate::image_cache::read_cached_bgra(&url_for_fetch, "cover")
+                    {
+                        if let Some(img) = crate::assets::render_image_from_bgra(w, h, bgra) {
+                            return Some(img);
+                        }
+                    }
+
+                    let bytes = if let Some(cached) = crate::image_cache::read_cached(&url_for_fetch)
+                    {
+                        cached
+                    } else {
+                        let fetched = bridge.runtime_handle().block_on(async {
+                            let resp = reqwest::get(&url_for_fetch).await.ok()?;
+                            if !resp.status().is_success() {
+                                return None;
+                            }
+                            resp.bytes().await.ok()
+                        })?;
+                        crate::image_cache::write_cached(&url_for_fetch, &fetched);
+                        fetched.to_vec()
+                    };
+
+                    let (w, h, bgra) = crate::assets::build_cover_bgra(&bytes, 320, 352)?;
+                    crate::image_cache::write_cached_bgra(&url_for_fetch, "cover", w, h, &bgra);
+                    crate::assets::render_image_from_bgra(w, h, bgra)
+                })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                match cover {
+                    Some(img) => {
+                        state
+                            .cover_image_cache
+                            .insert(url, CachedImageState::Loaded(img));
+                    }
+                    None => {
+                        state
+                            .cover_image_cache
+                            .insert(url, CachedImageState::Failed);
+                    }
                 }
                 cx.notify();
             });

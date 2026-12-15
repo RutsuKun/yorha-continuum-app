@@ -54,3 +54,12 @@ anyhow = "1"
 thiserror = "2"
 parking_lot = "0.12"
 rand = "0.8"
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3

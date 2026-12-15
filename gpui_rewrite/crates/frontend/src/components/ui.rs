@@ -1,5 +1,9 @@
 use crate::theme;
-use gpui::{div, prelude::*, px, AnyElement, Hsla, InteractiveElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, pulsating_between, px, svg, Animation, AnimationExt, AnyElement, Hsla,
+    InteractiveElement, SharedString, Styled,
+};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -21,7 +25,7 @@ pub fn nier_button(
         (ButtonVariant::Light, false) => (
             theme::nier_light(),
             theme::nier_dark(),
-            theme::nier_dark(),
+            gpui::rgba(0xded9c5ff).into(),
             theme::nier_dark(),
         ),
         (ButtonVariant::Light, true) => (
@@ -93,13 +97,7 @@ pub fn nier_button(
         .items_center()
         .justify_center()
         .gap_2()
-        .hover(move |s| {
-            let mut s = s.bg(hover_bg);
-            if variant == ButtonVariant::Light && !active {
-                s = s.text_color(theme::nier_light());
-            }
-            s
-        })
+        .hover(move |s| s.bg(hover_bg))
         .child(label_str)
 }
 
@@ -125,9 +123,10 @@ pub fn role_badges(
     has_moderator: bool,
     dark_variant: bool,
 ) -> gpui::Div {
-    let mut row = div().flex().items_center().gap_1().flex_wrap();
+    let mut row = div().flex().items_center().gap(px(6.0)).flex_wrap();
     if has_patreon {
-        row = row.child(nier_chip(
+        row = row.child(role_badge_pill(
+            "icons/crown.svg",
             "Supporter",
             theme::supporter_badge_bg(),
             gpui::rgba(0xfefce8ff).into(),
@@ -139,10 +138,11 @@ pub fn role_badges(
         } else {
             (theme::nier_light(), theme::nier_dark())
         };
-        row = row.child(nier_chip("Developer", bg, fg));
+        row = row.child(role_badge_pill("icons/code.svg", "Developer", bg, fg));
     }
     if has_moderator {
-        row = row.child(nier_chip(
+        row = row.child(role_badge_pill(
+            "icons/shield.svg",
             "Moderator",
             theme::moderator_badge_bg(),
             gpui::rgba(0xecfdf5ff).into(),
@@ -151,7 +151,25 @@ pub fn role_badges(
     row
 }
 
+fn role_badge_pill(icon_path: &'static str, label: &'static str, bg: Hsla, fg: Hsla) -> gpui::Div {
+    div()
+        .px_2()
+        .py(px(2.0))
+        .rounded_full()
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(11.0))
+        .font_weight(gpui::FontWeight::BOLD)
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .child(svg().path(icon_path).size(px(11.0)).flex_shrink_0().text_color(fg))
+        .child(label)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn modal_shell(
+    icon_path: Option<&'static str>,
     title: impl Into<SharedString>,
     subtitle: Option<SharedString>,
     width: f32,
@@ -159,29 +177,49 @@ pub fn modal_shell(
     footer: Option<AnyElement>,
     on_close: Option<Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>>,
 ) -> gpui::Div {
+    let title_str: SharedString = title.into();
+    let title_upper = title_str.to_uppercase();
+
+    let mut title_row = div().flex().items_center().gap_2();
+    if let Some(path) = icon_path {
+        title_row = title_row.child(
+            svg()
+                .path(path)
+                .size(px(18.0))
+                .flex_shrink_0()
+                .text_color(theme::nier_dark()),
+        );
+    }
+    title_row = title_row.child(
+        div()
+            .text_base()
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(theme::nier_dark())
+            .child(title_upper),
+    );
+
     let mut header = div()
-        .flex()
-        .items_center()
-        .justify_between()
+        .px_5()
+        .pt_5()
         .pb_3()
         .border_b_1()
-        .border_color(gpui::rgba(0x4e4b4233))
+        .border_color(gpui::rgba(0x4e4b4226))
+        .flex()
+        .items_start()
+        .justify_between()
+        .gap_3()
         .child(
             div()
+                .flex_1()
                 .flex()
                 .flex_col()
-                .child(
-                    div()
-                        .text_base()
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(theme::nier_dark())
-                        .child(title.into()),
-                )
+                .gap_1()
+                .child(title_row)
                 .when_some(subtitle, |el, sub| {
                     el.child(
                         div()
                             .text_xs()
-                            .text_color(theme::nier_card_desc())
+                            .text_color(gpui::rgba(0x4e4b42b3))
                             .child(sub),
                     )
                 }),
@@ -191,19 +229,26 @@ pub fn modal_shell(
         header = header.child(
             div()
                 .id("modal-close-btn")
-                .w(px(28.0))
-                .h(px(28.0))
+                .group("modal-close-btn")
+                .w(px(32.0))
+                .h(px(32.0))
+                .flex_shrink_0()
                 .rounded(px(8.0))
                 .border_1()
                 .border_color(theme::nier_modal_close_border())
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_color(theme::nier_dark())
                 .cursor_pointer()
-                .hover(|s| s.bg(theme::nier_dark()).text_color(theme::nier_light()))
+                .hover(|s| s.bg(theme::nier_dark()))
                 .on_click(move |ev, win, cx| close_cb(ev, win, cx))
-                .child("✕"),
+                .child(
+                    svg()
+                        .path("icons/x.svg")
+                        .size(px(16.0))
+                        .text_color(theme::nier_dark())
+                        .group_hover("modal-close-btn", |s| s.text_color(theme::nier_light())),
+                ),
         );
     }
 
@@ -211,6 +256,10 @@ pub fn modal_shell(
         .absolute()
         .inset_0()
         .bg(gpui::rgba(0x00000099))
+        .occlude()
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .flex()
         .items_center()
         .justify_center()
@@ -218,23 +267,23 @@ pub fn modal_shell(
             div()
                 .w(px(width))
                 .max_w(px(900.0))
-                .max_h(px(480.0))
+                .max_h(px(500.0))
                 .rounded(px(16.0))
+                .overflow_hidden()
                 .bg(theme::nier_light())
                 .text_color(theme::nier_dark())
-                .p_5()
                 .flex()
                 .flex_col()
-                .gap_4()
                 .shadow_lg()
                 .child(header)
-                .child(div().flex_1().overflow_hidden().child(body))
+                .child(div().flex_1().p_5().overflow_hidden().child(body))
                 .when_some(footer, |el, f| {
                     el.child(
                         div()
-                            .pt_3()
+                            .px_4()
+                            .py_3()
                             .border_t_1()
-                            .border_color(gpui::rgba(0x4e4b4233))
+                            .border_color(gpui::rgba(0x4e4b4226))
                             .flex()
                             .items_center()
                             .justify_end()
@@ -243,4 +292,61 @@ pub fn modal_shell(
                     )
                 }),
         )
+}
+
+pub fn cover_image_skeleton(id: impl Into<SharedString>) -> AnyElement {
+    let anim_id: SharedString = id.into();
+    div()
+        .size_full()
+        .rounded_l(px(14.0))
+        .bg(gpui::rgba(0x4e4b4238))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .size_full()
+                .rounded_l(px(14.0))
+                .bg(gpui::rgba(0x4e4b4252))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    svg()
+                        .path("icons/package.svg")
+                        .size(px(36.0))
+                        .text_color(gpui::rgba(0x4e4b4280)),
+                )
+                .with_animation(
+                    anim_id,
+                    Animation::new(Duration::from_millis(1300))
+                        .repeat()
+                        .with_easing(pulsating_between(0.35, 0.95)),
+                    |el, delta| el.opacity(delta),
+                ),
+        )
+        .into_any_element()
+}
+
+pub fn background_image_skeleton() -> AnyElement {
+    div()
+        .absolute()
+        .inset_0()
+        .size_full()
+        .bg(gpui::rgba(0x2b2924ff))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .size_full()
+                .bg(gpui::rgba(0x4e4b4266))
+                .with_animation(
+                    "mod-view-bg-skeleton",
+                    Animation::new(Duration::from_millis(1600))
+                        .repeat()
+                        .with_easing(pulsating_between(0.25, 0.75)),
+                    |el, delta| el.opacity(delta),
+                ),
+        )
+        .into_any_element()
 }

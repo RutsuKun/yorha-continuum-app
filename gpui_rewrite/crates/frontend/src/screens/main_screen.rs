@@ -1,14 +1,16 @@
+use crate::assets::{apply_window_icon, blurred_default_bg};
 use crate::components::browse::render_browse;
 use crate::components::library::render_library;
 use crate::components::mod_view::render_mod_view;
 use crate::components::modals::render_modals;
 use crate::components::settings::render_settings;
 use crate::components::top_navigation::render_top_navigation;
-use crate::state::AppState;
+use crate::components::ui::background_image_skeleton;
+use crate::state::{AppState, CachedImageState};
 use crate::theme;
 use gpui::{
-    div, img, prelude::*, px, size, Context, Entity, ObjectFit, Render, TitlebarOptions, Window,
-    WindowBounds, WindowOptions,
+    deferred, div, img, prelude::*, px, size, Context, Entity, ImageSource, MouseButton, ObjectFit,
+    Render, Resource, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use std::time::{Duration, Instant};
 use yorha_bridge::ToastKind;
@@ -42,16 +44,83 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             }),
             ..Default::default()
         },
-        move |_, cx| cx.new(|cx| MainScreen::new(state, cx)),
+        move |window, cx| {
+            apply_window_icon(window);
+            cx.new(|cx| MainScreen::new(state, cx))
+        },
     );
 }
 
 impl Render for MainScreen {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (mod_bg_url, needs_bg_fetch, missing_cover_urls) = {
+            let state = self.state.read(cx);
+            let is_mod_screen = state.config.current_tab.starts_with("mod-")
+                && state.current_sub_tab != "settings";
+            let url = if is_mod_screen {
+                state
+                    .current_manifest()
+                    .and_then(|m| m.assets().background_image.clone())
+                    .filter(|s| !s.trim().is_empty())
+            } else {
+                None
+            };
+            let needs_fetch = url
+                .as_ref()
+                .map(|u| !state.blurred_bg_cache.contains_key(u))
+                .unwrap_or(false);
+
+            let mut missing_covers = Vec::new();
+            if state.config.current_tab == "browse" || state.config.current_tab == "library" {
+                for m in &state.catalog.mods {
+                    if let Some(bg) = m
+                        .assets()
+                        .background_image
+                        .as_ref()
+                        .filter(|s| !s.trim().is_empty())
+                    {
+                        if !state.cover_image_cache.contains_key(bg) {
+                            missing_covers.push(bg.clone());
+                        }
+                    }
+                }
+            }
+
+            (url, needs_fetch, missing_covers)
+        };
+
+        if needs_bg_fetch {
+            if let Some(url) = mod_bg_url.clone() {
+                self.state.update(cx, |s, cx| s.ensure_blurred_bg(url, cx));
+            }
+        }
+        if !missing_cover_urls.is_empty() {
+            self.state.update(cx, |s, cx| {
+                for url in missing_cover_urls {
+                    s.ensure_cover_image(url, cx);
+                }
+            });
+        }
+
         let state = self.state.read(cx);
         let profile = current_release_profile();
         let current_tab = state.config.current_tab.clone();
         let current_sub = state.current_sub_tab.clone();
+
+        let bg_state = mod_bg_url
+            .as_ref()
+            .map(|u| state.blurred_bg_cache.get(u).cloned().unwrap_or(CachedImageState::Loading));
+
+        let is_mod_bg_loading = matches!(bg_state, Some(CachedImageState::Loading));
+
+        let active_bg_image = match bg_state {
+            Some(CachedImageState::Loaded(img)) => Some(img),
+            Some(CachedImageState::Loading) => None,
+            Some(CachedImageState::Failed) | None => blurred_default_bg(),
+        };
+
+        let is_fixed_pvp_view = current_tab == "mod-nao-pvp"
+            && matches!(current_sub.as_str(), "leaderboard" | "matches" | "stats");
 
         let body_content = if current_tab == "settings" || current_sub == "settings" {
             render_settings(self.state.clone(), state)
@@ -60,7 +129,7 @@ impl Render for MainScreen {
         } else if current_tab == "library" {
             render_library(self.state.clone(), state)
         } else if let Some(manifest) = state.current_manifest() {
-            render_mod_view(self.state.clone(), state, &manifest)
+            render_mod_view(self.state.clone(), state, &manifest, window)
         } else {
             render_browse(self.state.clone(), state)
         };
@@ -132,7 +201,9 @@ impl Render for MainScreen {
             }))
             .child(version_text);
 
-        let modal_overlay = render_modals(self.state.clone(), state);
+        let modal_overlay = render_modals(self.state.clone(), state, window);
+        let se_dismiss_menu = self.state.clone();
+        let se_root_blur = self.state.clone();
 
         div()
             .size_full()
@@ -141,6 +212,16 @@ impl Render for MainScreen {
             .overflow_hidden()
             .bg(theme::nier_dark())
             .font_family(theme::FONT_UI)
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                let search_focused = se_root_blur.read(cx).pvp_search_focus.is_focused(window);
+                if search_focused {
+                    window.blur();
+                    se_root_blur.update(cx, |s, cx| {
+                        s.pvp.search_open = false;
+                        cx.notify();
+                    });
+                }
+            })
             .child(render_top_navigation(self.state.clone(), state))
             .child(
                 // Main container with NieR bg.png + darken overlay
@@ -149,15 +230,37 @@ impl Render for MainScreen {
                     .w_full()
                     .relative()
                     .overflow_hidden()
-                    .child(
-                        img("bg.png")
+                    .child(if is_mod_bg_loading {
+                        background_image_skeleton()
+                    } else if let Some(render_img) = active_bg_image {
+                        img(ImageSource::Render(render_img))
                             .object_fit(ObjectFit::Cover)
                             .absolute()
                             .inset_0()
-                            .size_full(),
-                    )
+                            .size_full()
+                            .into_any_element()
+                    } else {
+                        img(ImageSource::Resource(Resource::Embedded("bg.png".into())))
+                            .object_fit(ObjectFit::Cover)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .into_any_element()
+                    })
                     .child(div().absolute().inset_0().bg(theme::overlay_darken()))
-                    .child(
+                    .child(if is_fixed_pvp_view {
+                        div()
+                            .id("main-fixed-container")
+                            .relative()
+                            .size_full()
+                            .px(px(30.0))
+                            .py(px(16.0))
+                            .overflow_hidden()
+                            .flex()
+                            .flex_col()
+                            .child(body_content)
+                            .into_any_element()
+                    } else {
                         div()
                             .id("main-scroll-container")
                             .relative()
@@ -165,11 +268,61 @@ impl Render for MainScreen {
                             .px(px(30.0))
                             .py(px(16.0))
                             .overflow_y_scroll()
-                            .child(body_content),
-                    ),
+                            .child(body_content)
+                            .into_any_element()
+                    }),
             )
             .child(version_badge)
+            .when(
+                state.show_account_menu
+                    || state.show_mod_menu
+                    || state.pvp.show_season_dropdown
+                    || state.pvp.search_open,
+                |el| {
+                let se_dismiss_right = se_dismiss_menu.clone();
+                el.child(
+                    div()
+                        .id("menu-dismiss-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            if se_dismiss_menu.read(cx).pvp_search_focus.is_focused(window) {
+                                window.blur();
+                            }
+                            se_dismiss_menu.update(cx, |s, cx| {
+                                s.show_account_menu = false;
+                                s.show_mod_menu = false;
+                                s.pvp.show_season_dropdown = false;
+                                s.pvp.search_open = false;
+                                s.hovered_nav_id = None;
+                                s.hovered_mod_btn_id = None;
+                                cx.notify();
+                            });
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(MouseButton::Right, move |_, window, cx| {
+                            if se_dismiss_right.read(cx).pvp_search_focus.is_focused(window) {
+                                window.blur();
+                            }
+                            se_dismiss_right.update(cx, |s, cx| {
+                                s.show_account_menu = false;
+                                s.show_mod_menu = false;
+                                s.pvp.show_season_dropdown = false;
+                                s.pvp.search_open = false;
+                                s.hovered_nav_id = None;
+                                s.hovered_mod_btn_id = None;
+                                cx.notify();
+                            });
+                            cx.stop_propagation();
+                        }),
+                )
+            },
+            )
             .when(!state.toasts.is_empty(), |el| el.child(toast_layer))
-            .when_some(modal_overlay, |el, modal| el.child(modal))
+            .when_some(modal_overlay, |el, modal| {
+                el.child(deferred(modal).with_priority(20))
+            })
     }
 }

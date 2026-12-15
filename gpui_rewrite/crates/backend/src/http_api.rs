@@ -247,13 +247,11 @@ impl HttpApiClient {
                 syncData(discordUserId: $discordUserId) { id }
             }
         "#;
-        let data = self
-            .graphql(
-                query,
-                json!({ "discordUserId": discord_user_id }),
-                Some(access_token),
-            )
-            .await?;
+        let variables = match discord_user_id.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(id) => json!({ "discordUserId": id }),
+            None => json!({}),
+        };
+        let data = self.graphql(query, variables, Some(access_token)).await?;
         Ok(data
             .pointer("/syncData/id")
             .and_then(|v| v.as_str())
@@ -563,6 +561,74 @@ impl HttpApiClient {
         };
         self.save_auth_session(&session)?;
         Ok(Some(session))
+    }
+
+    pub async fn refresh_auth_session(
+        &self,
+        session: &StoredAuthSession,
+    ) -> Result<StoredAuthSession> {
+        let refresh_token = session
+            .refresh_token
+            .as_deref()
+            .filter(|t| !t.trim().is_empty())
+            .ok_or_else(|| anyhow!("No refresh_token available"))?;
+
+        let endpoint = logto_endpoint().trim_end_matches('/').to_string();
+        let app_id = logto_app_id();
+
+        let token_resp = self
+            .client
+            .post(format!("{endpoint}/oidc/token"))
+            .form(&[
+                ("grant_type", "refresh_token"),
+                ("client_id", app_id.as_str()),
+                ("refresh_token", refresh_token),
+            ])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Value>()
+            .await?;
+
+        let access_token = token_resp
+            .get("access_token")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("Missing access_token in refresh response"))?
+            .to_string();
+        let next_refresh_token = token_resp
+            .get("refresh_token")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| session.refresh_token.clone());
+        let next_id_token = token_resp
+            .get("id_token")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| session.id_token.clone());
+        let expires_in = token_resp
+            .get("expires_in")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(3600);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+
+        let user = self
+            .fetch_userinfo(&access_token)
+            .await
+            .ok()
+            .or_else(|| session.user.clone());
+
+        let updated = StoredAuthSession {
+            access_token,
+            refresh_token: next_refresh_token,
+            id_token: next_id_token,
+            expires_at: now + expires_in,
+            user,
+        };
+        self.save_auth_session(&updated)?;
+        Ok(updated)
     }
 
     pub async fn fetch_userinfo(&self, access_token: &str) -> Result<AuthUser> {

@@ -19,6 +19,10 @@ gpui.workspace = true
 gpui-updater.workspace = true
 gpui-updater-core.workspace = true
 tokio.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 async-channel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -29,3 +33,10 @@ parking_lot.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui-updater-sparkle.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+embed-resource = "3.0"

@@ -437,34 +437,111 @@ impl BackendBridge {
         }
     }
 
+    pub async fn ensure_fresh_access_token(&self, force_refresh: bool) -> Option<String> {
+        let session = self.inner.auth_session.lock().clone()?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+
+        let is_expired = now >= session.expires_at.saturating_sub(60);
+        if !force_refresh && !is_expired {
+            return Some(session.access_token);
+        }
+
+        match self.inner.http.refresh_auth_session(&session).await {
+            Ok(updated) => {
+                let token = updated.access_token.clone();
+                let user = updated.user.clone();
+                *self.inner.auth_session.lock() = Some(updated);
+                let synced = self.inner.synced_user_id.lock().clone();
+                self.emit_event(BackendEvent::AuthChanged {
+                    user,
+                    access_token: Some(token.clone()),
+                    synced_user_id: synced,
+                });
+                Some(token)
+            }
+            Err(err) => {
+                log_backend(
+                    "WARN",
+                    "auth",
+                    &format!("Failed to refresh auth session: {err}"),
+                );
+                if is_expired || force_refresh {
+                    self.inner.http.clear_auth_session();
+                    *self.inner.auth_session.lock() = None;
+                    *self.inner.synced_user_id.lock() = None;
+                    self.emit_event(BackendEvent::AuthChanged {
+                        user: None,
+                        access_token: None,
+                        synced_user_id: None,
+                    });
+                    None
+                } else {
+                    Some(session.access_token)
+                }
+            }
+        }
+    }
+
     pub async fn sync_current_user(&self) {
-        let token = self.current_access_token();
-        let Some(token) = token else { return };
+        let Some(token) = self.ensure_fresh_access_token(false).await else {
+            return;
+        };
         let discord_id = self.inner.discord_user_id.lock().clone();
-        if let Ok(Some(id)) = self
+        let sync_result = match self
             .inner
             .http
             .sync_data(&token, discord_id.as_deref())
             .await
         {
-            *self.inner.synced_user_id.lock() = Some(id.clone());
-            let user = self
-                .inner
-                .auth_session
-                .lock()
-                .as_ref()
-                .and_then(|s| s.user.clone());
-            self.emit_event(BackendEvent::AuthChanged {
-                user,
-                access_token: Some(token),
-                synced_user_id: Some(id),
-            });
+            Ok(id) => Ok((token, id)),
+            Err(first_err) => {
+                log_backend(
+                    "WARN",
+                    "auth",
+                    &format!("syncData failed, attempting token refresh: {first_err}"),
+                );
+                let Some(refreshed_token) = self.ensure_fresh_access_token(true).await else {
+                    return;
+                };
+                self.inner
+                    .http
+                    .sync_data(&refreshed_token, discord_id.as_deref())
+                    .await
+                    .map(|id| (refreshed_token, id))
+            }
+        };
+
+        match sync_result {
+            Ok((active_token, Some(id))) => {
+                *self.inner.synced_user_id.lock() = Some(id.clone());
+                let user = self
+                    .inner
+                    .auth_session
+                    .lock()
+                    .as_ref()
+                    .and_then(|s| s.user.clone());
+                self.emit_event(BackendEvent::AuthChanged {
+                    user,
+                    access_token: Some(active_token),
+                    synced_user_id: Some(id),
+                });
+            }
+            Ok((_, None)) => {
+                log_backend("WARN", "auth", "syncData returned no user id");
+            }
+            Err(err) => {
+                log_backend("WARN", "auth", &format!("syncData failed after retry: {err}"));
+            }
         }
     }
 
     pub async fn update_profile(&self, payload: ProfileUpdatePayload) -> Result<ProfileUpdateResult> {
         let token = self
-            .current_access_token()
+            .ensure_fresh_access_token(false)
+            .await
             .ok_or_else(|| anyhow::anyhow!("Not authenticated"))?;
         let res = self.inner.http.update_user_profile(&token, &payload).await?;
         if res.success {
