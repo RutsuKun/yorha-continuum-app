@@ -1,13 +1,17 @@
 use crate::components::pvp::{render_pvp_leaderboard, render_pvp_matches, render_pvp_stats};
 use crate::components::ui::{self, ButtonVariant};
-use crate::hot_bridge::UiCallback;
+use crate::components::youtube_webview::{
+    destroy_active_youtube_webview, supports_inline_webview, youtube_thumbnail_url,
+    youtube_watch_url, YoutubeWebviewSlot,
+};
+use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::state::{
     launcher_release_cache_key, mod_release_cache_key, AppState, ModActionKind,
 };
 use crate::theme;
 use gpui::{
-    deferred, div, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, Hsla,
-    MouseButton, SharedString, Window,
+    deferred, div, img, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, Hsla,
+    MouseButton, ObjectFit, SharedString, SharedUri, Window,
 };
 use hot_ui::{HotAction, HotValue};
 use yorha_shared::{ModManifestLink, PlayableModManifest};
@@ -35,9 +39,13 @@ pub struct VariationSwitchItem {
 
 #[derive(Clone, Debug, HotValue)]
 pub struct VideoItem {
+    pub kind: String,
     pub name: String,
     pub description: Option<String>,
     pub url: String,
+    pub watch_url: String,
+    pub thumbnail_url: Option<String>,
+    pub is_playing: bool,
 }
 
 #[derive(Clone, Debug, HotValue)]
@@ -102,6 +110,8 @@ pub enum ModViewAction {
     RunMultipleInstances,
     UninstallMod,
     CreateShortcut,
+    PlayInlineVideo(String),
+    StopInlineVideo,
 }
 
 fn static_icon_path(s: &str) -> Option<&'static str> {
@@ -136,25 +146,85 @@ pub fn render_mod_view(
         return render_pvp_stats(state_entity, window, cx);
     }
     if sub == "videos" {
-        let videos_props = VideosTabProps {
-            videos: manifest
-                .assets()
-                .videos
-                .iter()
-                .map(|v| VideoItem {
+        let (active_url, occluded, bridge) = {
+            let s = state_entity.read(cx);
+            let occluded = s.initialization_message.is_some()
+                || s.show_wine_modal
+                || s.show_profile_modal
+                || s.active_info_modal.is_some()
+                || s.show_account_menu
+                || s.show_mod_menu
+                || s.pvp.show_season_dropdown
+                || s.pvp.search_open;
+            (
+                s.active_youtube_video_url.clone(),
+                occluded,
+                s.bridge.clone(),
+            )
+        };
+
+        let mut slots = UiSlots::new();
+        let mut has_active_match = false;
+        let videos: Vec<VideoItem> = manifest
+            .assets()
+            .videos
+            .iter()
+            .map(|v| {
+                let is_playing = active_url.as_deref() == Some(v.url.as_str());
+                if is_playing {
+                    has_active_match = true;
+                }
+                VideoItem {
+                    kind: v.kind.clone(),
                     name: v.name.clone(),
                     description: v.description.clone(),
                     url: v.url.clone(),
-                })
-                .collect(),
-        };
+                    watch_url: youtube_watch_url(&v.url),
+                    thumbnail_url: youtube_thumbnail_url(&v.url),
+                    is_playing,
+                }
+            })
+            .collect();
+
+        if has_active_match {
+            if let Some(url) = active_url {
+                let b = bridge.clone();
+                let slot_el = YoutubeWebviewSlot::new(url, occluded, move |external_url| {
+                    b.open_external(external_url);
+                });
+                slots = slots.with("active_youtube_embed", slot_el);
+            }
+        } else {
+            destroy_active_youtube_webview();
+        }
+
+        let videos_props = VideosTabProps { videos };
         let se = state_entity.clone();
-        let on_action = UiCallback::new(move |action: ModViewAction, _window, cx| {
-            if let ModViewAction::OpenExternal(url) = action {
+        let on_action = UiCallback::new(move |action: ModViewAction, _window, cx| match action {
+            ModViewAction::OpenExternal(url) => {
                 se.read(cx).bridge.open_external(&url);
             }
+            ModViewAction::PlayInlineVideo(url) => {
+                if supports_inline_webview() {
+                    se.update(cx, |s, cx| {
+                        s.active_youtube_video_url = Some(url);
+                        cx.notify();
+                    });
+                } else {
+                    let watch = youtube_watch_url(&url);
+                    se.read(cx).bridge.open_external(&watch);
+                }
+            }
+            ModViewAction::StopInlineVideo => {
+                destroy_active_youtube_webview();
+                se.update(cx, |s, cx| {
+                    s.active_youtube_video_url = None;
+                    cx.notify();
+                });
+            }
+            _ => {}
         });
-        return render_videos_tab_view(&videos_props, on_action, window, cx);
+        return render_videos_tab_view(&videos_props, &mut slots, on_action, window, cx);
     }
 
     let (props, retry_action, retry_var, is_fully_installed, has_missing_required_mods, needs_update) = {
@@ -511,6 +581,7 @@ pub fn render_mod_view(
                 s.create_desktop_shortcut_for_current_mod(cx);
             });
         }
+        ModViewAction::PlayInlineVideo(_) | ModViewAction::StopInlineVideo => {}
     });
 
     render_mod_view_inner(&props, on_action, window, cx)
@@ -609,55 +680,188 @@ pub fn render_mod_view_inner(
 #[hot_ui::hot_ui]
 pub fn render_videos_tab_view(
     props: &VideosTabProps,
+    slots: &mut UiSlots,
     on_action: UiCallback<ModViewAction>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, cx);
 
-    let mut col = div().w_full().flex().flex_col().gap_4();
+    let mut col = div().w_full().pb_8().flex().flex_col().gap_6();
     for (idx, vid) in props.videos.iter().enumerate() {
-        let url = vid.url.clone();
-        let cb = on_action.clone();
-        col = col.child(
-            div()
-                .p_4()
-                .rounded(px(12.0))
-                .bg(theme::pvp_panel_bg())
-                .border_1()
-                .border_color(rgba(0xcdc8b033))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_4()
-                .child(
+        let mut block = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_1()
+            .child(
+                div()
+                    .font_family(theme::font_nier())
+                    .text_size(px(30.0))
+                    .text_color(theme::nier_light())
+                    .child(vid.name.clone()),
+            );
+
+        if let Some(desc) = &vid.description {
+            if !desc.trim().is_empty() {
+                block = block.child(
                     div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_family(theme::font_nier())
-                                .text_size(px(28.0))
-                                .text_color(theme::nier_light())
-                                .child(vid.name.clone()),
-                        )
-                        .when_some(vid.description.clone(), |el, d| {
-                            el.child(div().text_sm().text_color(theme::nier_light_muted()).child(d))
-                        }),
-                )
-                .child(
-                    ui::nier_button(
-                        SharedString::from(format!("watch-video-{idx}")),
-                        "Watch on YouTube ↗",
-                        ButtonVariant::Light,
-                        false,
+                        .w_full()
+                        .max_w(px(800.0))
+                        .text_base()
+                        .text_color(theme::nier_light())
+                        .child(desc.clone()),
+                );
+            }
+        }
+
+        if vid.kind == "youtube" {
+            if vid.is_playing {
+                let webview_el = match slots.try_take("active_youtube_embed") {
+                    Some(el) => el,
+                    None => div().size_full().into_any_element(),
+                };
+                let cb_ext = on_action.clone();
+                let cb_stop = on_action.clone();
+                let watch_url = vid.watch_url.clone();
+
+                block = block
+                    .child(
+                        div()
+                            .mt_2()
+                            .relative()
+                            .w(px(560.0))
+                            .h(px(315.0))
+                            .rounded(px(12.0))
+                            .overflow_hidden()
+                            .bg(theme::pvp_header_bg())
+                            .border_1()
+                            .border_color(rgba(0xcdc8b033))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_xs()
+                                    .text_color(theme::nier_light_muted())
+                                    .child("Loading YouTube player..."),
+                            )
+                            .child(webview_el),
                     )
+                    .child(
+                        div()
+                            .mt_2()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                ui::nier_button(
+                                    SharedString::from(format!("video-open-ext-{idx}")),
+                                    "Open on YouTube",
+                                    ButtonVariant::Subtle,
+                                    false,
+                                )
+                                .py(px(5.0))
+                                .px_3()
+                                .text_xs()
+                                .on_click(move |_, window, cx| {
+                                    cb_ext.emit(
+                                        ModViewAction::OpenExternal(watch_url.clone()),
+                                        window,
+                                        cx,
+                                    );
+                                }),
+                            )
+                            .child(
+                                ui::nier_button(
+                                    SharedString::from(format!("video-close-player-{idx}")),
+                                    "Close Player",
+                                    ButtonVariant::Subtle,
+                                    false,
+                                )
+                                .py(px(5.0))
+                                .px_3()
+                                .text_xs()
+                                .on_click(move |_, window, cx| {
+                                    cb_stop.emit(ModViewAction::StopInlineVideo, window, cx);
+                                }),
+                            ),
+                    );
+            } else {
+                let play_url = vid.url.clone();
+                let cb_play = on_action.clone();
+                let card_id = SharedString::from(format!("video-embed-card-{idx}"));
+
+                let mut preview = div()
+                    .id(card_id.clone())
+                    .group(card_id.clone())
+                    .mt_2()
+                    .relative()
+                    .w(px(560.0))
+                    .h(px(315.0))
+                    .rounded(px(12.0))
+                    .overflow_hidden()
+                    .bg(theme::pvp_header_bg())
+                    .border_1()
+                    .border_color(rgba(0xcdc8b033))
+                    .cursor_pointer()
                     .on_click(move |_, window, cx| {
-                        cb.emit(ModViewAction::OpenExternal(url.clone()), window, cx);
-                    }),
-                ),
-        );
+                        cb_play.emit(ModViewAction::PlayInlineVideo(play_url.clone()), window, cx);
+                    });
+
+                if let Some(thumb) = &vid.thumbnail_url {
+                    preview = preview.child(
+                        img(SharedUri::from(thumb.clone()))
+                            .size_full()
+                            .rounded(px(12.0))
+                            .object_fit(ObjectFit::Cover),
+                    );
+                }
+
+                preview = preview
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(12.0))
+                            .bg(rgba(0x00000040))
+                            .group_hover(card_id.clone(), |s| s.bg(rgba(0x0000001a))),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .w(px(68.0))
+                                    .h(px(48.0))
+                                    .rounded(px(12.0))
+                                    .bg(rgba(0xff0000e0))
+                                    .group_hover(card_id, |s| s.bg(rgba(0xff0000ff)))
+                                    .shadow_lg()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        svg()
+                                            .path("icons/player-play-filled.svg")
+                                            .size(px(24.0))
+                                            .text_color(theme::white()),
+                                    ),
+                            ),
+                    );
+
+                block = block.child(preview);
+            }
+        }
+
+        col = col.child(block);
     }
     col.into_any_element()
 }

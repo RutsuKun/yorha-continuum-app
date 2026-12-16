@@ -169,6 +169,9 @@ pub struct AppState {
     pub troubleshooting_loading: bool,
     /// `None` = "Run all mods", `Some(mod_id)` = selected installed mod for manual launch command
     pub troubleshooting_manual_mod_id: Option<String>,
+
+    // Active inline YouTube embed URL in the Videos tab
+    pub active_youtube_video_url: Option<String>,
 }
 
 impl AppState {
@@ -243,6 +246,7 @@ impl AppState {
             troubleshooting_report: None,
             troubleshooting_loading: false,
             troubleshooting_manual_mod_id: None,
+            active_youtube_video_url: None,
         };
 
         // Observe gpui-updater entity if active
