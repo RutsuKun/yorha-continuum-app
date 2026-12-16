@@ -35,10 +35,18 @@
 !ifndef OUT_FILE
   !define OUT_FILE "yorha-continuum_win_${APP_VERSION}_setup.exe"
 !endif
+!ifndef OUT_FILE_NAME
+  !define OUT_FILE_NAME "yorha-continuum_win_${APP_VERSION}_setup.exe"
+!endif
 
 Name "${PRODUCT_NAME}"
 OutFile "${OUT_FILE}"
 Unicode True
+CRCCheck on
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+ManifestLongPathAware true
+ManifestSupportedOS all
 ; User-wide installation (NOT system-wide)
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
@@ -68,17 +76,18 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "${APP_NAME} Installer"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${APP_VERSION_QUAD}"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "YoRHa: Continuum"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Copyright (C) YoRHa: Continuum"
-VIAddVersionKey /LANG=${LANG_ENGLISH} "Comments" "https://discord.com/invite/ybrNMCRT5G"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "InternalName" "${APP_ID}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "OriginalFilename" "${OUT_FILE_NAME}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "Comments" "${PRODUCT_NAME} Setup"
 
 !ifdef ENABLE_ELECTRON_MIGRATION
 ; Helper macro to silently uninstall a legacy Electron entry in background
 !macro UninstallLegacyElectronKey ROOT_KEY SUB_KEY
   ReadRegStr $0 ${ROOT_KEY} "Software\Microsoft\Windows\CurrentVersion\Uninstall\${SUB_KEY}" "UninstallString"
-  StrCmp $0 "" +4
-    DetailPrint "Removing previous Electron installation (${SUB_KEY}) in background..."
+  StrCmp $0 "" +3
+    DetailPrint "Removing previous Electron installation (${SUB_KEY})..."
     ; Run silently (/S); Electron NSIS preserves AppData (deleteAppDataOnUninstall=false)
-    Exec '$0 /S'
-    Sleep 1500
+    ExecWait '$0 /S'
 !macroend
 
 Function UninstallPreviousElectronVersions
@@ -145,8 +154,6 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "YoRHa: Continuum"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "HelpLink" "https://discord.com/invite/ybrNMCRT5G"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://discord.com/invite/ybrNMCRT5G"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\yorha-continuum.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -156,9 +163,11 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 
+!ifdef ENABLE_ELECTRON_MIGRATION
   ; When triggered silently by electron-updater (/S), automatically launch the new GPUI app
   IfSilent 0 +2
     Exec '"$INSTDIR\yorha-continuum.exe"'
+!endif
 SectionEnd
 
 Section "Uninstall"

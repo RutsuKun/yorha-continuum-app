@@ -124,7 +124,6 @@ fn sync_windows_uninstall_registry() {
     use std::process::Command;
 
     const CREATE_NO_WINDOW: u32 = 0x08000000;
-    const HELP_URL: &str = "https://discord.com/invite/ybrNMCRT5G";
 
     let Ok(exe_path) = std::env::current_exe() else {
         return;
@@ -177,16 +176,6 @@ fn sync_windows_uninstall_registry() {
     let size_str = size_kb.to_string();
     let _ = Command::new("reg")
         .args(["add", &reg_key, "/v", "EstimatedSize", "/t", "REG_DWORD", "/d", &size_str, "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-
-    let _ = Command::new("reg")
-        .args(["add", &reg_key, "/v", "HelpLink", "/t", "REG_SZ", "/d", HELP_URL, "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-
-    let _ = Command::new("reg")
-        .args(["add", &reg_key, "/v", "URLInfoAbout", "/t", "REG_SZ", "/d", HELP_URL, "/f"])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
 }

@@ -104,10 +104,9 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "YoRHa: Continuum"
-            VALUE "Comments", "https://discord.com/invite/ybrNMCRT5G"
+            VALUE "Comments", "{desc_esc}"
             VALUE "FileDescription", "{desc_esc}"
             VALUE "FileVersion", "{fver_esc}"
-            VALUE "HelpLink", "https://discord.com/invite/ybrNMCRT5G"
             VALUE "InternalName", "yorha-continuum"
             VALUE "LegalCopyright", "Copyright (C) YoRHa: Continuum"
             VALUE "OriginalFilename", "yorha-continuum.exe"

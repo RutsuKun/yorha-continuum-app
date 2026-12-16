@@ -132,10 +132,113 @@ function findMakensis() {
   return null;
 }
 
+function findSigntool() {
+  if (process.env.SIGNTOOL_PATH && fs.existsSync(process.env.SIGNTOOL_PATH)) {
+    return process.env.SIGNTOOL_PATH;
+  }
+
+  try {
+    const out = execFileSync("where", ["signtool"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const first = out
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0 && fs.existsSync(l));
+    if (first) return first;
+  } catch {
+    // Not on PATH
+  }
+
+  const sdkRoots = [
+    "C:\\Program Files (x86)\\Windows Kits\\10\\bin",
+    "C:\\Program Files\\Windows Kits\\10\\bin",
+  ];
+  for (const root of sdkRoots) {
+    if (!fs.existsSync(root)) continue;
+    const versions = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^\d+\./.test(d.name))
+      .map((d) => d.name)
+      .sort()
+      .reverse();
+    for (const ver of versions) {
+      const candidate = path.join(root, ver, "x64", "signtool.exe");
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+
+  return null;
+}
+
+function signWindowsBinary(filePath, description) {
+  const customCmd = process.env.WINDOWS_SIGN_COMMAND?.trim();
+  if (customCmd) {
+    console.log(`Signing ${path.basename(filePath)} with custom WINDOWS_SIGN_COMMAND...`);
+    execFileSync(
+      process.env.ComSpec || "cmd.exe",
+      ["/d", "/s", "/c", customCmd.replaceAll("{file}", `"${filePath}"`)],
+      { stdio: "inherit" },
+    );
+    return true;
+  }
+
+  const certFile = process.env.WINDOWS_CERT_FILE?.trim();
+  const certSha1 = process.env.WINDOWS_CERT_SHA1?.trim();
+  if (!certFile && !certSha1) {
+    return false;
+  }
+
+  const signtool = findSigntool();
+  if (!signtool) {
+    throw new Error(
+      "Code signing configured (WINDOWS_CERT_FILE / WINDOWS_CERT_SHA1), but signtool.exe was not found. " +
+        "Install the Windows 10/11 SDK or set SIGNTOOL_PATH.",
+    );
+  }
+
+  const timestampUrl =
+    process.env.WINDOWS_TIMESTAMP_URL?.trim() || "http://timestamp.digicert.com";
+  const signArgs = [
+    "sign",
+    "/fd",
+    "SHA256",
+    "/td",
+    "SHA256",
+    "/tr",
+    timestampUrl,
+    "/d",
+    description,
+  ];
+  if (certFile) {
+    signArgs.push("/f", certFile);
+    if (process.env.WINDOWS_CERT_PASSWORD) {
+      signArgs.push("/p", process.env.WINDOWS_CERT_PASSWORD);
+    }
+  } else if (certSha1) {
+    signArgs.push("/sha1", certSha1);
+  }
+  signArgs.push(filePath);
+
+  console.log(`Signing ${path.basename(filePath)} with signtool...`);
+  execFileSync(signtool, signArgs, { stdio: "inherit" });
+  return true;
+}
+
 if (process.platform === "win32") {
   const exeSrc = path.join(rewriteRoot, "target", "release", "yorha-continuum.exe");
   const installerName = `${profile.artifactPrefix}_win_${version}_setup.exe`;
   const installerOut = path.join(outDir, installerName);
+
+  // 0. Sign the main binary before packaging into NSIS and hashing for manifest.json
+  const signedApp = signWindowsBinary(exeSrc, profile.productName);
+  if (!signedApp) {
+    console.warn(
+      "Warning: No Windows code-signing certificate configured (set WINDOWS_CERT_FILE, WINDOWS_CERT_SHA1, or WINDOWS_SIGN_COMMAND).\n" +
+        "Unsigned NSIS installers are prone to Microsoft Defender ML false positives (e.g. Trojan:Win32/Wacatac.B!ml).",
+    );
+  }
 
   // 1. Build user-wide NSIS installer
   const makensis = findMakensis();
@@ -163,6 +266,7 @@ if (process.platform === "win32") {
       `/DEXE_PATH=${exeSrc}`,
       `/DICON_PATH=${iconPath}`,
       `/DOUT_FILE=${installerOut}`,
+      `/DOUT_FILE_NAME=${installerName}`,
     ];
     if (enableElectronMigration) {
       nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
@@ -170,6 +274,10 @@ if (process.platform === "win32") {
     nsisArgs.push(path.join(__dirname, "windows", "installer.nsi"));
 
     execFileSync(makensis, nsisArgs, { stdio: "inherit" });
+
+    if (fs.existsSync(installerOut)) {
+      signWindowsBinary(installerOut, `${profile.productName} Installer`);
+    }
   }
 
   // 2. Generate electron-updater `latest.yml` bridge for existing Electron users
