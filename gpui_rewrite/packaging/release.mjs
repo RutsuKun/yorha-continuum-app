@@ -9,10 +9,10 @@ const rewriteRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(rewriteRoot, "..");
 
 const args = process.argv.slice(2);
+const channel = args.find((a) => !a.startsWith("--")) || "stable";
 const enableElectronMigration =
   args.includes("--electron-migration") ||
   process.env.ENABLE_ELECTRON_MIGRATION === "1";
-const channel = args.find((a) => !a.startsWith("--")) || "stable";
 const profiles = JSON.parse(
   fs.readFileSync(path.join(repoRoot, "release-profiles.json"), "utf8"),
 );
@@ -36,7 +36,7 @@ const version =
   process.env.APP_VERSION || readWorkspaceCargoVersion() || pkg.version;
 
 console.log(
-  `Building GPUI release for channel=${channel} version=${version} (${process.platform})...`,
+  `Building GPUI release for channel=${channel} version=${version} electronMigration=${enableElectronMigration} (${process.platform})...`,
 );
 
 const cargoArgs = [
@@ -135,10 +135,19 @@ if (process.platform === "win32") {
   } else {
     console.log(`Using NSIS compiler: ${makensis}`);
     const iconPath = path.join(repoRoot, "build", profile.iconDirectory, "win", "icon.ico");
+    const quadParts = version
+      .split(/[-+]/)[0]
+      .split(".")
+      .map((n) => Number.parseInt(n, 10) || 0);
+    while (quadParts.length < 4) quadParts.push(0);
+    const versionQuad = quadParts.slice(0, 4).join(".");
     const nsisArgs = [
       `/DPRODUCT_NAME=${profile.productName}`,
+      `/DAPP_NAME=${profile.appName}`,
+      `/DCHANNEL=${channel}`,
       `/DAPP_ID=${profile.appId}`,
       `/DAPP_VERSION=${version}`,
+      `/DAPP_VERSION_QUAD=${versionQuad}`,
       `/DEXE_PATH=${exeSrc}`,
       `/DICON_PATH=${iconPath}`,
       `/DOUT_FILE=${installerOut}`,

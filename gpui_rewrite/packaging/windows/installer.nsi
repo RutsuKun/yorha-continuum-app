@@ -11,11 +11,20 @@
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "YoRHa Continuum"
 !endif
+!ifndef CHANNEL
+  !define CHANNEL "stable"
+!endif
 !ifndef APP_ID
   !define APP_ID "yorha.continuum.app"
 !endif
 !ifndef APP_VERSION
   !define APP_VERSION "3.0.0"
+!endif
+!ifndef APP_VERSION_QUAD
+  !define APP_VERSION_QUAD "${APP_VERSION}.0"
+!endif
+!ifndef APP_NAME
+  !define APP_NAME "${PRODUCT_NAME}"
 !endif
 !ifndef EXE_PATH
   !define EXE_PATH "..\..\target\release\yorha-continuum.exe"
@@ -51,6 +60,16 @@ InstallDirRegKey HKCU "Software\${APP_ID}" "InstallDir"
 
 !insertmacro MUI_LANGUAGE "English"
 
+VIProductVersion "${APP_VERSION_QUAD}"
+VIFileVersion "${APP_VERSION_QUAD}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "${APP_NAME} Installer"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${APP_VERSION_QUAD}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "YoRHa: Continuum"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Copyright (C) YoRHa: Continuum"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "Comments" "https://discord.com/invite/ybrNMCRT5G"
+
 !ifdef ENABLE_ELECTRON_MIGRATION
 ; Helper macro to silently uninstall a legacy Electron entry in background
 !macro UninstallLegacyElectronKey ROOT_KEY SUB_KEY
@@ -64,23 +83,35 @@ InstallDirRegKey HKCU "Software\${APP_ID}" "InstallDir"
 
 Function UninstallPreviousElectronVersions
   ; 1. Per-user (HKCU) Electron installs
+!if "${CHANNEL}" == "beta"
+  !insertmacro UninstallLegacyElectronKey HKCU "c7acf8ae-b536-589b-8c27-ce6b6284adec"
+!else
   !insertmacro UninstallLegacyElectronKey HKCU "949ead76-d273-57e3-bbd1-629062e8e363"
   !insertmacro UninstallLegacyElectronKey HKCU "51165917-b100-5d8b-a932-91a7dbb8b85c"
   !insertmacro UninstallLegacyElectronKey HKCU "NieR Automata Online"
+!endif
 
   ; 2. Per-machine (HKLM) Electron installs (64-bit & 32-bit views)
   ${If} ${RunningX64}
     SetRegView 64
   ${EndIf}
+!if "${CHANNEL}" == "beta"
+  !insertmacro UninstallLegacyElectronKey HKLM "c7acf8ae-b536-589b-8c27-ce6b6284adec"
+!else
   !insertmacro UninstallLegacyElectronKey HKLM "949ead76-d273-57e3-bbd1-629062e8e363"
   !insertmacro UninstallLegacyElectronKey HKLM "51165917-b100-5d8b-a932-91a7dbb8b85c"
   !insertmacro UninstallLegacyElectronKey HKLM "NieR Automata Online"
+!endif
 
   ${If} ${RunningX64}
     SetRegView 32
+!if "${CHANNEL}" == "beta"
+    !insertmacro UninstallLegacyElectronKey HKLM "c7acf8ae-b536-589b-8c27-ce6b6284adec"
+!else
     !insertmacro UninstallLegacyElectronKey HKLM "949ead76-d273-57e3-bbd1-629062e8e363"
     !insertmacro UninstallLegacyElectronKey HKLM "51165917-b100-5d8b-a932-91a7dbb8b85c"
     !insertmacro UninstallLegacyElectronKey HKLM "NieR Automata Online"
+!endif
     SetRegView 64
   ${EndIf}
 FunctionEnd
@@ -114,6 +145,8 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "YoRHa: Continuum"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "HelpLink" "https://discord.com/invite/ybrNMCRT5G"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://discord.com/invite/ybrNMCRT5G"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\yorha-continuum.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

@@ -3,10 +3,12 @@
 
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
 use crate::logging::log_backend;
-
-/// Known Electron NSIS uninstall registry subkeys across stable, legacy, and channels.
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
-const ELECTRON_UNINSTALL_KEYS: &[&str] = &[
+use yorha_shared::current_channel;
+
+/// Known Electron NSIS uninstall registry subkeys for the stable channel & legacy launcher.
+#[cfg(all(target_os = "windows", feature = "electron-migration"))]
+const ELECTRON_STABLE_UNINSTALL_KEYS: &[&str] = &[
     // Current Electron stable GUID (yorha.continuum.app)
     "949ead76-d273-57e3-bbd1-629062e8e363",
     // Previous Electron stable GUID (yorha.continuum)
@@ -14,6 +16,20 @@ const ELECTRON_UNINSTALL_KEYS: &[&str] = &[
     // Legacy NieR Automata Online launcher
     "NieR Automata Online",
 ];
+
+/// Known Electron NSIS uninstall registry subkeys for the beta channel.
+/// Computed by `guidFor("yorha.continuum.beta")` in `scripts/build-release.mjs`.
+#[cfg(all(target_os = "windows", feature = "electron-migration"))]
+const ELECTRON_BETA_UNINSTALL_KEYS: &[&str] = &["c7acf8ae-b536-589b-8c27-ce6b6284adec"];
+
+#[cfg(all(target_os = "windows", feature = "electron-migration"))]
+fn uninstall_keys_for_channel(channel: &str) -> &'static [&'static str] {
+    match channel {
+        "stable" => ELECTRON_STABLE_UNINSTALL_KEYS,
+        "beta" => ELECTRON_BETA_UNINSTALL_KEYS,
+        _ => &[],
+    }
+}
 
 /// Spawns a non-blocking background check on Windows to uninstall any leftover
 /// Electron installation silently without touching user AppData (`config.json` / `plugins`).
@@ -53,7 +69,13 @@ fn run_windows_electron_cleanup() -> anyhow::Result<()> {
         .and_then(|p| p.parent())
         .map(|p| p.to_string_lossy().to_lowercase());
 
-    for key in ELECTRON_UNINSTALL_KEYS {
+    let channel = current_channel();
+    let keys = uninstall_keys_for_channel(&channel);
+    if keys.is_empty() {
+        return Ok(());
+    }
+
+    for key in keys {
         for root in ["HKCU", "HKLM"] {
             let reg_path = format!(
                 "{root}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{key}"
