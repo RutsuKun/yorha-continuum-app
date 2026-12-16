@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getChangelogForVersion } from "../../scripts/changelog.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rewriteRoot = path.resolve(__dirname, "..");
@@ -34,6 +35,17 @@ const pkg = JSON.parse(
 );
 const version =
   process.env.APP_VERSION || readWorkspaceCargoVersion() || pkg.version;
+
+let releaseNotesMarkdown = "";
+let releaseNotesHtml = "";
+try {
+  const entry = await getChangelogForVersion(repoRoot, version);
+  releaseNotesMarkdown = entry.markdown;
+  releaseNotesHtml = entry.html;
+  console.log(`Loaded release notes for v${version} from CHANGELOG.md`);
+} catch (err) {
+  console.warn(`Warning: ${err.message} (continuing with empty release notes)`);
+}
 
 console.log(
   `Building GPUI release for channel=${channel} version=${version} electronMigration=${enableElectronMigration} (${process.platform})...`,
@@ -122,7 +134,7 @@ function findMakensis() {
 
 if (process.platform === "win32") {
   const exeSrc = path.join(rewriteRoot, "target", "release", "yorha-continuum.exe");
-  const installerName = `${profile.artifactPrefix}_win_${version}.exe`;
+  const installerName = `${profile.artifactPrefix}_win_${version}_setup.exe`;
   const installerOut = path.join(outDir, installerName);
 
   // 1. Build user-wide NSIS installer
@@ -164,7 +176,7 @@ if (process.platform === "win32") {
   if (fs.existsSync(installerOut)) {
     const buf = fs.readFileSync(installerOut);
     const sha512 = crypto.createHash("sha512").update(buf).digest("base64");
-    const latestYml = [
+    const latestYmlLines = [
       `version: ${version}`,
       `files:`,
       `  - url: ${installerName}`,
@@ -173,8 +185,14 @@ if (process.platform === "win32") {
       `path: ${installerName}`,
       `sha512: ${sha512}`,
       `releaseDate: '${new Date().toISOString()}'`,
-    ].join("\n");
-    fs.writeFileSync(path.join(outDir, "latest.yml"), latestYml + "\n");
+    ];
+    if (releaseNotesHtml) {
+      latestYmlLines.push(`releaseNotes: |-`);
+      for (const line of releaseNotesHtml.split(/\r?\n/)) {
+        latestYmlLines.push(`  ${line}`);
+      }
+    }
+    fs.writeFileSync(path.join(outDir, "latest.yml"), latestYmlLines.join("\n") + "\n");
   }
 
   // 3. Generate gpui-updater `manifest.json` (schema_version 1) for silent in-place GPUI updates
@@ -189,7 +207,7 @@ if (process.platform === "win32") {
     version,
     channel: profile.channel,
     published_at: new Date().toISOString(),
-    notes: "",
+    notes: releaseNotesMarkdown,
     assets: [
       {
         name: binAssetName,

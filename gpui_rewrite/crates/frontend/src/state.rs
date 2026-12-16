@@ -1071,6 +1071,39 @@ impl AppState {
     }
 
     pub fn trigger_update_install(&mut self, cx: &mut Context<Self>) {
+        #[cfg(target_os = "windows")]
+        {
+            // GPUI's built-in Windows `restart()` spawns `powershell.exe` without
+            // `CREATE_NO_WINDOW`, briefly flashing a console window. Relaunch silently
+            // using `CREATE_NO_WINDOW` instead.
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            if let Ok(exe_path) = std::env::current_exe() {
+                let pid = std::process::id();
+                let exe_escaped = exe_path.to_string_lossy().replace('\'', "''");
+                let script = format!(
+                    "$p={pid}; while (Get-Process -Id $p -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 100 }}; Start-Process -FilePath '{exe_escaped}'"
+                );
+                if std::process::Command::new("powershell.exe")
+                    .args([
+                        "-NoLogo",
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-WindowStyle",
+                        "Hidden",
+                        "-Command",
+                        &script,
+                    ])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn()
+                    .is_ok()
+                {
+                    cx.quit();
+                    return;
+                }
+            }
+        }
+
         if let Some(updater) = self.gpui_updater.clone() {
             updater.update(cx, |u, cx| {
                 u.restart(cx);

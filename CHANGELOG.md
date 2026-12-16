@@ -1,3 +1,9 @@
+## 3.0.0
+
+- Complete rewrite of the app in **Rust** — faster startup, lower memory usage, and a smoother, more responsive interface
+- Seamless in-place updates with no installer popups after upgrading to 3.0.0
+- Added a new **Troubleshooting** tab with automated diagnostics, quick folder access, and shareable reports
+
 ## 2.3.9
 
 - General stability improvements and bug fixes

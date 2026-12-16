@@ -23,7 +23,9 @@ use yorha_backend::game::{
 use yorha_backend::http_api::{HttpApiClient, StoredAuthSession};
 use yorha_backend::logging::{initialize_logging, log_backend};
 use yorha_backend::nexus_bundle::get_nexus_bundled_manifest;
-use yorha_backend::platform::{app_data_dir, get_environment_info, get_os_type};
+use yorha_backend::platform::{
+    app_data_dir, get_environment_info, get_os_type, sync_windows_uninstall_registry_in_background,
+};
 use yorha_backend::updater::{BackendUpdater, UpdaterBackendEvent};
 use yorha_shared::{
     current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow, DiscordUserWithRoles,
@@ -95,6 +97,7 @@ impl BackendBridge {
     /// Discord RPC IPC, and game process monitor.
     pub fn bootstrap(&self) {
         initialize_logging();
+        sync_windows_uninstall_registry_in_background();
         uninstall_previous_electron_in_background();
 
         // Load saved auth session if any

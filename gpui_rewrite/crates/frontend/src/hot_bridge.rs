@@ -36,9 +36,9 @@ mod inner {
     };
 
     use crate::components::ui::{
-        cover_image_skeleton, nested_scroll_box, nier_button, nier_chip, role_badges, section_card,
-        section_card_with_action, vertical_scrollbar, vertical_scrollbar_light, ButtonVariant,
-        ScrollTrackExt,
+        cover_image_skeleton, nested_scroll_box, nier_button, nier_chip, render_markdown,
+        role_badges, section_card, section_card_with_action, vertical_scrollbar,
+        vertical_scrollbar_light, ButtonVariant, ScrollTrackExt,
     };
     use crate::theme;
 
@@ -1758,6 +1758,10 @@ mod inner {
                 .ok_or_else(|| "nested_scroll_box expects content element at arg #2".to_string())?;
             let content = ctx.backend.into_element(content_val, ctx)?;
             Ok(RtVal::Element(nested_scroll_box(id, max_h, content)))
+        });
+        table.register_fn("ui::render_markdown", |args, _| {
+            let text = expect_string(&args, 0, "render_markdown")?;
+            Ok(RtVal::Element(render_markdown(text)))
         });
     }
 

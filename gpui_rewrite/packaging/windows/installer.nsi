@@ -33,7 +33,7 @@
   !define ICON_PATH "..\..\..\build\icons\win\icon.ico"
 !endif
 !ifndef OUT_FILE
-  !define OUT_FILE "yorha-continuum_win_${APP_VERSION}.exe"
+  !define OUT_FILE "yorha-continuum_win_${APP_VERSION}_setup.exe"
 !endif
 
 Name "${PRODUCT_NAME}"

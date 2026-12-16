@@ -98,6 +98,12 @@ fn main() {
                     #[cfg(not(target_os = "macos"))]
                     {
                         let mut cfg = EngineConfig::new(current_ver);
+                        #[cfg(target_os = "windows")]
+                        {
+                            // Unsigned Windows builds don't need Authenticode checks; disabling avoids
+                            // gpui-updater-core spawning a visible PowerShell console window during install.
+                            cfg = cfg.code_signing(gpui_updater_core::CodeSigning::Off);
+                        }
                         if let Ok(pubkey) = std::env::var("YORHA_MINISIGN_PUBKEY") {
                             if !pubkey.trim().is_empty() {
                                 cfg = cfg.minisign_public_key(pubkey);

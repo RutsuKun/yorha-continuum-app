@@ -567,7 +567,7 @@ pub fn render_splash_view(
                         } else {
                             "Notes:"
                         }))
-                        .child(div().child(notes_text.clone())),
+                        .child(ui::render_markdown(notes_text.clone())),
                 )
                 .child(ui::vertical_scrollbar_light("splash-notes-scroll"));
 
@@ -787,8 +787,7 @@ fn splash_tab_button(id: &str, pill: bool) -> gpui::Stateful<gpui::Div> {
         .justify_center()
         .gap_2()
         .hover(|s| {
-            s.bg(theme::nier_dark())
-                .text_color(theme::nier_light())
+            s.bg(rgba(0xded9c5ff))
                 .border_color(theme::nier_light())
         })
 }

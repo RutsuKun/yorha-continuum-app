@@ -71,6 +71,10 @@ impl BackendUpdater {
         };
 
         let mut config = EngineConfig::new(current_ver);
+        #[cfg(target_os = "windows")]
+        {
+            config = config.code_signing(gpui_updater_core::CodeSigning::Off);
+        }
         if let Ok(pubkey) = std::env::var("YORHA_MINISIGN_PUBKEY") {
             if !pubkey.trim().is_empty() {
                 config = config.minisign_public_key(pubkey);
