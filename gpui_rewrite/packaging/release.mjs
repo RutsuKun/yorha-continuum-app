@@ -1000,7 +1000,18 @@ ${sparklePlist}
             appcastTmp,
           ]);
 
-          const generatedPath = path.join(appcastTmp, "appcast.xml");
+          let generatedPath = path.join(appcastTmp, appcastName);
+          if (!fs.existsSync(generatedPath)) {
+            generatedPath = path.join(appcastTmp, "appcast.xml");
+          }
+          if (!fs.existsSync(generatedPath)) {
+            const xmlFiles = (await fsp.readdir(appcastTmp)).filter((f) => f.endsWith(".xml"));
+            if (xmlFiles.length === 1) {
+              generatedPath = path.join(appcastTmp, xmlFiles[0]);
+            } else {
+              throw new Error(`Sparkle generate_appcast did not produce an .xml file in ${appcastTmp}`);
+            }
+          }
           const rawXml = await fsp.readFile(generatedPath, "utf8");
           const updatedXml = updateAppcastXml(rawXml, version, changelog.markdown);
           const finalAppcastPath = path.join(outDir, appcastName);
