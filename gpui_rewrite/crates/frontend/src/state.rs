@@ -139,6 +139,7 @@ pub struct AppState {
     pub show_profile_modal: bool,
     pub profile_name_draft: String,
     pub profile_avatar_draft: Option<String>,
+    pub profile_pending_avatar_path: Option<String>,
     pub profile_name_focus: FocusHandle,
     pub is_saving_profile: bool,
     pub active_info_modal: Option<(Option<&'static str>, String, String)>,
@@ -223,6 +224,7 @@ impl AppState {
             show_profile_modal: false,
             profile_name_draft: String::new(),
             profile_avatar_draft: None,
+            profile_pending_avatar_path: None,
             profile_name_focus: cx.focus_handle(),
             is_saving_profile: false,
             active_info_modal: None,
@@ -1120,6 +1122,69 @@ impl AppState {
         });
     }
 
+    pub fn pick_profile_avatar(&mut self, cx: &mut Context<Self>) {
+        if self.is_saving_profile {
+            return;
+        }
+        let bridge = self.bridge.clone();
+        cx.spawn(async move |this, cx| {
+            let picked = cx
+                .background_executor()
+                .spawn(async move {
+                    bridge
+                        .runtime_handle()
+                        .block_on(bridge.pick_avatar_image())
+                })
+                .await;
+
+            let Some(path) = picked else {
+                return;
+            };
+
+            let ext = std::path::Path::new(&path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            let valid_ext = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif");
+            let file_size = std::fs::metadata(&path).map(|m| m.len()).ok();
+
+            let _ = this.update(cx, |state, cx| {
+                const MAX_AVATAR_FILE_BYTES: u64 = 8 * 1024 * 1024;
+                if !valid_ext {
+                    state.push_toast(
+                        ToastKind::Error,
+                        "Please select a PNG, JPG, WEBP, or GIF image.".to_string(),
+                        cx,
+                    );
+                    cx.notify();
+                    return;
+                }
+                match file_size {
+                    Some(size) if size > MAX_AVATAR_FILE_BYTES => {
+                        state.push_toast(
+                            ToastKind::Error,
+                            "Avatar image must be 8 MB or smaller.".to_string(),
+                            cx,
+                        );
+                    }
+                    Some(_) => {
+                        state.profile_pending_avatar_path = Some(path);
+                    }
+                    None => {
+                        state.push_toast(
+                            ToastKind::Error,
+                            "Failed to read selected avatar image.".to_string(),
+                            cx,
+                        );
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn save_profile_changes(&mut self, cx: &mut Context<Self>) {
         if self.is_saving_profile {
             return;
@@ -1129,6 +1194,7 @@ impl AppState {
             name: Some(trimmed_name),
             avatar: self.profile_avatar_draft.clone(),
         };
+        let pending_avatar_path = self.profile_pending_avatar_path.clone();
         self.is_saving_profile = true;
         cx.notify();
 
@@ -1139,7 +1205,7 @@ impl AppState {
                 .spawn(async move {
                     bridge
                         .runtime_handle()
-                        .block_on(bridge.update_profile(payload))
+                        .block_on(bridge.update_profile(payload, pending_avatar_path))
                 })
                 .await;
 
@@ -1147,9 +1213,11 @@ impl AppState {
                 state.is_saving_profile = false;
                 match res {
                     Ok(r) if r.success => {
+                        state.profile_pending_avatar_path = None;
                         state.show_profile_modal = false;
                     }
                     Ok(r) if r.step_up_required => {
+                        state.profile_pending_avatar_path = None;
                         state.show_profile_modal = false;
                         state.push_toast(
                             ToastKind::Info,

@@ -154,6 +154,10 @@ const ICON_CIRCLE_ARROW_DOWN: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/sv
 
 const ICON_SPINNER: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.5" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2.5"/><path d="M21.5 12a9.5 9.5 0 0 0-9.5-9.5" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>"##;
 
+const ICON_UPLOAD: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/></svg>"##;
+
+const ICON_TRASH_OUTLINE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></svg>"##;
+
 pub struct EmbeddedAssets;
 
 impl AssetSource for EmbeddedAssets {
@@ -230,6 +234,8 @@ impl AssetSource for EmbeddedAssets {
             "icons/circle-check.svg" => Some(Cow::Borrowed(ICON_CIRCLE_CHECK)),
             "icons/circle-arrow-down.svg" => Some(Cow::Borrowed(ICON_CIRCLE_ARROW_DOWN)),
             "icons/spinner.svg" => Some(Cow::Borrowed(ICON_SPINNER)),
+            "icons/upload.svg" => Some(Cow::Borrowed(ICON_UPLOAD)),
+            "icons/trash-outline.svg" => Some(Cow::Borrowed(ICON_TRASH_OUTLINE)),
             _ => None,
         };
         Ok(data)
@@ -308,6 +314,8 @@ impl AssetSource for EmbeddedAssets {
             "icons/circle-check.svg".into(),
             "icons/circle-arrow-down.svg".into(),
             "icons/spinner.svg".into(),
+            "icons/upload.svg".into(),
+            "icons/trash-outline.svg".into(),
         ])
     }
 }

@@ -253,6 +253,7 @@ pub fn render_top_navigation(
                     .and_then(|u| u.name.clone().or_else(|| u.username.clone()))
                     .unwrap_or_default();
                 s.profile_avatar_draft = s.auth_user.as_ref().and_then(|u| u.picture.clone());
+                s.profile_pending_avatar_path = None;
                 s.show_profile_modal = true;
                 cx.notify();
             });

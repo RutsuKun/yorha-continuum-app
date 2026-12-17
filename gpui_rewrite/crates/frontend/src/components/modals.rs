@@ -21,6 +21,8 @@ pub struct ProfileModalProps {
     pub display_name: String,
     pub username: Option<String>,
     pub avatar_src: Option<String>,
+    pub pending_avatar_path: Option<String>,
+    pub pending_avatar_name: Option<String>,
     pub initials: String,
     pub has_patreon: bool,
     pub has_developer: bool,
@@ -59,6 +61,8 @@ pub enum ModalAction {
     SelectWine(Option<String>),
     CloseWineModal,
     UseDiscordProfile,
+    PickProfileAvatar,
+    RemoveProfileAvatar,
     CloseProfileModal,
     SaveProfile,
     CloseInfoModal,
@@ -119,11 +123,18 @@ pub fn render_modals(
                 .profile_avatar_draft
                 .as_ref()
                 .filter(|s| !s.trim().is_empty())
-                .cloned()
-                .or_else(|| original_avatar.clone().filter(|s| !s.trim().is_empty()));
+                .cloned();
+            let pending_avatar_path = state.profile_pending_avatar_path.clone();
+            let pending_avatar_name = pending_avatar_path.as_deref().and_then(|p| {
+                std::path::Path::new(p)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.to_string())
+            });
 
             let has_changes = state.profile_name_draft.trim() != original_name.trim()
-                || state.profile_avatar_draft != original_avatar;
+                || state.profile_avatar_draft != original_avatar
+                || pending_avatar_path.is_some();
 
             let (has_patreon, has_developer, has_moderator) = state
                 .discord_user
@@ -194,6 +205,7 @@ pub fn render_modals(
                         "escape" => {
                             se_key.update(cx, |s, cx| {
                                 s.show_profile_modal = false;
+                                s.profile_pending_avatar_path = None;
                                 s.hovered_mod_btn_id = None;
                                 cx.notify();
                             });
@@ -269,6 +281,8 @@ pub fn render_modals(
                 display_name,
                 username,
                 avatar_src,
+                pending_avatar_path,
+                pending_avatar_name,
                 initials,
                 has_patreon,
                 has_developer,
@@ -334,7 +348,26 @@ pub fn render_modals(
                         .name
                         .clone()
                         .unwrap_or_else(|| d.user.username.clone());
-                    s.profile_avatar_draft = d.user.avatar.clone();
+                    if d.user.avatar.is_some() {
+                        s.profile_pending_avatar_path = None;
+                        s.profile_avatar_draft = d.user.avatar.clone();
+                    }
+                    cx.notify();
+                }
+            });
+        }
+        ModalAction::PickProfileAvatar => {
+            se.update(cx, |s, cx| {
+                s.hovered_mod_btn_id = None;
+                s.pick_profile_avatar(cx);
+            });
+        }
+        ModalAction::RemoveProfileAvatar => {
+            se.update(cx, |s, cx| {
+                if !s.is_saving_profile {
+                    s.profile_pending_avatar_path = None;
+                    s.profile_avatar_draft = None;
+                    s.hovered_mod_btn_id = None;
                     cx.notify();
                 }
             });
@@ -343,6 +376,7 @@ pub fn render_modals(
             se.update(cx, |s, cx| {
                 if !s.is_saving_profile {
                     s.show_profile_modal = false;
+                    s.profile_pending_avatar_path = None;
                     s.hovered_mod_btn_id = None;
                     cx.notify();
                 }
@@ -513,7 +547,13 @@ pub fn render_modals_view(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(if let Some(url) = &prof.avatar_src {
+                .child(if let Some(local_path) = &prof.pending_avatar_path {
+                    img(std::path::PathBuf::from(local_path))
+                        .size_full()
+                        .rounded_full()
+                        .object_fit(ObjectFit::Cover)
+                        .into_any_element()
+                } else if let Some(url) = &prof.avatar_src {
                     img(SharedUri::from(url.clone()))
                         .size_full()
                         .rounded_full()
@@ -617,6 +657,112 @@ pub fn render_modals_view(
                 None => div().into_any_element(),
             };
 
+            let has_avatar = prof.pending_avatar_path.is_some() || prof.avatar_src.is_some();
+            let upload_label = if prof.pending_avatar_path.is_some() {
+                "Change image"
+            } else {
+                "Upload image"
+            };
+            let upload_hovered =
+                is_hovered(&props.hovered_btn, "profile-upload-avatar") && !prof.is_saving;
+            let upload_bg: Hsla = if upload_hovered {
+                rgba(0xffffffff).into()
+            } else {
+                rgba(0xffffffb3).into()
+            };
+            let cb_upload_hover = on_action.clone();
+            let cb_upload_click = on_action.clone();
+            let upload_btn = div()
+                .id("profile-upload-avatar")
+                .h(px(36.0))
+                .px_3()
+                .rounded(px(8.0))
+                .bg(upload_bg)
+                .text_color(theme::nier_dark())
+                .border_1()
+                .border_color(rgba(0x4e4b424d))
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(6.0))
+                .when(prof.is_saving, |el| el.opacity(0.5))
+                .when(!prof.is_saving, |el| {
+                    el.cursor_pointer()
+                        .on_hover(move |is_hovered, window, cx| {
+                            cb_upload_hover.emit(
+                                ModalAction::HoverBtn(
+                                    "profile-upload-avatar".to_string(),
+                                    *is_hovered,
+                                ),
+                                window,
+                                cx,
+                            );
+                        })
+                        .on_click(move |_, window, cx| {
+                            cb_upload_click.emit(ModalAction::PickProfileAvatar, window, cx);
+                        })
+                })
+                .child(
+                    svg()
+                        .path("icons/upload.svg")
+                        .size(px(14.0))
+                        .flex_shrink_0()
+                        .text_color(theme::nier_dark()),
+                )
+                .child(upload_label);
+
+            let mut avatar_actions = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(upload_btn);
+
+            if has_avatar {
+                avatar_actions = avatar_actions.child(
+                    modal_button(
+                        "profile-remove-avatar",
+                        Some("icons/trash-outline.svg"),
+                        "Remove",
+                        false,
+                        prof.is_saving,
+                        is_hovered(&props.hovered_btn, "profile-remove-avatar"),
+                        ModalAction::RemoveProfileAvatar,
+                        on_action.clone(),
+                    )
+                    .h(px(36.0))
+                    .px_3()
+                    .text_xs(),
+                );
+            }
+
+            let avatar_helper = match &prof.pending_avatar_name {
+                Some(name) => format!("Selected: {name}"),
+                None => "PNG, JPG, WEBP, or GIF up to 8 MB. Uploaded directly to Logto.".to_string(),
+            };
+
+            let avatar_section = div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme::nier_dark())
+                        .child("AVATAR"),
+                )
+                .child(avatar_actions)
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba(0x4e4b42b3))
+                        .truncate()
+                        .child(avatar_helper),
+                );
+
             let body = div()
                 .flex()
                 .flex_col()
@@ -642,6 +788,7 @@ pub fn render_modals_view(
                                 .child("Overwrites your username in-game and on PvP leaderboards."),
                         ),
                 )
+                .child(avatar_section)
                 .into_any_element();
 
             let save_disabled = prof.is_saving || !prof.has_changes;
@@ -866,7 +1013,7 @@ fn hot_modal_shell(
             div()
                 .w(px(width))
                 .max_w(px(900.0))
-                .max_h(px(500.0))
+                .max_h(px(580.0))
                 .rounded(px(16.0))
                 .overflow_hidden()
                 .bg(theme::nier_light())

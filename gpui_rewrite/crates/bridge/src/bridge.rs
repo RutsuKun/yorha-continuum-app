@@ -372,6 +372,31 @@ impl BackendBridge {
             .map(|h| h.path().to_string_lossy().to_string())
     }
 
+    pub async fn pick_avatar_image(&self) -> Option<String> {
+        if self
+            .inner
+            .file_dialog_open
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return None;
+        }
+        struct ResetGuard<'a>(&'a AtomicBool);
+        impl Drop for ResetGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = ResetGuard(&self.inner.file_dialog_open);
+
+        rfd::AsyncFileDialog::new()
+            .set_title("Select Avatar Image")
+            .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif"])
+            .pick_file()
+            .await
+            .map(|h| h.path().to_string_lossy().to_string())
+    }
+
     pub fn run_game(
         &self,
         launcher_file: &str,
@@ -593,11 +618,23 @@ impl BackendBridge {
         }
     }
 
-    pub async fn update_profile(&self, payload: ProfileUpdatePayload) -> Result<ProfileUpdateResult> {
+    pub async fn update_profile(
+        &self,
+        mut payload: ProfileUpdatePayload,
+        pending_avatar_path: Option<String>,
+    ) -> Result<ProfileUpdateResult> {
         let token = self
             .ensure_fresh_access_token(false)
             .await
             .ok_or_else(|| anyhow::anyhow!("Not authenticated"))?;
+        if let Some(avatar_path) = pending_avatar_path {
+            let uploaded_url = self
+                .inner
+                .http
+                .upload_user_avatar(&token, std::path::Path::new(&avatar_path))
+                .await?;
+            payload.avatar = Some(uploaded_url);
+        }
         let res = self.inner.http.update_user_profile(&token, &payload).await?;
         if res.success {
             if let Ok(updated_user) = self.inner.http.fetch_userinfo(&token).await {

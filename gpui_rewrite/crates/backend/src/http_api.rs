@@ -734,6 +734,81 @@ impl HttpApiClient {
             error: Some(format!("Profile update failed ({status}): {text}")),
         })
     }
+
+    pub async fn upload_user_avatar(
+        &self,
+        access_token: &str,
+        file_path: &std::path::Path,
+    ) -> Result<String> {
+        const MAX_AVATAR_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
+        let metadata = tokio::fs::metadata(file_path)
+            .await
+            .map_err(|e| anyhow!("Failed to read avatar file: {e}"))?;
+        if metadata.len() > MAX_AVATAR_FILE_BYTES {
+            return Err(anyhow!("Avatar image must be 8 MB or smaller."));
+        }
+
+        let ext = file_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let mime_type = match ext.as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            "gif" => "image/gif",
+            _ => return Err(anyhow!("Please select a PNG, JPG, WEBP, or GIF image.")),
+        };
+
+        let file_name = file_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("avatar.png")
+            .to_string();
+
+        let bytes = tokio::fs::read(file_path)
+            .await
+            .map_err(|e| anyhow!("Failed to read avatar file: {e}"))?;
+
+        let part = reqwest::multipart::Part::bytes(bytes)
+            .file_name(file_name)
+            .mime_str(mime_type)?;
+        let form = reqwest::multipart::Form::new().part("file", part);
+
+        let endpoint = logto_endpoint().trim_end_matches('/').to_string();
+        let resp = self
+            .client
+            .post(format!("{endpoint}/api/my-account/user-assets/avatar"))
+            .bearer_auth(access_token)
+            .multipart(form)
+            .send()
+            .await?;
+
+        if !resp.status().is_success() {
+            let text = resp.text().await.unwrap_or_default();
+            let message = serde_json::from_str::<Value>(&text)
+                .ok()
+                .and_then(|v| {
+                    v.get("message")
+                        .and_then(|m| m.as_str())
+                        .map(|s| s.to_string())
+                })
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Failed to upload avatar".to_string());
+            return Err(anyhow!("{message}"));
+        }
+
+        let payload: Value = resp.json().await?;
+        let url = payload
+            .get("url")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| anyhow!("Logto did not return an avatar URL"))?;
+
+        Ok(url.to_string())
+    }
 }
 
 impl Default for HttpApiClient {
