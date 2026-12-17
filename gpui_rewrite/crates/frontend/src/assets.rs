@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::sync::{Arc, LazyLock, OnceLock};
 
 static NIER_FONT_FAMILY: OnceLock<String> = OnceLock::new();
+static UI_FONT_FAMILY: OnceLock<String> = OnceLock::new();
 static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> =
     LazyLock::new(|| build_blurred_render_image(ASSET_BG_PNG));
 
@@ -11,6 +12,11 @@ pub const FONT_BENGUIAT_BOOK: &[u8] =
     include_bytes!("../../../../src/renderer/public/ITCBenguiatStdBookCn.otf");
 pub const FONT_BENGUIAT_BOLD: &[u8] =
     include_bytes!("../../../../src/renderer/public/ITCBenguiatStdBoldCn.otf");
+pub const FONT_SELAWIK_LIGHT: &[u8] = include_bytes!("../assets/fonts/selawkl.ttf");
+pub const FONT_SELAWIK_SEMILIGHT: &[u8] = include_bytes!("../assets/fonts/selawksl.ttf");
+pub const FONT_SELAWIK_REGULAR: &[u8] = include_bytes!("../assets/fonts/selawk.ttf");
+pub const FONT_SELAWIK_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/selawksb.ttf");
+pub const FONT_SELAWIK_BOLD: &[u8] = include_bytes!("../assets/fonts/selawkb.ttf");
 pub const ASSET_BG_PNG: &[u8] = include_bytes!("../../../../src/renderer/assets/bg.png");
 pub const ASSET_APP_ICON_SVG: &[u8] =
     include_bytes!("../../../../src/renderer/assets/app-icon.svg");
@@ -324,16 +330,22 @@ pub fn register_embedded_fonts(cx: &gpui::App) {
     let _ = cx.text_system().add_fonts(vec![
         Cow::Borrowed(FONT_BENGUIAT_BOOK),
         Cow::Borrowed(FONT_BENGUIAT_BOLD),
+        Cow::Borrowed(FONT_SELAWIK_LIGHT),
+        Cow::Borrowed(FONT_SELAWIK_SEMILIGHT),
+        Cow::Borrowed(FONT_SELAWIK_REGULAR),
+        Cow::Borrowed(FONT_SELAWIK_SEMIBOLD),
+        Cow::Borrowed(FONT_SELAWIK_BOLD),
     ]);
+
+    let all_fonts = cx.text_system().all_font_names();
 
     // DirectWrite on Windows registers OTF fonts by Win32 family name
     // ("ITC Benguiat Std Book Cn"), while CoreText/fontconfig may use
     // "ITC Benguiat Std". Query the loaded font list so we always match.
-    let resolved = cx
-        .text_system()
-        .all_font_names()
-        .into_iter()
+    let resolved_nier = all_fonts
+        .iter()
         .find(|name| name.to_ascii_lowercase().contains("benguiat"))
+        .cloned()
         .unwrap_or_else(|| {
             if cfg!(target_os = "windows") {
                 "ITC Benguiat Std Book Cn".to_string()
@@ -341,7 +353,21 @@ pub fn register_embedded_fonts(cx: &gpui::App) {
                 "ITC Benguiat Std".to_string()
             }
         });
-    let _ = NIER_FONT_FAMILY.set(resolved);
+    let _ = NIER_FONT_FAMILY.set(resolved_nier);
+
+    // Prefer exact "Selawik" family name so all weights (Light, Regular, Semibold, Bold)
+    // resolve consistently across CoreText (macOS), DirectWrite (Windows), and fontconfig (Linux).
+    let resolved_ui = all_fonts
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case("selawik"))
+        .or_else(|| {
+            all_fonts
+                .iter()
+                .find(|name| name.to_ascii_lowercase().contains("selawik"))
+        })
+        .cloned()
+        .unwrap_or_else(|| "Selawik".to_string());
+    let _ = UI_FONT_FAMILY.set(resolved_ui);
 }
 
 pub fn nier_font_family() -> &'static str {
@@ -350,6 +376,13 @@ pub fn nier_font_family() -> &'static str {
     } else {
         "ITC Benguiat Std"
     })
+}
+
+pub fn ui_font_family() -> &'static str {
+    UI_FONT_FAMILY
+        .get()
+        .map(|s| s.as_str())
+        .unwrap_or("Selawik")
 }
 
 /// Wraps a pre-processed BGRA buffer directly into a `gpui::RenderImage` with zero decoding.

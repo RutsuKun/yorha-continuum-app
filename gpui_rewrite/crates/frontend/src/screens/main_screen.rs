@@ -696,7 +696,7 @@ pub fn render_main_screen_view(
         .flex_col()
         .overflow_hidden()
         .bg(theme::nier_dark())
-        .font_family(theme::FONT_UI)
+        .font_family(theme::font_ui())
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             cb_blur.emit(MainScreenAction::BlurRootSearch, window, cx);
         })

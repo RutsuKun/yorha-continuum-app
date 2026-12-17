@@ -395,7 +395,7 @@ pub fn render_splash_view(
         .relative()
         .bg(theme::nier_dark())
         .text_color(theme::nier_light())
-        .font_family(theme::FONT_UI)
+        .font_family(theme::font_ui())
         .flex()
         .flex_col()
         .items_center();

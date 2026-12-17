@@ -116,10 +116,13 @@ pub fn top_nav_fg() -> Hsla {
 
 pub const TOP_NAV_HEIGHT: f32 = 46.0;
 pub const MACOS_TRAFFIC_LIGHT_SAFE_AREA: f32 = 84.0;
-pub const FONT_UI: &str = "Segoe UI";
 
 pub fn use_native_windows_controls() -> bool {
     cfg!(target_os = "windows")
+}
+
+pub fn font_ui() -> &'static str {
+    crate::assets::ui_font_family()
 }
 
 pub fn font_nier() -> &'static str {

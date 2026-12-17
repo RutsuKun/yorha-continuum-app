@@ -1633,6 +1633,9 @@ mod inner {
         table.register_fn("theme::top_nav_fg", |_, _| {
             Ok(RtVal::Data(HotVal::opaque(theme::top_nav_fg())))
         });
+        table.register_fn("theme::font_ui", |_, _| {
+            Ok(RtVal::Data(HotVal::str(theme::font_ui())))
+        });
         table.register_fn("theme::font_nier", |_, _| {
             Ok(RtVal::Data(HotVal::str(theme::font_nier())))
         });
@@ -1650,7 +1653,7 @@ mod inner {
             "theme::MACOS_TRAFFIC_LIGHT_SAFE_AREA",
             HotVal::Float(theme::MACOS_TRAFFIC_LIGHT_SAFE_AREA as f64),
         );
-        table.register_const("theme::FONT_UI", HotVal::str(theme::FONT_UI));
+        table.register_const("theme::FONT_UI", HotVal::str(theme::font_ui()));
 
         // Shared UI helpers from components::ui
         table.register_fn("ui::nier_chip", |args, _| {
