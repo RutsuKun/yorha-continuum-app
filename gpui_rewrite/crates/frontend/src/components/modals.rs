@@ -1,4 +1,4 @@
-use crate::components::ui;
+use crate::components::ui::{self, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::state::AppState;
 use crate::theme;
@@ -83,15 +83,21 @@ pub fn render_modals(
             ActiveModal::Initialization {
                 message: msg.clone(),
             }
-        } else if state.show_wine_modal {
+        } else if state.show_wine_modal && !state.wine_candidates.is_empty() {
+            let current_wine = state
+                .config
+                .wine_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
             let candidates = state
                 .wine_candidates
                 .iter()
                 .map(|c| WineCandidateItem {
                     label: c.label.clone(),
-                    source_label: c.source.label().to_string(),
+                    source_label: c.source.label().to_uppercase(),
                     path: c.path.clone(),
-                    is_active: state.config.wine_path == c.path,
+                    is_active: current_wine.is_some() && current_wine == c.path.as_deref(),
                 })
                 .collect();
             ActiveModal::WineSelect { candidates }
@@ -326,11 +332,7 @@ pub fn render_modals(
     let on_action = UiCallback::new(move |action: ModalAction, _window, cx| match action {
         ModalAction::SelectWine(chosen_path) => {
             se.update(cx, |s, cx| {
-                s.config.wine_path = chosen_path;
-                s.save_config();
-                s.refresh_wine_info();
-                s.show_wine_modal = false;
-                cx.notify();
+                s.select_wine_path(chosen_path, true, cx);
             });
         }
         ModalAction::CloseWineModal => {
@@ -450,7 +452,7 @@ pub fn render_modals_view(
         }
 
         ActiveModal::WineSelect { candidates } => {
-            let mut list = div().flex().flex_col().gap_2();
+            let mut list = div().w_full().flex().flex_col().gap_2();
             for (idx, cand) in candidates.iter().enumerate() {
                 let is_active = cand.is_active;
                 let chosen_path = cand.path.clone();
@@ -459,9 +461,68 @@ pub fn render_modals_view(
                     Some(p) => p.clone(),
                     None => "System default".to_string(),
                 };
+                let mut header_row = div()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                svg()
+                                    .path("icons/terminal-2.svg")
+                                    .size(px(16.0))
+                                    .flex_shrink_0()
+                                    .text_color(theme::nier_dark()),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_sm()
+                                    .child(cand.label.clone()),
+                            )
+                            .child(ui::nier_chip(
+                                cand.source_label.clone(),
+                                theme::nier_dark(),
+                                theme::nier_light(),
+                            )),
+                    );
+
+                if is_active {
+                    header_row = header_row.child(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme::nier_dark())
+                            .child(
+                                svg()
+                                    .path("icons/check.svg")
+                                    .size(px(14.0))
+                                    .flex_shrink_0()
+                                    .text_color(theme::nier_dark()),
+                            )
+                            .child("Active"),
+                    );
+                }
+
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("wine-cand-{idx}")))
+                        .w_full()
+                        .min_w_0()
                         .p_3()
                         .rounded(px(10.0))
                         .border_1()
@@ -480,29 +541,15 @@ pub fn render_modals_view(
                         .hover(|s| s.bg(rgba(0x4e4b421a)))
                         .flex()
                         .flex_col()
-                        .gap_1()
+                        .gap_1p5()
                         .on_click(move |_, window, cx| {
                             cb.emit(ModalAction::SelectWine(chosen_path.clone()), window, cx);
                         })
+                        .child(header_row)
                         .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_sm()
-                                        .child(cand.label.clone()),
-                                )
-                                .child(ui::nier_chip(
-                                    cand.source_label.clone(),
-                                    theme::nier_dark(),
-                                    theme::nier_light(),
-                                )),
-                        )
-                        .child(
-                            div()
+                                .w_full()
+                                .min_w_0()
                                 .text_xs()
                                 .text_color(rgba(0x4e4b42b3))
                                 .child(path_label),
@@ -1013,7 +1060,7 @@ fn hot_modal_shell(
             div()
                 .w(px(width))
                 .max_w(px(900.0))
-                .max_h(px(580.0))
+                .max_h(px(500.0))
                 .rounded(px(16.0))
                 .overflow_hidden()
                 .bg(theme::nier_light())
@@ -1023,7 +1070,23 @@ fn hot_modal_shell(
                 .shadow_lg()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(header)
-                .child(div().flex_1().p_5().overflow_hidden().child(body))
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .min_h_0()
+                        .child(
+                            div()
+                                .id("modal-body-scroll")
+                                .w_full()
+                                .max_h(px(340.0))
+                                .p_5()
+                                .overflow_y_scroll()
+                                .track_scroll_id("modal-body-scroll")
+                                .child(body),
+                        )
+                        .child(ui::vertical_scrollbar_light("modal-body-scroll")),
+                )
                 .when_some(footer, |el, f| {
                     el.child(
                         div()

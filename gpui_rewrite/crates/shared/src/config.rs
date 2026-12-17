@@ -68,6 +68,20 @@ impl AppConfig {
                 "browse".to_string()
             };
         }
+        if self
+            .game_path
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty())
+        {
+            self.game_path = None;
+        }
+        if self
+            .wine_path
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty())
+        {
+            self.wine_path = None;
+        }
         self.game_instances_count = self.game_instances_count.clamp(1, 5);
     }
 }

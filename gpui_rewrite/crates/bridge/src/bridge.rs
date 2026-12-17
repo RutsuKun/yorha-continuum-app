@@ -34,6 +34,14 @@ use yorha_shared::{
     RankedSeason, SearchUserPage, UpdateStatus, WineRuntimeInfo, WineVerificationResult,
 };
 
+#[derive(Debug, Clone)]
+pub struct InitConfigResult {
+    pub config: AppConfig,
+    pub migrated: bool,
+    pub wine_candidates: Vec<WineRuntimeInfo>,
+    pub should_open_wine_modal: bool,
+}
+
 struct BridgeInner {
     runtime: Runtime,
     http: HttpApiClient,
@@ -175,11 +183,11 @@ impl BackendBridge {
         get_environment_info()
     }
 
-    pub fn initialize_and_load_config(&self) -> Result<(AppConfig, bool, Vec<WineRuntimeInfo>)> {
+    pub fn initialize_and_load_config(&self) -> Result<InitConfigResult> {
         let migrated = ensure_initialized_and_migrate()?;
         let profile = current_release_profile();
 
-        let (mut cfg, needs_save) = match load_config()? {
+        let (mut cfg, mut needs_save) = match load_config()? {
             Some(c) => (c, false),
             None => {
                 let detected_game = detect_steam_game_path();
@@ -190,15 +198,65 @@ impl BackendBridge {
             }
         };
 
-        let candidates = detect_wine_candidates(cfg.game_path.as_deref());
-        if cfg.wine_path.is_none() && !cfg!(target_os = "windows") && candidates.len() == 1 {
-            cfg.wine_path = candidates[0].path.clone();
-            save_config(&cfg)?;
-        } else if needs_save {
+        let mut candidates = Vec::new();
+        let mut should_open_wine_modal = false;
+
+        if !cfg!(target_os = "windows") {
+            let has_valid_wine = cfg
+                .wine_path
+                .as_deref()
+                .filter(|p| !p.trim().is_empty())
+                .is_some_and(|p| std::path::Path::new(p).exists());
+
+            if !has_valid_wine {
+                if cfg.wine_path.is_some() {
+                    cfg.wine_path = None;
+                    needs_save = true;
+                }
+
+                // Discover all available Wine runtimes on the machine so users with
+                // multiple runtimes (e.g. CrossOver + NotProton, or multiple Proton
+                // installs) are always prompted to choose instead of silently filtering
+                // out alternatives based on a single auto-detected game path.
+                candidates = detect_wine_candidates(None);
+
+                if let Some(game) = cfg.game_path.as_deref() {
+                    candidates.sort_by_key(|c| {
+                        !verify_game_in_wine_runtime(Some(game), c.path.as_deref()).valid
+                    });
+                }
+
+                if candidates.len() > 1 {
+                    should_open_wine_modal = true;
+                } else if candidates.len() == 1 {
+                    let chosen = candidates[0].path.clone();
+                    cfg.wine_path = chosen.clone();
+                    let game_valid = cfg.game_path.as_deref().is_some_and(|g| {
+                        verify_game_in_wine_runtime(Some(g), chosen.as_deref()).valid
+                    });
+                    if !game_valid {
+                        if let Some(detected) = detect_game_path_for_wine_runtime(chosen.as_deref())
+                        {
+                            cfg.game_path = Some(detected);
+                        }
+                    }
+                    needs_save = true;
+                }
+            } else {
+                candidates = detect_wine_candidates(None);
+            }
+        }
+
+        if needs_save {
             save_config(&cfg)?;
         }
 
-        Ok((cfg, migrated, candidates))
+        Ok(InitConfigResult {
+            config: cfg,
+            migrated,
+            wine_candidates: candidates,
+            should_open_wine_modal,
+        })
     }
 
     pub fn save_config(&self, config: &AppConfig) -> Result<()> {

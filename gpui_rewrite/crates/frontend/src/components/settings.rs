@@ -75,7 +75,8 @@ pub fn render_settings(
         let state = state_entity.read(cx);
         let profile = current_release_profile();
         let is_nexus = is_nexus_mods_build();
-        let is_native_win = state.wine_runtime.source == WineRuntimeSource::Native;
+        let is_native_win =
+            cfg!(target_os = "windows") || state.wine_runtime.source == WineRuntimeSource::Native;
 
         let env_info = &state.environment_info;
         let mem_label = format!(
@@ -95,9 +96,11 @@ pub fn render_settings(
         };
         let platform_label = format!("{} {}", env_info.os_name, env_info.arch);
 
-        let wine_app_data_label = if !state.wine_runtime.label.is_empty()
-            && state.wine_runtime.label != "Windows"
-        {
+        let has_resolved_runtime = !state.wine_runtime.label.is_empty()
+            && state.wine_runtime.source != WineRuntimeSource::Native
+            && state.wine_runtime.source != WineRuntimeSource::Missing;
+
+        let wine_app_data_label = if has_resolved_runtime {
             format!("{} App Data Path", state.wine_runtime.label)
         } else {
             "Wine App Data Path".to_string()
@@ -107,15 +110,16 @@ pub fn render_settings(
             .config
             .wine_path
             .clone()
-            .or_else(|| state.wine_runtime.path.clone())
-            .filter(|s| !s.is_empty());
-        let wine_runtime_label = if wine_runtime_path.is_some()
-            && !state.wine_runtime.label.is_empty()
-            && state.wine_runtime.label != "Windows"
-        {
+            .filter(|s| !s.trim().is_empty());
+        let wine_runtime_label = if wine_runtime_path.is_some() && has_resolved_runtime {
             format!("{} Path", state.wine_runtime.label)
         } else {
             "Wine Path".to_string()
+        };
+        let wine_source_label = if wine_runtime_path.is_some() && has_resolved_runtime {
+            state.wine_runtime.source.label().to_string()
+        } else {
+            String::new()
         };
 
         let installed_mods: Vec<InstalledDisplayItem> = state
@@ -207,7 +211,7 @@ pub fn render_settings(
                 .filter(|s| !s.is_empty()),
             wine_runtime_label,
             wine_runtime_path,
-            wine_source_label: state.wine_runtime.source.label().to_string(),
+            wine_source_label,
             run_all_mods: state.config.run_all_mods,
             game_instances_count: state.config.game_instances_count,
             installed_mods,
@@ -237,22 +241,15 @@ pub fn render_settings(
         SettingsAction::DetectGame => {
             se.update(cx, |s, cx| {
                 if let Some(path) = s.bridge.detect_steam_game_path() {
-                    s.config.game_path = Some(path);
-                    s.save_config();
-                    s.refresh_wine_info();
-                    s.push_toast(
-                        ToastKind::Success,
-                        "Game executable detected".to_string(),
-                        cx,
-                    );
+                    s.update_game_path(path, "Game executable detected", cx);
                 } else {
                     s.push_toast(
                         ToastKind::Error,
                         "Could not auto-detect game executable".to_string(),
                         cx,
                     );
+                    cx.notify();
                 }
-                cx.notify();
             });
         }
         SettingsAction::PickGame => {
@@ -261,11 +258,7 @@ pub fn render_settings(
             cx.spawn(async move |cx| {
                 if let Some(path) = bridge.pick_game_exe().await {
                     let _ = se_async.update(cx, |s, cx| {
-                        s.config.game_path = Some(path);
-                        s.save_config();
-                        s.refresh_wine_info();
-                        s.push_toast(ToastKind::Success, "Game path updated".to_string(), cx);
-                        cx.notify();
+                        s.update_game_path(path, "Game path updated", cx);
                     });
                 }
             })
@@ -273,18 +266,7 @@ pub fn render_settings(
         }
         SettingsAction::DetectWine => {
             se.update(cx, |s, cx| {
-                let cands = s
-                    .bridge
-                    .detect_wine_candidates(s.config.game_path.as_deref());
-                if cands.len() > 1 {
-                    s.wine_candidates = cands;
-                    s.show_wine_modal = true;
-                } else if let Some(first) = cands.into_iter().next() {
-                    s.config.wine_path = first.path;
-                    s.save_config();
-                    s.refresh_wine_info();
-                }
-                cx.notify();
+                s.detect_wine_runtime_interactive(cx);
             });
         }
         SettingsAction::PickWine => {
@@ -293,10 +275,7 @@ pub fn render_settings(
             cx.spawn(async move |cx| {
                 if let Some(path) = bridge.pick_wine_binary().await {
                     let _ = se_async.update(cx, |s, cx| {
-                        s.config.wine_path = Some(path);
-                        s.save_config();
-                        s.refresh_wine_info();
-                        cx.notify();
+                        s.select_wine_path(Some(path), true, cx);
                     });
                 }
             })

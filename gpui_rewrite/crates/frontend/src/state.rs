@@ -327,12 +327,12 @@ impl AppState {
 
             let _ = this.update(cx, |state, cx| {
                 match init_res {
-                    Ok((cfg, _migrated, candidates)) => {
-                        state.config = cfg;
+                    Ok(init) => {
+                        state.config = init.config;
                         state.config_loaded = true;
-                        state.wine_candidates = candidates;
+                        state.wine_candidates = init.wine_candidates;
                         state.refresh_wine_info();
-                        if state.wine_candidates.len() > 1 && state.config.wine_path.is_none() {
+                        if init.should_open_wine_modal && !state.wine_candidates.is_empty() {
                             state.show_wine_modal = true;
                         }
                     }
@@ -599,14 +599,162 @@ impl AppState {
     }
 
     pub fn refresh_wine_info(&mut self) {
-        self.wine_runtime = self.bridge.detect_wine_runtime(
-            self.config.game_path.as_deref(),
-            self.config.wine_path.as_deref(),
-        );
-        self.wine_app_data_path = self.bridge.detect_wine_app_data_path(
-            self.config.game_path.as_deref(),
-            self.config.wine_path.as_deref(),
-        );
+        if cfg!(target_os = "windows") {
+            self.wine_runtime = WineRuntimeInfo::default();
+            self.wine_app_data_path = None;
+            return;
+        }
+
+        let configured_wine = self
+            .config
+            .wine_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let configured_game = self
+            .config
+            .game_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        self.wine_runtime = match configured_wine {
+            Some(wp) => self.bridge.detect_wine_runtime(configured_game, Some(wp)),
+            None => WineRuntimeInfo::default(),
+        };
+        self.wine_app_data_path = if configured_wine.is_none() && configured_game.is_none() {
+            None
+        } else {
+            self.bridge
+                .detect_wine_app_data_path(configured_game, configured_wine)
+        };
+    }
+
+    pub fn select_wine_path(
+        &mut self,
+        chosen_path: Option<String>,
+        show_toast: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let normalized = chosen_path.and_then(|p| {
+            let trimmed = p.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        });
+
+        if !cfg!(target_os = "windows") {
+            if let Some(wp) = normalized.as_deref() {
+                let mut next_game_path: Option<String> = None;
+                if let Some(current_game) = self
+                    .config
+                    .game_path
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if self
+                        .bridge
+                        .verify_game_in_wine_runtime(Some(current_game), Some(wp))
+                        .valid
+                    {
+                        next_game_path = Some(current_game.to_string());
+                    }
+                }
+                if next_game_path.is_none() {
+                    next_game_path = self.bridge.detect_game_path_for_wine_runtime(Some(wp));
+                }
+                self.config.game_path = next_game_path;
+            }
+        }
+
+        self.config.wine_path = normalized;
+        self.save_config();
+        self.refresh_wine_info();
+        self.show_wine_modal = false;
+        self.hovered_mod_btn_id = None;
+        if show_toast {
+            self.push_toast(
+                ToastKind::Success,
+                "Wine runtime updated".to_string(),
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
+    pub fn detect_wine_runtime_interactive(&mut self, cx: &mut Context<Self>) {
+        if cfg!(target_os = "windows") {
+            return;
+        }
+
+        let cands = self.bridge.detect_wine_candidates(None);
+        if cands.len() > 1 {
+            self.wine_candidates = cands;
+            self.show_wine_modal = true;
+            self.hovered_mod_btn_id = None;
+            cx.notify();
+        } else if let Some(first) = cands.into_iter().next() {
+            let label = first.label.clone();
+            self.select_wine_path(first.path, false, cx);
+            self.push_toast(
+                ToastKind::Success,
+                format!("Wine runtime detected: {label}"),
+                cx,
+            );
+        } else {
+            self.push_toast(
+                ToastKind::Info,
+                "No Wine runtime detected".to_string(),
+                cx,
+            );
+            cx.notify();
+        }
+    }
+
+    pub fn update_game_path(
+        &mut self,
+        path: String,
+        toast_message: &str,
+        cx: &mut Context<Self>,
+    ) {
+        self.config.game_path = Some(path.clone());
+
+        if !cfg!(target_os = "windows") {
+            let cands = self.bridge.detect_wine_candidates(Some(&path));
+            if cands.len() > 1 {
+                let current_matches = self
+                    .config
+                    .wine_path
+                    .as_deref()
+                    .is_some_and(|wp| cands.iter().any(|c| c.path.as_deref() == Some(wp)));
+                if !current_matches {
+                    self.config.wine_path = cands[0].path.clone();
+                }
+                self.wine_candidates = cands;
+                self.show_wine_modal = true;
+                self.hovered_mod_btn_id = None;
+            } else if let Some(first) = cands.into_iter().next() {
+                self.config.wine_path = first.path;
+            } else {
+                let current_valid = self.config.wine_path.as_deref().is_some_and(|wp| {
+                    self.bridge
+                        .verify_game_in_wine_runtime(Some(&path), Some(wp))
+                        .valid
+                });
+                if !current_valid {
+                    let fallback = self.bridge.detect_wine_runtime(Some(&path), None);
+                    self.config.wine_path = fallback.path;
+                }
+            }
+        }
+
+        self.save_config();
+        self.refresh_wine_info();
+        self.push_toast(ToastKind::Success, toast_message.to_string(), cx);
+        cx.notify();
     }
 
     pub fn set_current_tab(&mut self, tab: String, cx: &mut Context<Self>) {
