@@ -20,7 +20,6 @@ yorha-bridge = { path = "crates/bridge" }
 # GPUI & Updater
 gpui = "0.2.2"
 hot-ui = "0.2"
-wry = "0.51"
 raw-window-handle = "0.6"
 gpui-updater = "0.4"
 gpui-updater-core = "0.4"
@@ -52,9 +51,7 @@ rfd = "0.15"
 
 # System & Logging
 sysinfo = "0.33"
-tracing = "0.1"
 anyhow = "1"
-thiserror = "2"
 parking_lot = "0.12"
 rand = "0.8"
 

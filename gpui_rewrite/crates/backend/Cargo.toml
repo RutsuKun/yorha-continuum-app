@@ -25,9 +25,7 @@ zip.workspace = true
 dirs.workspace = true
 open.workspace = true
 sysinfo.workspace = true
-tracing.workspace = true
 anyhow.workspace = true
-thiserror.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 
@@ -35,7 +33,6 @@ rand.workspace = true
 keyring = { version = "3", features = ["windows-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-gpui-updater-sparkle.workspace = true
 keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]

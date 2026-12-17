@@ -74,9 +74,6 @@ impl MainScreen {
         let initial_screen_state = capture_screen_state(window, cx);
         let bounds_sub = cx.observe_window_bounds(window, |this, window, cx| {
             this.schedule_screen_state_save(window, cx);
-            if this.state.read(cx).active_youtube_video_url.is_some() {
-                cx.notify();
-            }
         });
         Self {
             state,
@@ -453,21 +450,6 @@ impl Render for MainScreen {
 
         let is_fixed_pvp_view = current_tab == "mod-nao-pvp"
             && matches!(current_sub.as_str(), "leaderboard" | "matches" | "stats");
-
-        let is_videos_view = !matches!(
-            current_tab.as_str(),
-            "settings" | "troubleshooting" | "browse" | "library"
-        ) && current_sub == "videos"
-            && current_manifest.is_some();
-
-        if !is_videos_view {
-            crate::components::youtube_webview::destroy_active_youtube_webview();
-            if self.state.read(cx).active_youtube_video_url.is_some() {
-                self.state.update(cx, |s, _cx| {
-                    s.active_youtube_video_url = None;
-                });
-            }
-        }
 
         let body_content = if current_tab == "settings" || current_sub == "settings" {
             render_settings(self.state.clone(), window, cx)
