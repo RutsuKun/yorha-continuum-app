@@ -36,8 +36,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
 const parentRoot = path.resolve(projectRoot, "..");
 
-const SPARKLE_VERSION = "2.10.1";
-const SPARKLE_ARCHIVE_URL = `https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz`;
+const SPARKLE_COMPATIBLE_MAJOR = 2;
+const SPARKLE_FALLBACK_VERSION = "2.10.1";
+const SPARKLE_RELEASES_API = "https://api.github.com/repos/sparkle-project/Sparkle/releases?per_page=20";
 const NEXUS_MANIFESTS_URL = "http://releases.yasupa.de/manifests.json";
 const NEXUS_BUNDLED_MOD_IDS = ["nams-launcher", "nao-pvp"];
 
@@ -453,13 +454,98 @@ function downloadHttps(url, targetPath) {
   });
 }
 
+function parseSemverTuple(ver) {
+  const match = String(ver || "")
+    .trim()
+    .replace(/^v/i, "")
+    .match(/^(\d+)\.(\d+)(?:\.(\d+))?$/);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3] || 0)];
+}
+
+function compareSemverDesc(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return b[i] - a[i];
+  }
+  return 0;
+}
+
+async function resolveLatestCompatibleSparkle(installedVersion) {
+  const override = process.env.SPARKLE_VERSION?.trim();
+  if (override) {
+    const clean = override.replace(/^v/i, "");
+    return {
+      version: clean,
+      archiveUrl: `https://github.com/sparkle-project/Sparkle/releases/download/${clean}/Sparkle-${clean}.tar.xz`,
+    };
+  }
+
+  try {
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "yorha-continuum-release-builder",
+    };
+    const token = process.env.GITHUB_TOKEN?.trim() || process.env.GH_TOKEN?.trim();
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(SPARKLE_RELEASES_API, { headers });
+    if (!res.ok) {
+      throw new Error(`GitHub API HTTP ${res.status}`);
+    }
+    const releases = await res.json();
+    if (!Array.isArray(releases)) {
+      throw new Error("Unexpected GitHub API response");
+    }
+
+    const compatible = [];
+    for (const rel of releases) {
+      if (rel.draft || rel.prerelease) continue;
+      const cleanTag = String(rel.tag_name || "").trim().replace(/^v/i, "");
+      const tuple = parseSemverTuple(cleanTag);
+      if (!tuple || tuple[0] !== SPARKLE_COMPATIBLE_MAJOR) continue;
+      const asset = (rel.assets || []).find(
+        (a) => a.name === `Sparkle-${cleanTag}.tar.xz` && a.browser_download_url,
+      );
+      if (!asset) continue;
+      compatible.push({
+        version: cleanTag,
+        tuple,
+        archiveUrl: asset.browser_download_url,
+      });
+    }
+
+    compatible.sort((a, b) => compareSemverDesc(a.tuple, b.tuple));
+    if (compatible.length > 0) {
+      return {
+        version: compatible[0].version,
+        archiveUrl: compatible[0].archiveUrl,
+      };
+    }
+  } catch (err) {
+    console.warn(
+      `[Sparkle] Could not query latest Sparkle ${SPARKLE_COMPATIBLE_MAJOR}.x release (${err.message}); using fallback.`,
+    );
+  }
+
+  const installedTuple = parseSemverTuple(installedVersion);
+  const fallbackVersion =
+    installedTuple && installedTuple[0] === SPARKLE_COMPATIBLE_MAJOR
+      ? installedVersion
+      : SPARKLE_FALLBACK_VERSION;
+  return {
+    version: fallbackVersion,
+    archiveUrl: `https://github.com/sparkle-project/Sparkle/releases/download/${fallbackVersion}/Sparkle-${fallbackVersion}.tar.xz`,
+  };
+}
+
 async function ensureSparkleVendor() {
-  // Reuse existing vendored Sparkle if present in project or parent repo, otherwise download into projectRoot/packaging/macos/.sparkle-vendor
+  // Reuse existing vendored Sparkle if present in project or parent repo, otherwise cache in projectRoot/packaging/.sparkle-vendor
   const existing = resolveExistingPath(
+    "packaging/.sparkle-vendor",
     "packaging/macos/.sparkle-vendor",
     "native/sparkle/vendor",
   );
-  const vendorDir = existing || path.join(projectRoot, "packaging", "macos", ".sparkle-vendor");
+  const vendorDir = existing || path.join(projectRoot, "packaging", ".sparkle-vendor");
   const frameworkDir = path.join(vendorDir, "Sparkle.framework");
   const generateAppcast = path.join(vendorDir, "bin", "generate_appcast");
   const generateKeys = path.join(vendorDir, "bin", "generate_keys");
@@ -475,21 +561,26 @@ async function ensureSparkleVendor() {
     if (res.status === 0) installedVersion = res.stdout.trim();
   }
 
+  const { version: targetVersion, archiveUrl } =
+    await resolveLatestCompatibleSparkle(installedVersion);
+
   if (
     fs.existsSync(frameworkDir) &&
     fs.existsSync(generateAppcast) &&
-    installedVersion === SPARKLE_VERSION
+    installedVersion === targetVersion
   ) {
-    console.log(`[Sparkle] Using Sparkle ${SPARKLE_VERSION} from ${vendorDir}`);
+    console.log(`[Sparkle] Using latest compatible Sparkle ${targetVersion} from ${vendorDir}`);
     return { vendorDir, frameworkDir, generateAppcast, generateKeys };
   }
 
   await fsp.mkdir(vendorDir, { recursive: true });
   const tempDir = await fsp.mkdtemp(path.join(vendorDir, ".tmp-"));
-  const archivePath = path.join(tempDir, `Sparkle-${SPARKLE_VERSION}.tar.xz`);
+  const archivePath = path.join(tempDir, `Sparkle-${targetVersion}.tar.xz`);
   try {
-    console.log(`[Sparkle] Downloading Sparkle ${SPARKLE_VERSION}...`);
-    await downloadHttps(SPARKLE_ARCHIVE_URL, archivePath);
+    console.log(
+      `[Sparkle] Downloading Sparkle ${targetVersion}${installedVersion ? ` (updating from ${installedVersion})` : ""}...`,
+    );
+    await downloadHttps(archiveUrl, archivePath);
     runCmd("tar", ["-xJf", archivePath, "-C", tempDir]);
     await fsp.rm(frameworkDir, { recursive: true, force: true });
     await fsp.rm(path.join(vendorDir, "bin"), { recursive: true, force: true });
@@ -501,7 +592,7 @@ async function ensureSparkleVendor() {
       recursive: true,
       verbatimSymlinks: true,
     });
-    console.log(`[Sparkle] Prepared Sparkle ${SPARKLE_VERSION} in ${vendorDir}`);
+    console.log(`[Sparkle] Prepared Sparkle ${targetVersion} in ${vendorDir}`);
   } finally {
     await fsp.rm(tempDir, { recursive: true, force: true });
   }
@@ -964,6 +1055,16 @@ ${sparklePlist}
 
       runCmd("codesign", [...signArgs, appBundle]);
       runCmd("codesign", ["--verify", "--deep", "--strict", appBundle]);
+
+      // Preserve portable signed .app bundle in releases/<channel>/<version>/
+      const portableAppDest =
+        arches.length > 1
+          ? path.join(outDir, arch, `${profile.productName}.app`)
+          : path.join(outDir, `${profile.productName}.app`);
+      await fsp.rm(portableAppDest, { recursive: true, force: true });
+      await fsp.mkdir(path.dirname(portableAppDest), { recursive: true });
+      runCmd("ditto", [appBundle, portableAppDest]);
+      console.log(`Portable .app written to: ${portableAppDest}`);
 
       const dmgName = `${profile.artifactPrefix}_macos_${version}_${arch}.dmg`;
       const dmgPath = path.join(outDir, dmgName);

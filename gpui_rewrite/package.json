@@ -9,6 +9,13 @@
     "release:stable": "node packaging/release.mjs stable",
     "release:beta": "node packaging/release.mjs beta",
     "release:dev": "node packaging/release.mjs dev",
-    "release:nexus": "node packaging/release.mjs nexus"
+    "release:nexus": "node packaging/release.mjs nexus",
+    "nexus": "node scripts/nexus-ci.mjs",
+    "nexus:status": "node scripts/nexus-ci.mjs status",
+    "nexus:audit": "node scripts/nexus-ci.mjs audit",
+    "nexus:pack": "node scripts/nexus-ci.mjs pack",
+    "nexus:init": "node scripts/nexus-ci.mjs init",
+    "nexus:upload": "node scripts/nexus-ci.mjs upload",
+    "sparkle:keys": "node scripts/generate-sparkle-keys.mjs"
   }
 }
