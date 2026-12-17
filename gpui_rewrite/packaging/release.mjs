@@ -933,6 +933,133 @@ async function buildWindows({
 
 // ─── macOS Packaging ──────────────────────────────────────────────────────────
 
+function escapeAppleScriptString(str) {
+  return String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+async function createMacDmg({ appBundle, appBundleName, volumeName, iconSrc, dmgPath }) {
+  const dmgWorkDir = await fsp.mkdtemp(path.join(os.tmpdir(), "yorha-dmg-"));
+  const dmgStageDir = path.join(dmgWorkDir, "stage");
+  const rwDmgPath = path.join(dmgWorkDir, "temp.dmg");
+  let attachedDevice = null;
+
+  try {
+    await fsp.mkdir(dmgStageDir, { recursive: true });
+    runCmd("ditto", [appBundle, path.join(dmgStageDir, appBundleName)]);
+    await fsp.symlink("/Applications", path.join(dmgStageDir, "Applications"));
+    if (iconSrc && fs.existsSync(iconSrc)) {
+      await fsp.copyFile(iconSrc, path.join(dmgStageDir, ".VolumeIcon.icns"));
+    }
+
+    runCmd("hdiutil", [
+      "create",
+      "-volname",
+      volumeName,
+      "-srcfolder",
+      dmgStageDir,
+      "-fs",
+      "HFS+",
+      "-fsargs",
+      "-c c=64,a=16,e=16",
+      "-format",
+      "UDRW",
+      "-ov",
+      rwDmgPath,
+    ]);
+
+    const attachOut = execFileSync(
+      "hdiutil",
+      ["attach", "-readwrite", "-noverify", "-noautoopen", rwDmgPath],
+      { encoding: "utf8" },
+    );
+
+    let mountPoint = null;
+    for (const line of attachOut.split(/\r?\n/)) {
+      const devMatch = line.match(/^(\/dev\/disk\d+(?:s\d+)?)\s+/);
+      if (devMatch && !attachedDevice) {
+        attachedDevice = devMatch[1];
+      }
+      const volMatch = line.match(/(\/Volumes\/.+)$/);
+      if (volMatch) {
+        mountPoint = volMatch[1].trim();
+        if (devMatch) attachedDevice = devMatch[1];
+      }
+    }
+
+    if (mountPoint) {
+      if (iconSrc && fs.existsSync(path.join(mountPoint, ".VolumeIcon.icns"))) {
+        spawnSync("SetFile", ["-a", "C", mountPoint], { stdio: "ignore" });
+      }
+
+      const mountedVolName = path.basename(mountPoint);
+      const appleScript = `
+tell application "Finder"
+  tell disk "${escapeAppleScriptString(mountedVolName)}"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 740, 480}
+    set viewOptions to the icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 96
+    set text size of viewOptions to 13
+    set position of item "${escapeAppleScriptString(appBundleName)}" of container window to {145, 175}
+    set position of item "Applications" of container window to {395, 175}
+    update without registering applications
+    delay 1
+    close
+  end tell
+end tell
+`;
+      const osa = spawnSync("osascript", ["-e", appleScript], {
+        encoding: "utf8",
+        timeout: 20000,
+      });
+      if (osa.status !== 0) {
+        console.warn(
+          `[DMG] Finder layout customization skipped (${(osa.stderr || "").trim() || "non-GUI session"}); Applications symlink is still included.`,
+        );
+      }
+
+      spawnSync("sync", [], { stdio: "ignore" });
+    }
+
+    if (attachedDevice) {
+      let detached = false;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = spawnSync("hdiutil", ["detach", attachedDevice], { stdio: "ignore" });
+        if (res.status === 0) {
+          detached = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      if (!detached) {
+        runCmd("hdiutil", ["detach", "-force", attachedDevice]);
+      }
+      attachedDevice = null;
+    }
+
+    await fsp.rm(dmgPath, { force: true });
+    runCmd("hdiutil", [
+      "convert",
+      rwDmgPath,
+      "-format",
+      "UDZO",
+      "-imagekey",
+      "zlib-level=9",
+      "-o",
+      dmgPath,
+    ]);
+  } finally {
+    if (attachedDevice) {
+      spawnSync("hdiutil", ["detach", "-force", attachedDevice], { stdio: "ignore" });
+    }
+    await fsp.rm(dmgWorkDir, { recursive: true, force: true });
+  }
+}
+
 async function buildMacOS({
   profile,
   channel,
@@ -1068,18 +1195,13 @@ ${sparklePlist}
 
       const dmgName = `${profile.artifactPrefix}_macos_${version}_${arch}.dmg`;
       const dmgPath = path.join(outDir, dmgName);
-      await fsp.rm(dmgPath, { force: true });
-      runCmd("hdiutil", [
-        "create",
-        "-volname",
-        profile.productName,
-        "-srcfolder",
+      await createMacDmg({
         appBundle,
-        "-ov",
-        "-format",
-        "UDZO",
+        appBundleName: `${profile.productName}.app`,
+        volumeName: profile.productName,
+        iconSrc,
         dmgPath,
-      ]);
+      });
 
       if (signIdentity !== "-") {
         runCmd("codesign", ["--force", "--sign", signIdentity, "--timestamp", dmgPath]);
