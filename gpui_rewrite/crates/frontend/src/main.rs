@@ -50,6 +50,7 @@ fn main() {
     }
 
     let bridge_for_app = bridge.clone();
+    let bridge_for_quit = bridge.clone();
     let bridge_for_shutdown = bridge.clone();
 
     let http_client = std::sync::Arc::new(ReqwestHttpClient::new(bridge.runtime_handle()));
@@ -60,6 +61,21 @@ fn main() {
         .run(move |cx| {
             register_embedded_fonts(cx);
             crate::hot_bridge::init(cx);
+
+            cx.on_window_closed(|cx| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+
+            cx.on_app_quit(move |_| {
+                let bridge = bridge_for_quit.clone();
+                async move {
+                    bridge.shutdown();
+                }
+            })
+            .detach();
 
             let profile = current_release_profile();
             let current_ver = parse_semver_lenient(&profile.effective_version())

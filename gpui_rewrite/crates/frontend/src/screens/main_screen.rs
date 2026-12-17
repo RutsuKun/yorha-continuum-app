@@ -311,7 +311,7 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
                 if !st_close.read(cx).has_pending_config_save() {
                     return true;
                 }
-                close_main_window_when_saved(st_close.clone(), win, false, cx);
+                close_main_window_when_saved(st_close.clone(), win, true, cx);
                 false
             });
             cx.new(|cx| MainScreen::new(state, window, cx))
