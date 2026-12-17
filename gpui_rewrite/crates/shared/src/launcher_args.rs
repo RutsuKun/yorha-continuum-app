@@ -12,14 +12,14 @@ pub fn build_player_info_launcher_args(player_info: &PlayerInfo) -> Vec<String> 
     let encoded = encode_player_info_to_base64(player_info);
     vec![
         "--plugin-arg".to_string(),
-        format!("mp-player-info=\"{encoded}\""),
+        format!("mp-player-info={encoded}"),
     ]
 }
 
 pub fn build_player_access_token_launcher_args(access_token: &str) -> Vec<String> {
     vec![
         "--plugin-arg".to_string(),
-        format!("mp-player-access-token=\"{access_token}\""),
+        format!("mp-player-access-token={access_token}"),
     ]
 }
 
@@ -27,7 +27,7 @@ pub fn redact_launcher_args(args: &[String]) -> Vec<String> {
     args.iter()
         .map(|arg| {
             if arg.starts_with("mp-player-access-token=") {
-                "mp-player-access-token=\"[REDACTED]\"".to_string()
+                "mp-player-access-token=[REDACTED]".to_string()
             } else {
                 arg.clone()
             }
