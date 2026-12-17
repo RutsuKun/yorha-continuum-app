@@ -159,6 +159,7 @@ pub struct AppState {
     // Toasts
     pub toasts: Vec<ToastItem>,
     next_toast_id: u64,
+    pub dragging_toast_id: Option<u64>,
 
     // Blurred background cache (URL -> Loading / Loaded / Failed)
     pub blurred_bg_cache: HashMap<String, CachedImageState>,
@@ -240,6 +241,7 @@ impl AppState {
             updater_error: None,
             toasts: Vec::new(),
             next_toast_id: 1,
+            dragging_toast_id: None,
             blurred_bg_cache: HashMap::new(),
             cover_image_cache: HashMap::new(),
             troubleshooting_report: None,
@@ -521,15 +523,53 @@ impl AppState {
             cx.background_executor()
                 .timer(Duration::from_secs(4))
                 .await;
+            let mut deferred_by_drag = false;
+            loop {
+                let is_dragging = this
+                    .read_with(cx, |state, _| {
+                        state.dragging_toast_id == Some(id)
+                            && state.toasts.iter().any(|t| t.id == id)
+                    })
+                    .unwrap_or(false);
+                if !is_dragging {
+                    break;
+                }
+                deferred_by_drag = true;
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
+            }
+            if deferred_by_drag {
+                cx.background_executor()
+                    .timer(Duration::from_millis(1500))
+                    .await;
+            }
             let _ = this.update(cx, |state, cx| {
+                if state.dragging_toast_id == Some(id) {
+                    return;
+                }
+                let before = state.toasts.len();
                 state.toasts.retain(|t| t.id != id);
-                cx.notify();
+                if state.toasts.len() != before {
+                    cx.notify();
+                }
             });
         })
         .detach();
     }
 
+    pub fn set_toast_dragging(&mut self, id: u64, dragging: bool) {
+        if dragging {
+            self.dragging_toast_id = Some(id);
+        } else if self.dragging_toast_id == Some(id) {
+            self.dragging_toast_id = None;
+        }
+    }
+
     pub fn dismiss_toast(&mut self, id: u64, cx: &mut Context<Self>) {
+        if self.dragging_toast_id == Some(id) {
+            self.dragging_toast_id = None;
+        }
         let before = self.toasts.len();
         self.toasts.retain(|t| t.id != id);
         if self.toasts.len() != before {

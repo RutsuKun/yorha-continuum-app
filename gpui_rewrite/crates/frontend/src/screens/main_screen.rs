@@ -56,6 +56,7 @@ pub enum MainScreenAction {
     BlurRootSearch,
     DismissAllMenus,
     DismissToast(u64),
+    SetToastDragging(u64, bool),
     VersionClick,
 }
 
@@ -535,6 +536,9 @@ impl Render for MainScreen {
             MainScreenAction::DismissToast(toast_id) => {
                 se.update(cx, |s, cx| s.dismiss_toast(toast_id, cx));
             }
+            MainScreenAction::SetToastDragging(toast_id, dragging) => {
+                se.update(cx, |s, _| s.set_toast_dragging(toast_id, dragging));
+            }
             MainScreenAction::VersionClick => {
                 let _ = view.update(cx, |this, cx| this.handle_version_click(cx));
             }
@@ -571,68 +575,84 @@ pub fn render_main_screen_view(
         };
         let toast_id = toast.id;
         let cb_dismiss = on_action.clone();
-        toast_layer = toast_layer.child(
-            div()
-                .id(SharedString::from(format!("toast-{toast_id}")))
-                .min_w(px(240.0))
-                .max_w(px(380.0))
-                .px_3()
-                .py(px(10.0))
-                .rounded(px(10.0))
-                .bg(theme::nier_light_95())
-                .border_l(px(4.0))
-                .border_color(border_accent)
-                .shadow_lg()
-                .occlude()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .size(px(32.0))
-                        .rounded_full()
-                        .bg(theme::nier_dark())
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            svg()
-                                .path(icon_path)
-                                .size(px(20.0))
-                                .text_color(theme::nier_light()),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::nier_dark())
-                        .child(toast.message.clone()),
-                )
-                .child(
-                    div()
-                        .id(SharedString::from(format!("toast-dismiss-{toast_id}")))
-                        .size(px(22.0))
-                        .rounded(px(6.0))
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgba(0x4e4b4226)))
-                        .on_click(move |_, window, cx| {
-                            cb_dismiss.emit(MainScreenAction::DismissToast(toast_id), window, cx);
-                        })
-                        .child(
-                            svg()
-                                .path("icons/x.svg")
-                                .size(px(13.0))
-                                .text_color(theme::nier_dark()),
-                        ),
-                ),
-        );
+        let cb_swipe_dismiss = on_action.clone();
+        let cb_swipe_drag = on_action.clone();
+        let toast_card = div()
+            .id(SharedString::from(format!("toast-{toast_id}")))
+            .min_w(px(240.0))
+            .max_w(px(380.0))
+            .px_3()
+            .py(px(10.0))
+            .rounded(px(10.0))
+            .bg(theme::nier_light_95())
+            .border_l(px(4.0))
+            .border_color(border_accent)
+            .shadow_lg()
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .child(
+                div()
+                    .size(px(32.0))
+                    .rounded_full()
+                    .bg(theme::nier_dark())
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        svg()
+                            .path(icon_path)
+                            .size(px(20.0))
+                            .text_color(theme::nier_light()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::nier_dark())
+                    .child(toast.message.clone()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("toast-dismiss-{toast_id}")))
+                    .size(px(22.0))
+                    .rounded(px(6.0))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgba(0x4e4b4226)))
+                    .on_click(move |_, window, cx| {
+                        cb_dismiss.emit(MainScreenAction::DismissToast(toast_id), window, cx);
+                    })
+                    .child(
+                        svg()
+                            .path("icons/x.svg")
+                            .size(px(13.0))
+                            .text_color(theme::nier_dark()),
+                    ),
+            )
+            .into_any_element();
+
+        toast_layer = toast_layer.child(ui::swipeable_toast(
+            SharedString::from(format!("toast-{toast_id}")),
+            toast_card,
+            move |window, cx| {
+                cb_swipe_dismiss.emit(MainScreenAction::DismissToast(toast_id), window, cx);
+            },
+            move |dragging, window, cx| {
+                cb_swipe_drag.emit(
+                    MainScreenAction::SetToastDragging(toast_id, dragging),
+                    window,
+                    cx,
+                );
+            },
+        ));
     }
 
     let cb_ver = on_action.clone();

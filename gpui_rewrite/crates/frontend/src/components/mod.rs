@@ -5,6 +5,7 @@ pub mod modals;
 pub mod pvp;
 pub mod scrollbar;
 pub mod settings;
+pub mod toast;
 pub mod top_navigation;
 pub mod troubleshooting;
 pub mod ui;

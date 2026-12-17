@@ -37,7 +37,7 @@ mod inner {
 
     use crate::components::ui::{
         cover_image_skeleton, nested_scroll_box, nier_button, nier_chip, render_markdown,
-        role_badges, section_card, section_card_with_action, vertical_scrollbar,
+        role_badges, section_card, section_card_with_action, swipeable_toast, vertical_scrollbar,
         vertical_scrollbar_light, ButtonVariant, ScrollTrackExt,
     };
     use crate::theme;
@@ -1762,6 +1762,60 @@ mod inner {
         table.register_fn("ui::render_markdown", |args, _| {
             let text = expect_string(&args, 0, "render_markdown")?;
             Ok(RtVal::Element(render_markdown(text)))
+        });
+        table.register_fn("ui::swipeable_toast", |args, ctx| {
+            let id = expect_string(&args, 0, "swipeable_toast")?;
+            let mut it = args.into_iter().skip(1);
+            let content_val = it.next().ok_or_else(|| {
+                "swipeable_toast expects content element at arg #1".to_string()
+            })?;
+            let dismiss_val = it.next().ok_or_else(|| {
+                "swipeable_toast expects on_dismiss closure at arg #2".to_string()
+            })?;
+            let drag_val = it.next().ok_or_else(|| {
+                "swipeable_toast expects on_drag_change closure at arg #3".to_string()
+            })?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            let dismiss_closure = match dismiss_val {
+                RtVal::Closure(c) => c,
+                _ => return Err("swipeable_toast: expected closure at arg #2".to_string()),
+            };
+            let drag_closure = match drag_val {
+                RtVal::Closure(c) => c,
+                _ => return Err("swipeable_toast: expected closure at arg #3".to_string()),
+            };
+            let backend_dismiss = ctx.backend.clone();
+            let backend_drag = ctx.backend.clone();
+            Ok(RtVal::Element(swipeable_toast(
+                id,
+                content,
+                move |window, cx| {
+                    if let Err(err) = invoke_event_closure(
+                        &backend_dismiss,
+                        &dismiss_closure,
+                        vec![RtVal::Window, RtVal::Cx],
+                        Some(window),
+                        cx,
+                    ) {
+                        eprintln!("[hot-ui] swipeable_toast on_dismiss error: {err}");
+                    }
+                },
+                move |dragging, window, cx| {
+                    if let Err(err) = invoke_event_closure(
+                        &backend_drag,
+                        &drag_closure,
+                        vec![
+                            RtVal::Data(HotVal::Bool(dragging)),
+                            RtVal::Window,
+                            RtVal::Cx,
+                        ],
+                        Some(window),
+                        cx,
+                    ) {
+                        eprintln!("[hot-ui] swipeable_toast on_drag_change error: {err}");
+                    }
+                },
+            )))
         });
     }
 
