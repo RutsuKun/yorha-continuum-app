@@ -134,6 +134,109 @@ pub fn load_offline_manifests() -> Result<ManifestCatalog> {
     Err(anyhow!("No cached or embedded manifests available"))
 }
 
+pub fn user_facing_download_error(err: &anyhow::Error) -> &'static str {
+    for cause in err.chain() {
+        if let Some(req_err) = cause.downcast_ref::<reqwest::Error>() {
+            return classify_reqwest_error(req_err);
+        }
+        if cause.downcast_ref::<zip::result::ZipError>().is_some() {
+            return "Failed to extract the downloaded mod package. Please try again.";
+        }
+        if let Some(io_err) = cause.downcast_ref::<std::io::Error>() {
+            return classify_io_error(io_err);
+        }
+    }
+
+    let lower = err.to_string().to_ascii_lowercase();
+    if lower.contains("bundled") {
+        return "Required bundled mod files are missing. Please reinstall the application.";
+    }
+    if lower.contains("game path") {
+        return "Please configure your NieR:Automata game path in Settings first.";
+    }
+    if lower.contains("coming soon") {
+        return "This mod is not available for download yet.";
+    }
+    if lower.contains("remote file downloads are disabled") {
+        return "Remote downloads are disabled in this build.";
+    }
+
+    "Unable to download mod files. Please check your internet connection or try again later."
+}
+
+fn classify_reqwest_error(req_err: &reqwest::Error) -> &'static str {
+    if req_err.is_timeout() {
+        return "The server is not responding. Please try again later.";
+    }
+
+    if let Some(status) = req_err.status() {
+        return classify_http_status(status.as_u16());
+    }
+
+    if req_err.is_connect() {
+        let detail = format!("{req_err:?}").to_ascii_lowercase();
+        if detail.contains("dns")
+            || detail.contains("lookup")
+            || detail.contains("no such host")
+            || detail.contains("failed to resolve")
+            || detail.contains("name or service not known")
+            || detail.contains("network is unreachable")
+            || detail.contains("host is unreachable")
+            || detail.contains("no route to host")
+        {
+            return "No internet access. Please check your connection and try again.";
+        }
+        if detail.contains("refused")
+            || detail.contains("reset")
+            || detail.contains("timed out")
+            || detail.contains("timeout")
+            || detail.contains("tls")
+            || detail.contains("handshake")
+        {
+            return "The server is not responding. Please try again later.";
+        }
+        return "No internet access or the server is not responding. Please check your connection and try again.";
+    }
+
+    if req_err.is_body() || req_err.is_decode() {
+        return "The download was interrupted. Please check your internet connection and try again.";
+    }
+
+    "No internet access or the server is not responding. Please check your connection and try again."
+}
+
+fn classify_http_status(code: u16) -> &'static str {
+    match code {
+        502 | 503 | 504 => {
+            "The server is currently undergoing maintenance. Please try again later."
+        }
+        500..=599 => "The server is not responding. Please try again later.",
+        429 => "The server is busy right now. Please wait a moment and try again.",
+        404 | 410 => {
+            "The server is undergoing maintenance or this mod is temporarily unavailable. Please try again later."
+        }
+        401 | 403 => "Unable to access the download server right now. Please try again later.",
+        _ => "The server is not responding properly. Please try again later.",
+    }
+}
+
+fn classify_io_error(io_err: &std::io::Error) -> &'static str {
+    use std::io::ErrorKind;
+    match io_err.kind() {
+        ErrorKind::PermissionDenied => {
+            "Permission denied while saving mod files. Check your folder permissions and try again."
+        }
+        ErrorKind::StorageFull => "Not enough disk space to install the mod.",
+        ErrorKind::TimedOut
+        | ErrorKind::ConnectionRefused
+        | ErrorKind::ConnectionReset
+        | ErrorKind::ConnectionAborted
+        | ErrorKind::BrokenPipe => "The server is not responding. Please try again later.",
+        ErrorKind::NotConnected => "No internet access. Please check your connection and try again.",
+        _ => "Failed to save mod files to disk. Please check your disk space and folder permissions.",
+    }
+}
+
 #[derive(Clone)]
 pub struct HttpApiClient {
     client: Client,
@@ -1113,5 +1216,33 @@ mod tests {
     fn embedded_default_manifests_is_valid_json() {
         let catalog = load_embedded_manifests().expect("embedded manifests should parse");
         let _ = catalog;
+    }
+
+    #[test]
+    fn user_facing_download_error_hides_urls_and_filenames() {
+        let url_err = anyhow!(
+            "error sending request for url (http://releases.yasupa.de/secret/mod.zip?_t=123)"
+        );
+        let msg = user_facing_download_error(&url_err);
+        assert!(!msg.contains("http"));
+        assert!(!msg.contains("yasupa"));
+        assert!(!msg.contains("mod.zip"));
+
+        let io_err: anyhow::Error =
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "C:\\secret\\file.dll")
+                .into();
+        let io_msg = user_facing_download_error(&io_err);
+        assert!(!io_msg.contains("file.dll"));
+        assert!(io_msg.to_ascii_lowercase().contains("permission"));
+
+        assert!(classify_http_status(503)
+            .to_ascii_lowercase()
+            .contains("maintenance"));
+        assert!(classify_http_status(500)
+            .to_ascii_lowercase()
+            .contains("not responding"));
+        assert!(classify_http_status(404)
+            .to_ascii_lowercase()
+            .contains("maintenance"));
     }
 }

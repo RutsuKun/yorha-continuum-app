@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use yorha_backend::config_store::{downloads_dir, plugins_dir, save_config};
-use yorha_backend::http_api::{extract_zip_safe, HttpApiClient};
+use yorha_backend::http_api::{extract_zip_safe, user_facing_download_error, HttpApiClient};
+use yorha_backend::logging::log_backend;
 use yorha_backend::nexus_bundle::{get_nexus_bundled_manifest, install_nexus_bundled_file};
 use yorha_backend::platform::app_data_dir;
 use yorha_shared::{
@@ -105,8 +106,24 @@ pub async fn install_mod_flow(
     events: &Sender<BackendEvent>,
 ) -> Result<AppConfig> {
     let mut visited = HashSet::new();
-    install_mod_recursive(http, catalog, manifest, variation_id, &mut config, &mut visited, events)
-        .await?;
+    if let Err(err) = install_mod_recursive(
+        http,
+        catalog,
+        manifest,
+        variation_id,
+        &mut config,
+        &mut visited,
+        events,
+    )
+    .await
+    {
+        log_backend(
+            "ERROR",
+            "mod_installer",
+            &format!("Mod install/update failed for '{}': {err:#}", manifest.id()),
+        );
+        return Err(anyhow!("{}", user_facing_download_error(&err)));
+    }
     Ok(config)
 }
 
