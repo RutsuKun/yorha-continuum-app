@@ -1,0 +1,14 @@
+{
+  "name": "yorha-continuum",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "description": "YoRHa: Continuum (GPUI Rust Launcher)",
+  "scripts": {
+    "release": "node packaging/release.mjs",
+    "release:stable": "node packaging/release.mjs stable",
+    "release:beta": "node packaging/release.mjs beta",
+    "release:dev": "node packaging/release.mjs dev",
+    "release:nexus": "node packaging/release.mjs nexus"
+  }
+}

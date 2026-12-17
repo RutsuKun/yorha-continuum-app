@@ -1,85 +1,562 @@
-import { execFileSync } from "node:child_process";
+#!/usr/bin/env node
+/**
+ * Unified, self-contained cross-platform release builder for YoRHa: Continuum (GPUI).
+ *
+ * Supports Windows, macOS, and Linux from a single Node.js script with zero external
+ * npm dependencies and zero reliance on the legacy Electron scripts/tooling.
+ *
+ * All release artifacts are written to:
+ *   <projectRoot>/releases/<channel>/<version>/
+ *
+ * Usage:
+ *   node packaging/release.mjs [channel] [options]
+ *
+ * Channels:
+ *   stable (default) | beta | dev | nexus
+ *
+ * Options:
+ *   --arch=<arm64|x64|all>   Target architecture(s) (default: host arch)
+ *   --electron-migration     Enable legacy Electron background uninstaller feature
+ *   --skip-build             Reuse existing cargo release binaries instead of rebuilding
+ *   --dry-run                Print resolved config and planned steps without building
+ *   --help, -h               Show this help message
+ */
+
+import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
+import https from "node:https";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { getChangelogForVersion } from "../../scripts/changelog.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rewriteRoot = path.resolve(__dirname, "..");
-const repoRoot = path.resolve(rewriteRoot, "..");
+// Works both while inside `gpui_rewrite/` and after moving all files to the repository root.
+const projectRoot = path.resolve(__dirname, "..");
+const parentRoot = path.resolve(projectRoot, "..");
 
-const args = process.argv.slice(2);
-const channel = args.find((a) => !a.startsWith("--")) || "stable";
-const enableElectronMigration =
-  args.includes("--electron-migration") ||
-  process.env.ENABLE_ELECTRON_MIGRATION === "1";
-const profiles = JSON.parse(
-  fs.readFileSync(path.join(repoRoot, "release-profiles.json"), "utf8"),
-);
-const profile = profiles.find((p) => p.channel === channel);
-if (!profile) {
-  console.error(`Unknown channel: ${channel}`);
-  process.exit(1);
+const SPARKLE_VERSION = "2.10.1";
+const SPARKLE_ARCHIVE_URL = `https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz`;
+const NEXUS_MANIFESTS_URL = "http://releases.yasupa.de/manifests.json";
+const NEXUS_BUNDLED_MOD_IDS = ["nams-launcher", "nao-pvp"];
+
+// ─── CLI Parsing ──────────────────────────────────────────────────────────────
+
+function printHelp() {
+  console.log(`Usage: node packaging/release.mjs [channel] [options]
+
+Channels:
+  stable (default) | beta | dev | nexus
+
+Options:
+  --arch=<arm64|x64|all>   Target architecture(s) (default: current host arch)
+  --electron-migration     Enable legacy Electron background uninstaller feature
+  --skip-build             Reuse existing cargo release binaries
+  --dry-run                Print resolved build plan and exit
+  --help, -h               Show this help message
+
+Output:
+  All artifacts are placed in: releases/<channel>/<version>/
+`);
+}
+
+function parseCliArgs(argv) {
+  let channel = null;
+  let archArg = null;
+  let enableElectronMigration = process.env.ENABLE_ELECTRON_MIGRATION === "1";
+  let skipBuild = false;
+  let dryRun = false;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--help" || arg === "-h") {
+      printHelp();
+      process.exit(0);
+    } else if (arg === "--electron-migration") {
+      enableElectronMigration = true;
+    } else if (arg === "--skip-build") {
+      skipBuild = true;
+    } else if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg.startsWith("--arch=")) {
+      archArg = arg.slice("--arch=".length).trim().toLowerCase();
+    } else if (arg === "--arch" && argv[i + 1]) {
+      archArg = argv[++i].trim().toLowerCase();
+    } else if (!arg.startsWith("-") && !channel) {
+      channel = arg.trim().toLowerCase();
+    } else {
+      throw new Error(`Unknown argument: ${arg} (run with --help for usage)`);
+    }
+  }
+
+  return {
+    channel: channel || process.env.APP_RELEASE_CHANNEL || "stable",
+    archArg,
+    enableElectronMigration,
+    skipBuild,
+    dryRun,
+  };
+}
+
+// ─── Resource Resolution (works inside gpui_rewrite/ or at repo root) ─────────
+
+function resolveExistingPath(...relativeCandidates) {
+  for (const rel of relativeCandidates) {
+    const inProject = path.join(projectRoot, rel);
+    if (fs.existsSync(inProject)) return inProject;
+    if (parentRoot !== projectRoot) {
+      const inParent = path.join(parentRoot, rel);
+      if (fs.existsSync(inParent)) return inParent;
+    }
+  }
+  return null;
 }
 
 function readWorkspaceCargoVersion() {
-  const cargoToml = fs.readFileSync(path.join(rewriteRoot, "Cargo.toml"), "utf8");
+  const cargoToml = fs.readFileSync(path.join(projectRoot, "Cargo.toml"), "utf8");
   const wsSection = cargoToml.split("[workspace.package]")[1] || "";
   const match = wsSection.match(/^\s*version\s*=\s*"([^"]+)"/m);
   return match ? match[1] : null;
 }
 
-const pkg = JSON.parse(
-  fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"),
-);
-const version =
-  process.env.APP_VERSION || readWorkspaceCargoVersion() || pkg.version;
-
-let releaseNotesMarkdown = "";
-let releaseNotesHtml = "";
-try {
-  const entry = await getChangelogForVersion(repoRoot, version);
-  releaseNotesMarkdown = entry.markdown;
-  releaseNotesHtml = entry.html;
-  console.log(`Loaded release notes for v${version} from CHANGELOG.md`);
-} catch (err) {
-  console.warn(`Warning: ${err.message} (continuing with empty release notes)`);
+function loadReleaseProfile(channel) {
+  const profilesPath = resolveExistingPath("release-profiles.json");
+  if (!profilesPath) {
+    throw new Error(
+      `release-profiles.json not found in ${projectRoot} (or ${parentRoot}).`,
+    );
+  }
+  const profiles = JSON.parse(fs.readFileSync(profilesPath, "utf8"));
+  const profile = profiles.find((p) => p.channel === channel);
+  if (!profile) {
+    const known = profiles.map((p) => p.channel).join(", ");
+    throw new Error(`Unknown release channel "${channel}". Expected one of: ${known}`);
+  }
+  return profile;
 }
 
-console.log(
-  `Building GPUI release for channel=${channel} version=${version} electronMigration=${enableElectronMigration} (${process.platform})...`,
-);
+// ─── Self-Contained Changelog Extraction & Markdown -> HTML ───────────────────
 
-const cargoArgs = [
-  "build",
-  "--release",
-  "--manifest-path",
-  path.join(rewriteRoot, "Cargo.toml"),
-];
-if (enableElectronMigration) {
-  cargoArgs.push("--features", "electron-migration");
+function extractChangelogForVersion(changelogText, version) {
+  const normalized = changelogText.replace(/\r\n/g, "\n");
+  const cleanVersion = version.trim().replace(/^v/, "");
+  const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const headerRegex = new RegExp(
+    `^##[ \\t]*\\[?v?${escapedVersion}\\]?(?:[ \\t]+[^\\r\\n]*)?$`,
+    "m",
+  );
+  const match = normalized.match(headerRegex);
+  if (!match || match.index === undefined) return null;
+
+  const startIndex = match.index + match[0].length;
+  const remaining = normalized.slice(startIndex);
+  const nextHeader = remaining.match(/^#{1,2}[ \t]+/m);
+  const raw =
+    nextHeader && nextHeader.index !== undefined
+      ? remaining.slice(0, nextHeader.index)
+      : remaining;
+  return raw.trim();
 }
 
-execFileSync("cargo", cargoArgs, {
-  stdio: "inherit",
-  env: {
-    ...process.env,
-    APP_RELEASE_CHANNEL: channel,
-    APP_VERSION: version,
-    YORHA_MANIFESTS_BUILD_TS: String(Date.now()),
-  },
-});
+function markdownToHtml(markdown) {
+  const lines = markdown.replace(/\r\n/g, "\n").trim().split("\n");
+  const htmlParts = [];
+  let inList = false;
+  let listType = null;
 
-const outDir = path.join(rewriteRoot, "dist", channel, version);
-fs.mkdirSync(outDir, { recursive: true });
+  const closeList = () => {
+    if (inList) {
+      htmlParts.push(`</${listType}>`);
+      inList = false;
+      listType = null;
+    }
+  };
+
+  const formatInline = (text) =>
+    text
+      .replace(/&/g, "&amp;")
+      .replace(/<(?!\/?(strong|b|em|i|code|a|span)[\s>])/gi, "&lt;")
+      .replace(/(?<!(strong|b|em|i|code|a|span))>/gi, "&gt;")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/__(.+?)__/g, "<strong>$1</strong>")
+      .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, "<em>$1</em>")
+      .replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, "<em>$1</em>")
+      .replace(/`([^`]+?)`/g, "<code>$1</code>")
+      .replace(/\[([^\]]+?)\]\(([^)]+?)\)/g, '<a href="$2">$1</a>');
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeList();
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      closeList();
+      htmlParts.push(`<h${heading[1].length}>${formatInline(heading[2])}</h${heading[1].length}>`);
+      continue;
+    }
+    const ul = line.match(/^[-*]\s+(.*)$/);
+    if (ul) {
+      if (!inList || listType !== "ul") {
+        closeList();
+        htmlParts.push("<ul>");
+        inList = true;
+        listType = "ul";
+      }
+      htmlParts.push(`  <li>${formatInline(ul[1])}</li>`);
+      continue;
+    }
+    const ol = line.match(/^\d+\.\s+(.*)$/);
+    if (ol) {
+      if (!inList || listType !== "ol") {
+        closeList();
+        htmlParts.push("<ol>");
+        inList = true;
+        listType = "ol";
+      }
+      htmlParts.push(`  <li>${formatInline(ol[1])}</li>`);
+      continue;
+    }
+    closeList();
+    htmlParts.push(`<p>${formatInline(line)}</p>`);
+  }
+
+  closeList();
+  return htmlParts.join("\n");
+}
+
+function loadChangelog(version) {
+  const changelogPath = resolveExistingPath("CHANGELOG.md");
+  if (!changelogPath) {
+    console.warn("Warning: CHANGELOG.md not found (continuing with empty release notes).");
+    return { markdown: "", html: "" };
+  }
+  const text = fs.readFileSync(changelogPath, "utf8");
+  const markdown = extractChangelogForVersion(text, version);
+  if (!markdown) {
+    console.warn(
+      `Warning: No changelog entry found for v${version} in ${changelogPath} (continuing with empty release notes).`,
+    );
+    return { markdown: "", html: "" };
+  }
+  console.log(`Loaded release notes for v${version} from ${changelogPath}`);
+  return { markdown, html: markdownToHtml(markdown) };
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function runCmd(command, args, opts = {}) {
+  const res = spawnSync(command, args, {
+    stdio: "inherit",
+    ...opts,
+  });
+  if (res.error) throw res.error;
+  if (res.status !== 0) {
+    throw new Error(`Command failed (exit ${res.status}): ${command} ${args.join(" ")}`);
+  }
+}
+
+function commandExists(cmd) {
+  const tool = process.platform === "win32" ? "where" : "which";
+  const res = spawnSync(tool, [cmd], { stdio: "ignore" });
+  return res.status === 0;
+}
+
+function sha256File(filePath) {
+  const buf = fs.readFileSync(filePath);
+  return {
+    sha256: crypto.createHash("sha256").update(buf).digest("hex"),
+    sha512: crypto.createHash("sha512").update(buf).digest("base64"),
+    size: buf.length,
+  };
+}
+
+function resolveArches(platform, archArg) {
+  const hostArch = process.arch === "arm64" ? "arm64" : "x64";
+  if (platform === "win32") {
+    if (!archArg || archArg === "x64") return ["x64"];
+    if (archArg === "arm64") return ["arm64"];
+    if (archArg === "all") return ["x64"];
+    throw new Error(`Unsupported Windows arch: ${archArg}`);
+  }
+  if (platform === "darwin") {
+    if (!archArg) return [hostArch];
+    if (archArg === "all") return ["arm64", "x64"];
+    if (archArg === "arm64" || archArg === "x64") return [archArg];
+    throw new Error(`Unsupported macOS arch: ${archArg} (expected arm64, x64, or all)`);
+  }
+  if (platform === "linux") {
+    if (!archArg) return [hostArch];
+    if (archArg === "all") return [hostArch];
+    if (archArg === "x64" || archArg === "arm64") return [archArg];
+    throw new Error(`Unsupported Linux arch: ${archArg} (expected x64 or arm64)`);
+  }
+  throw new Error(`Unsupported platform: ${platform}`);
+}
+
+function rustTargetFor(platform, arch) {
+  if (platform === "win32") {
+    return arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
+  }
+  if (platform === "darwin") {
+    return arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+  }
+  if (platform === "linux") {
+    return arch === "arm64" ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu";
+  }
+  throw new Error(`Unsupported platform: ${platform}`);
+}
+
+function cargoBuild({ channel, version, enableElectronMigration, rustTarget, skipBuild }) {
+  const binName = process.platform === "win32" ? "yorha-continuum.exe" : "yorha-continuum";
+  const targetBin = path.join(projectRoot, "target", rustTarget, "release", binName);
+
+  if (skipBuild) {
+    if (!fs.existsSync(targetBin)) {
+      throw new Error(`--skip-build specified, but binary not found at ${targetBin}`);
+    }
+    console.log(`Reusing existing binary: ${targetBin}`);
+    return targetBin;
+  }
+
+  const cargoArgs = [
+    "build",
+    "--release",
+    "--manifest-path",
+    path.join(projectRoot, "Cargo.toml"),
+    "--target",
+    rustTarget,
+  ];
+  if (enableElectronMigration) {
+    cargoArgs.push("--features", "electron-migration");
+  }
+
+  console.log(`Building yorha-continuum for ${rustTarget} (channel=${channel}, version=${version})...`);
+  runCmd("cargo", cargoArgs, {
+    env: {
+      ...process.env,
+      APP_RELEASE_CHANNEL: channel,
+      APP_VERSION: version,
+      YORHA_MANIFESTS_BUILD_TS: String(Date.now()),
+    },
+  });
+
+  if (!fs.existsSync(targetBin)) {
+    throw new Error(`Expected built binary not found at ${targetBin}`);
+  }
+  return targetBin;
+}
+
+// ─── Self-Contained Nexus Mods Bundler ────────────────────────────────────────
+
+async function prepareNexusMods() {
+  const outputDir = path.join(projectRoot, "target", "nexus-mods");
+  const cacheBusted = (rawUrl) => {
+    const u = new URL(rawUrl);
+    u.searchParams.set("_t", String(Date.now()));
+    return u.toString();
+  };
+
+  console.log(`[Nexus Bundle] Fetching manifests from ${NEXUS_MANIFESTS_URL}...`);
+  const manifestsRes = await fetch(cacheBusted(NEXUS_MANIFESTS_URL), { cache: "no-store" });
+  if (!manifestsRes.ok) {
+    throw new Error(`Failed to fetch manifests.json: ${manifestsRes.status} ${manifestsRes.statusText}`);
+  }
+  const manifests = await manifestsRes.json();
+  if (!Array.isArray(manifests)) {
+    throw new Error("Invalid manifests.json response: expected an array");
+  }
+
+  await fsp.rm(outputDir, { recursive: true, force: true });
+  await fsp.mkdir(outputDir, { recursive: true });
+
+  const items = {};
+  for (const manifestId of NEXUS_BUNDLED_MOD_IDS) {
+    const manifest = manifests.find((m) => m.id === manifestId);
+    if (!manifest) {
+      throw new Error(`Required manifest "${manifestId}" was not found in manifests.json`);
+    }
+
+    let releaseUrl;
+    let downloadUrl;
+    let variationId = null;
+
+    if (manifest.type === "launcher") {
+      releaseUrl = manifest.release;
+      downloadUrl = manifest.url;
+    } else if (manifest.type === "mod") {
+      const variation = manifest.variations?.find((v) => v.default) ?? manifest.variations?.[0];
+      if (!variation) throw new Error(`No variation found for mod "${manifestId}"`);
+      variationId = variation.id;
+      releaseUrl = variation.release;
+      downloadUrl = variation.url;
+    } else {
+      throw new Error(`Unsupported bundled manifest type "${manifest.type}" for "${manifestId}"`);
+    }
+
+    const fileName = path.basename(manifest.file);
+    const targetPath = path.join(outputDir, fileName);
+
+    const relRes = await fetch(cacheBusted(releaseUrl), { cache: "no-store" });
+    if (!relRes.ok) throw new Error(`Failed to fetch release metadata for ${manifestId}`);
+    const release = await relRes.json();
+
+    console.log(`[Nexus Bundle] Downloading ${fileName} (v${release.version})...`);
+    const fileRes = await fetch(cacheBusted(downloadUrl), { cache: "no-store" });
+    if (!fileRes.ok) throw new Error(`Failed to download ${downloadUrl}`);
+    const buf = Buffer.from(await fileRes.arrayBuffer());
+    if (buf.length === 0) throw new Error(`Downloaded empty file from ${downloadUrl}`);
+    await fsp.writeFile(targetPath, buf);
+
+    items[manifestId] = {
+      id: manifestId,
+      type: manifest.type,
+      file: fileName,
+      variationId,
+      release,
+    };
+  }
+
+  await fsp.writeFile(
+    path.join(outputDir, "bundled-manifest.json"),
+    `${JSON.stringify({ generatedAt: new Date().toISOString(), items }, null, 2)}\n`,
+    "utf8",
+  );
+  console.log(`[Nexus Bundle] Prepared ${Object.keys(items).length} bundled items in ${outputDir}`);
+  return outputDir;
+}
+
+// ─── Self-Contained Sparkle 2 Preparation & Appcast (macOS) ───────────────────
+
+function downloadHttps(url, targetPath) {
+  return new Promise((resolve, reject) => {
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const req = https.get(url, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        downloadHttps(new URL(res.headers.location, url).toString(), targetPath).then(resolve, reject);
+        return;
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`HTTP ${res.statusCode} downloading ${url}`));
+        return;
+      }
+      const out = fs.createWriteStream(targetPath);
+      res.pipe(out);
+      out.on("finish", () => out.close(resolve));
+      out.on("error", reject);
+    });
+    req.on("error", reject);
+  });
+}
+
+async function ensureSparkleVendor() {
+  // Reuse existing vendored Sparkle if present in project or parent repo, otherwise download into projectRoot/packaging/macos/.sparkle-vendor
+  const existing = resolveExistingPath(
+    "packaging/macos/.sparkle-vendor",
+    "native/sparkle/vendor",
+  );
+  const vendorDir = existing || path.join(projectRoot, "packaging", "macos", ".sparkle-vendor");
+  const frameworkDir = path.join(vendorDir, "Sparkle.framework");
+  const generateAppcast = path.join(vendorDir, "bin", "generate_appcast");
+  const generateKeys = path.join(vendorDir, "bin", "generate_keys");
+  const infoPlist = path.join(frameworkDir, "Resources", "Info.plist");
+
+  let installedVersion = null;
+  if (fs.existsSync(infoPlist)) {
+    const res = spawnSync(
+      "/usr/libexec/PlistBuddy",
+      ["-c", "Print :CFBundleShortVersionString", infoPlist],
+      { encoding: "utf8" },
+    );
+    if (res.status === 0) installedVersion = res.stdout.trim();
+  }
+
+  if (
+    fs.existsSync(frameworkDir) &&
+    fs.existsSync(generateAppcast) &&
+    installedVersion === SPARKLE_VERSION
+  ) {
+    console.log(`[Sparkle] Using Sparkle ${SPARKLE_VERSION} from ${vendorDir}`);
+    return { vendorDir, frameworkDir, generateAppcast, generateKeys };
+  }
+
+  await fsp.mkdir(vendorDir, { recursive: true });
+  const tempDir = await fsp.mkdtemp(path.join(vendorDir, ".tmp-"));
+  const archivePath = path.join(tempDir, `Sparkle-${SPARKLE_VERSION}.tar.xz`);
+  try {
+    console.log(`[Sparkle] Downloading Sparkle ${SPARKLE_VERSION}...`);
+    await downloadHttps(SPARKLE_ARCHIVE_URL, archivePath);
+    runCmd("tar", ["-xJf", archivePath, "-C", tempDir]);
+    await fsp.rm(frameworkDir, { recursive: true, force: true });
+    await fsp.rm(path.join(vendorDir, "bin"), { recursive: true, force: true });
+    await fsp.cp(path.join(tempDir, "Sparkle.framework"), frameworkDir, {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    await fsp.cp(path.join(tempDir, "bin"), path.join(vendorDir, "bin"), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    console.log(`[Sparkle] Prepared Sparkle ${SPARKLE_VERSION} in ${vendorDir}`);
+  } finally {
+    await fsp.rm(tempDir, { recursive: true, force: true });
+  }
+
+  return { vendorDir, frameworkDir, generateAppcast, generateKeys };
+}
+
+function updateAppcastXml(xmlContent, version, changelogMarkdown) {
+  const itemMatches = [...xmlContent.matchAll(/<item>[\s\S]*?<\/item>/g)];
+  const totalItems = itemMatches.length;
+  const cleanVersion = version.trim().replace(/^v/, "");
+  const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  return xmlContent.replace(/<item>([\s\S]*?)<\/item>/g, (_, itemInner) => {
+    let updated = itemInner
+      .replace(
+        /[ \t]*<sparkle:criticalUpdate(?:\s[^>]*?)?(?:\/|>[^]*?<\/sparkle:criticalUpdate>)[ \t]*\r?\n?/g,
+        "",
+      )
+      .replace(/[ \t]*<description(?:\s[^>]*?)?>[\s\S]*?<\/description>[ \t]*\r?\n?/g, "")
+      .replace(
+        /[ \t]*<sparkle:releaseNotesLink(?:\s[^>]*?)?>[\s\S]*?<\/sparkle:releaseNotesLink>[ \t]*\r?\n?/g,
+        "",
+      );
+
+    const isCurrentVersion =
+      totalItems === 1 ||
+      new RegExp(`<sparkle:version>\\s*v?${escapedVersion}\\s*<\\/sparkle:version>`, "i").test(updated) ||
+      new RegExp(
+        `<sparkle:shortVersionString>\\s*v?${escapedVersion}\\s*<\\/sparkle:shortVersionString>`,
+        "i",
+      ).test(updated) ||
+      new RegExp(`<title>[^<]*\\b${escapedVersion}\\b[^<]*<\\/title>`, "i").test(updated);
+
+    let tags = "            <sparkle:criticalUpdate>true</sparkle:criticalUpdate>\n";
+    if (isCurrentVersion && changelogMarkdown) {
+      const cdata = `<![CDATA[${changelogMarkdown.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`;
+      tags += `            <description sparkle:format="markdown">${cdata}</description>\n`;
+    }
+
+    if (/<enclosure/i.test(updated)) {
+      updated = updated.replace(/([ \t]*<enclosure)/i, `${tags}$1`);
+    } else {
+      updated = `${updated.trimEnd()}\n${tags}        `;
+    }
+    return `<item>${updated}</item>`;
+  });
+}
+
+// ─── Windows Packaging ────────────────────────────────────────────────────────
 
 function findMakensis() {
   if (process.env.MAKENSIS_PATH && fs.existsSync(process.env.MAKENSIS_PATH)) {
     return process.env.MAKENSIS_PATH;
   }
-
-  // Check PATH via `where makensis`
   try {
     const out = execFileSync("where", ["makensis"], {
       encoding: "utf8",
@@ -90,11 +567,8 @@ function findMakensis() {
       .map((l) => l.trim())
       .find((l) => l.length > 0 && fs.existsSync(l));
     if (first) return first;
-  } catch {
-    // Not on PATH
-  }
+  } catch {}
 
-  // Common Windows install locations
   const candidates = [
     "C:\\Program Files (x86)\\NSIS\\makensis.exe",
     "C:\\Program Files\\NSIS\\makensis.exe",
@@ -110,14 +584,8 @@ function findMakensis() {
     if (fs.existsSync(c)) return c;
   }
 
-  // electron-builder cached NSIS toolchain (%LOCALAPPDATA%\electron-builder\Cache\nsis\nsis-*\makensis.exe)
   if (process.env.LOCALAPPDATA) {
-    const ebNsisDir = path.join(
-      process.env.LOCALAPPDATA,
-      "electron-builder",
-      "Cache",
-      "nsis",
-    );
+    const ebNsisDir = path.join(process.env.LOCALAPPDATA, "electron-builder", "Cache", "nsis");
     if (fs.existsSync(ebNsisDir)) {
       const dirs = fs
         .readdirSync(ebNsisDir, { withFileTypes: true })
@@ -129,7 +597,6 @@ function findMakensis() {
       if (dirs.length > 0) return dirs[0];
     }
   }
-
   return null;
 }
 
@@ -137,7 +604,6 @@ function findSigntool() {
   if (process.env.SIGNTOOL_PATH && fs.existsSync(process.env.SIGNTOOL_PATH)) {
     return process.env.SIGNTOOL_PATH;
   }
-
   try {
     const out = execFileSync("where", ["signtool"], {
       encoding: "utf8",
@@ -148,15 +614,12 @@ function findSigntool() {
       .map((l) => l.trim())
       .find((l) => l.length > 0 && fs.existsSync(l));
     if (first) return first;
-  } catch {
-    // Not on PATH
-  }
+  } catch {}
 
-  const sdkRoots = [
+  for (const root of [
     "C:\\Program Files (x86)\\Windows Kits\\10\\bin",
     "C:\\Program Files\\Windows Kits\\10\\bin",
-  ];
-  for (const root of sdkRoots) {
+  ]) {
     if (!fs.existsSync(root)) continue;
     const versions = fs
       .readdirSync(root, { withFileTypes: true })
@@ -169,7 +632,6 @@ function findSigntool() {
       if (fs.existsSync(candidate)) return candidate;
     }
   }
-
   return null;
 }
 
@@ -177,25 +639,23 @@ function signWindowsBinary(filePath, description) {
   const customCmd = process.env.WINDOWS_SIGN_COMMAND?.trim();
   if (customCmd) {
     console.log(`Signing ${path.basename(filePath)} with custom WINDOWS_SIGN_COMMAND...`);
-    execFileSync(
-      process.env.ComSpec || "cmd.exe",
-      ["/d", "/s", "/c", customCmd.replaceAll("{file}", `"${filePath}"`)],
-      { stdio: "inherit" },
-    );
+    runCmd(process.env.ComSpec || "cmd.exe", [
+      "/d",
+      "/s",
+      "/c",
+      customCmd.replaceAll("{file}", `"${filePath}"`),
+    ]);
     return true;
   }
 
   const certFile = process.env.WINDOWS_CERT_FILE?.trim();
   const certSha1 = process.env.WINDOWS_CERT_SHA1?.trim();
-  if (!certFile && !certSha1) {
-    return false;
-  }
+  if (!certFile && !certSha1) return false;
 
   const signtool = findSigntool();
   if (!signtool) {
     throw new Error(
-      "Code signing configured (WINDOWS_CERT_FILE / WINDOWS_CERT_SHA1), but signtool.exe was not found. " +
-        "Install the Windows 10/11 SDK or set SIGNTOOL_PATH.",
+      "Code signing configured (WINDOWS_CERT_FILE / WINDOWS_CERT_SHA1), but signtool.exe was not found.",
     );
   }
 
@@ -223,112 +683,602 @@ function signWindowsBinary(filePath, description) {
   signArgs.push(filePath);
 
   console.log(`Signing ${path.basename(filePath)} with signtool...`);
-  execFileSync(signtool, signArgs, { stdio: "inherit" });
+  runCmd(signtool, signArgs);
   return true;
 }
 
-if (process.platform === "win32") {
-  const exeSrc = path.join(rewriteRoot, "target", "release", "yorha-continuum.exe");
-  const installerName = `${profile.artifactPrefix}_win_${version}_setup.exe`;
-  const installerOut = path.join(outDir, installerName);
+async function buildWindows({
+  profile,
+  channel,
+  version,
+  arches,
+  outDir,
+  enableElectronMigration,
+  skipBuild,
+  changelog,
+}) {
+  const isNexus = profile.distribution === "nexus";
+  const nexusModsDir = isNexus ? await prepareNexusMods() : null;
+  const manifestAssets = [];
 
-  // 0. Sign the main binary before packaging into NSIS and hashing for manifest.json
-  const signedApp = signWindowsBinary(exeSrc, profile.productName);
-  if (!signedApp) {
-    console.warn(
-      "Warning: No Windows code-signing certificate configured (set WINDOWS_CERT_FILE, WINDOWS_CERT_SHA1, or WINDOWS_SIGN_COMMAND).\n" +
-        "Unsigned NSIS installers are prone to Microsoft Defender ML false positives (e.g. Trojan:Win32/Wacatac.B!ml).",
-    );
-  }
+  for (const arch of arches) {
+    const rustTarget = rustTargetFor("win32", arch);
+    const exeSrc = cargoBuild({
+      channel,
+      version,
+      enableElectronMigration,
+      rustTarget,
+      skipBuild,
+    });
 
-  // 1. Build user-wide NSIS installer
-  const makensis = findMakensis();
-  if (!makensis) {
-    console.warn(
-      "makensis.exe not found on PATH, in Program Files, or in electron-builder cache.\n" +
-        "Install NSIS with: winget install NSIS.NSIS (or set MAKENSIS_PATH) and re-run.",
-    );
-  } else {
-    console.log(`Using NSIS compiler: ${makensis}`);
-    const iconPath = path.join(repoRoot, "build", profile.iconDirectory, "win", "icon.ico");
-    const quadParts = version
-      .split(/[-+]/)[0]
-      .split(".")
-      .map((n) => Number.parseInt(n, 10) || 0);
-    while (quadParts.length < 4) quadParts.push(0);
-    const versionQuad = quadParts.slice(0, 4).join(".");
-    const nsisArgs = [
-      `/DPRODUCT_NAME=${profile.productName}`,
-      `/DAPP_NAME=${profile.appName}`,
-      `/DCHANNEL=${channel}`,
-      `/DAPP_ID=${profile.appId}`,
-      `/DAPP_VERSION=${version}`,
-      `/DAPP_VERSION_QUAD=${versionQuad}`,
-      `/DEXE_PATH=${exeSrc}`,
-      `/DICON_PATH=${iconPath}`,
-      `/DOUT_FILE=${installerOut}`,
-      `/DOUT_FILE_NAME=${installerName}`,
-    ];
-    if (enableElectronMigration) {
-      nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
+    const signedApp = signWindowsBinary(exeSrc, profile.productName);
+    if (!signedApp) {
+      console.warn(
+        "Warning: No Windows code-signing certificate configured (set WINDOWS_CERT_FILE, WINDOWS_CERT_SHA1, or WINDOWS_SIGN_COMMAND).",
+      );
     }
-    nsisArgs.push(path.join(__dirname, "windows", "installer.nsi"));
 
-    execFileSync(makensis, nsisArgs, { stdio: "inherit" });
+    if (isNexus) {
+      // Portable directory + zip with bundled nexus-mods/
+      const stageDir = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}`);
+      await fsp.rm(stageDir, { recursive: true, force: true });
+      await fsp.mkdir(stageDir, { recursive: true });
+      await fsp.copyFile(exeSrc, path.join(stageDir, `${profile.productName}.exe`));
+      await fsp.cp(nexusModsDir, path.join(stageDir, "nexus-mods"), { recursive: true });
 
-    if (fs.existsSync(installerOut)) {
-      signWindowsBinary(installerOut, `${profile.productName} Installer`);
+      const zipPath = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}.zip`);
+      await fsp.rm(zipPath, { force: true });
+      runCmd("powershell.exe", [
+        "-NoProfile",
+        "-Command",
+        `Compress-Archive -Path '${stageDir}\\*' -DestinationPath '${zipPath}' -Force`,
+      ]);
+      continue;
     }
-  }
 
-  // 2. Generate electron-updater `latest.yml` bridge for existing Electron users
-  if (fs.existsSync(installerOut)) {
-    const buf = fs.readFileSync(installerOut);
-    const sha512 = crypto.createHash("sha512").update(buf).digest("base64");
-    const latestYmlLines = [
-      `version: ${version}`,
-      `files:`,
-      `  - url: ${installerName}`,
-      `    sha512: ${sha512}`,
-      `    size: ${buf.length}`,
-      `path: ${installerName}`,
-      `sha512: ${sha512}`,
-      `releaseDate: '${new Date().toISOString()}'`,
-    ];
-    if (releaseNotesHtml) {
-      latestYmlLines.push(`releaseNotes: |-`);
-      for (const line of releaseNotesHtml.split(/\r?\n/)) {
-        latestYmlLines.push(`  ${line}`);
+    // 1. User-wide NSIS installer
+    const installerName = `${profile.artifactPrefix}_win_${version}_setup.exe`;
+    const installerOut = path.join(outDir, installerName);
+    const makensis = findMakensis();
+    if (!makensis) {
+      console.warn(
+        "Warning: makensis.exe not found; skipping NSIS installer. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
+      );
+    } else {
+      const iconPath = resolveExistingPath(
+        path.join("build", profile.iconDirectory, "win", "icon.ico"),
+      );
+      if (!iconPath) {
+        throw new Error(`Windows icon not found for build/${profile.iconDirectory}/win/icon.ico`);
+      }
+      const quadParts = version
+        .split(/[-+]/)[0]
+        .split(".")
+        .map((n) => Number.parseInt(n, 10) || 0);
+      while (quadParts.length < 4) quadParts.push(0);
+      const versionQuad = quadParts.slice(0, 4).join(".");
+
+      const nsisArgs = [
+        `/DPRODUCT_NAME=${profile.productName}`,
+        `/DAPP_NAME=${profile.appName}`,
+        `/DCHANNEL=${channel}`,
+        `/DAPP_ID=${profile.appId}`,
+        `/DAPP_VERSION=${version}`,
+        `/DAPP_VERSION_QUAD=${versionQuad}`,
+        `/DEXE_PATH=${exeSrc}`,
+        `/DICON_PATH=${iconPath}`,
+        `/DOUT_FILE=${installerOut}`,
+        `/DOUT_FILE_NAME=${installerName}`,
+      ];
+      if (enableElectronMigration) {
+        nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
+      }
+      nsisArgs.push(path.join(__dirname, "windows", "installer.nsi"));
+
+      console.log(`Building NSIS installer with ${makensis}...`);
+      runCmd(makensis, nsisArgs);
+
+      if (fs.existsSync(installerOut)) {
+        signWindowsBinary(installerOut, `${profile.productName} Installer`);
       }
     }
-    fs.writeFileSync(path.join(outDir, "latest.yml"), latestYmlLines.join("\n") + "\n");
+
+    // 2. electron-updater `latest.yml` bridge for existing Electron users
+    if (fs.existsSync(installerOut)) {
+      const { sha512, size } = sha256File(installerOut);
+      const lines = [
+        `version: ${version}`,
+        `files:`,
+        `  - url: ${installerName}`,
+        `    sha512: ${sha512}`,
+        `    size: ${size}`,
+        `path: ${installerName}`,
+        `sha512: ${sha512}`,
+        `releaseDate: '${new Date().toISOString()}'`,
+      ];
+      if (changelog.html) {
+        lines.push(`releaseNotes: |-`);
+        for (const line of changelog.html.split(/\r?\n/)) {
+          lines.push(`  ${line}`);
+        }
+      }
+      fs.writeFileSync(path.join(outDir, "latest.yml"), `${lines.join("\n")}\n`, "utf8");
+    }
+
+    // 3. Standalone binary for gpui-updater-core `manifest.json`
+    const binAssetName = `${profile.artifactPrefix}_win_${version}_${arch}.exe`;
+    const binAssetPath = path.join(outDir, binAssetName);
+    fs.copyFileSync(exeSrc, binAssetPath);
+    const { sha256, size } = sha256File(binAssetPath);
+    const baseUrl = profile.updateUrl.replace("{platform}", "win").replace(/\/$/, "");
+    manifestAssets.push({
+      name: binAssetName,
+      url: `${baseUrl}/${binAssetName}`,
+      os: "windows",
+      arch: arch === "arm64" ? "aarch64" : "x86_64",
+      format: "exe",
+      size,
+      sha256,
+    });
   }
 
-  // 3. Generate gpui-updater `manifest.json` (schema_version 1) for silent in-place GPUI updates
-  const exeBuf = fs.readFileSync(exeSrc);
-  const sha256 = crypto.createHash("sha256").update(exeBuf).digest("hex");
-  const binAssetName = `${profile.artifactPrefix}_win_${version}_x64.exe`;
-  fs.copyFileSync(exeSrc, path.join(outDir, binAssetName));
-  const baseUrl = profile.updateUrl.replace("{platform}", "win").replace(/\/$/, "");
-  const manifest = {
-    schema_version: 1,
-    app_id: profile.appId,
-    version,
-    channel: profile.channel,
-    published_at: new Date().toISOString(),
-    notes: releaseNotesMarkdown,
-    assets: [
-      {
-        name: binAssetName,
-        url: `${baseUrl}/${binAssetName}`,
-        os: "windows",
-        arch: "x86_64",
-        format: "exe",
-        size: exeBuf.length,
-        sha256,
-      },
-    ],
-  };
-  fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
-  console.log(`Release artifacts written to ${outDir}`);
+  if (!isNexus && manifestAssets.length > 0) {
+    const manifest = {
+      schema_version: 1,
+      app_id: profile.appId,
+      version,
+      channel: profile.channel,
+      published_at: new Date().toISOString(),
+      notes: changelog.markdown,
+      assets: manifestAssets,
+    };
+    fs.writeFileSync(
+      path.join(outDir, "manifest.json"),
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      "utf8",
+    );
+  }
 }
+
+// ─── macOS Packaging ──────────────────────────────────────────────────────────
+
+async function buildMacOS({
+  profile,
+  channel,
+  version,
+  arches,
+  outDir,
+  enableElectronMigration,
+  skipBuild,
+  changelog,
+}) {
+  const isNexus = profile.distribution === "nexus";
+  const nexusModsDir = isNexus ? await prepareNexusMods() : null;
+  const sparkle = isNexus ? null : await ensureSparkleVendor();
+
+  let sparklePubKey = process.env.SUPublicEDKey?.trim() || "";
+  if (!isNexus && !sparklePubKey && sparkle && fs.existsSync(sparkle.generateKeys)) {
+    const res = spawnSync(sparkle.generateKeys, ["-p"], { encoding: "utf8" });
+    if (res.status === 0) sparklePubKey = res.stdout.trim();
+  }
+  if (!isNexus && !sparklePubKey) {
+    throw new Error(
+      "Sparkle EdDSA public key (SUPublicEDKey) not found. Set SUPublicEDKey in the environment or generate Sparkle keys in Keychain.",
+    );
+  }
+
+  const iconSrc = resolveExistingPath(
+    path.join("build", profile.iconDirectory, "mac", "icon.icns"),
+  );
+  if (!iconSrc) {
+    throw new Error(`macOS icon not found: build/${profile.iconDirectory}/mac/icon.icns`);
+  }
+
+  const signIdentity = process.env.CODESIGN_IDENTITY?.trim() || "-";
+  const signArgs = ["--force", "--sign", signIdentity];
+  if (signIdentity !== "-") {
+    signArgs.push("--options", "runtime", "--timestamp");
+  }
+  const signIfExists = (target) => {
+    if (fs.existsSync(target)) {
+      runCmd("codesign", [...signArgs, target]);
+    }
+  };
+
+  for (const arch of arches) {
+    const rustTarget = rustTargetFor("darwin", arch);
+    const appcastName = arch === "arm64" ? "appcast-arm64.xml" : "appcast.xml";
+    const feedBase = profile.updateUrl.replace("{platform}", "mac").replace(/\/$/, "");
+    const feedUrl = `${feedBase}/${appcastName}`;
+
+    const binSrc = cargoBuild({
+      channel,
+      version,
+      enableElectronMigration,
+      rustTarget,
+      skipBuild,
+    });
+
+    const stageRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `yorha-mac-${arch}-`));
+    try {
+      const appBundle = path.join(stageRoot, `${profile.productName}.app`);
+      const macosDir = path.join(appBundle, "Contents", "MacOS");
+      const frameworksDir = path.join(appBundle, "Contents", "Frameworks");
+      const resourcesDir = path.join(appBundle, "Contents", "Resources");
+      await fsp.mkdir(macosDir, { recursive: true });
+      await fsp.mkdir(frameworksDir, { recursive: true });
+      await fsp.mkdir(resourcesDir, { recursive: true });
+
+      const binDest = path.join(macosDir, "yorha-continuum");
+      await fsp.copyFile(binSrc, binDest);
+      await fsp.chmod(binDest, 0o755);
+      spawnSync("install_name_tool", ["-add_rpath", "@executable_path/../Frameworks", binDest], {
+        stdio: "ignore",
+      });
+
+      await fsp.copyFile(iconSrc, path.join(resourcesDir, "icon.icns"));
+
+      if (isNexus) {
+        await fsp.cp(nexusModsDir, path.join(resourcesDir, "nexus-mods"), { recursive: true });
+      } else {
+        runCmd("ditto", [sparkle.frameworkDir, path.join(frameworksDir, "Sparkle.framework")]);
+      }
+
+      const sparklePlist = isNexus
+        ? ""
+        : `  <key>SUFeedURL</key><string>${feedUrl}</string>
+  <key>SUPublicEDKey</key><string>${sparklePubKey}</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUAutomaticallyUpdate</key><false/>`;
+
+      const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>${profile.productName}</string>
+  <key>CFBundleDisplayName</key><string>${profile.productName}</string>
+  <key>CFBundleIdentifier</key><string>${profile.appId}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleExecutable</key><string>yorha-continuum</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+${sparklePlist}
+</dict>
+</plist>
+`;
+      await fsp.writeFile(path.join(appBundle, "Contents", "Info.plist"), plist, "utf8");
+
+      // Sign nested Sparkle 2 components inside-out (avoiding deprecated --deep)
+      if (!isNexus) {
+        const sf = path.join(frameworksDir, "Sparkle.framework");
+        signIfExists(path.join(sf, "Versions", "B", "XPCServices", "Installer.xpc"));
+        signIfExists(path.join(sf, "Versions", "B", "XPCServices", "Downloader.xpc"));
+        signIfExists(path.join(sf, "Versions", "B", "Autoupdate"));
+        signIfExists(path.join(sf, "Versions", "B", "Updater.app"));
+        signIfExists(sf);
+      }
+
+      runCmd("codesign", [...signArgs, appBundle]);
+      runCmd("codesign", ["--verify", "--deep", "--strict", appBundle]);
+
+      const dmgName = `${profile.artifactPrefix}_macos_${version}_${arch}.dmg`;
+      const dmgPath = path.join(outDir, dmgName);
+      await fsp.rm(dmgPath, { force: true });
+      runCmd("hdiutil", [
+        "create",
+        "-volname",
+        profile.productName,
+        "-srcfolder",
+        appBundle,
+        "-ov",
+        "-format",
+        "UDZO",
+        dmgPath,
+      ]);
+
+      if (signIdentity !== "-") {
+        runCmd("codesign", ["--force", "--sign", signIdentity, "--timestamp", dmgPath]);
+      }
+
+      // Generate Sparkle 2 appcast directly into releases/<channel>/<version>/
+      if (!isNexus && sparkle && fs.existsSync(sparkle.generateAppcast)) {
+        const appcastTmp = await fsp.mkdtemp(path.join(os.tmpdir(), `yorha-appcast-${arch}-`));
+        try {
+          try {
+            await fsp.link(dmgPath, path.join(appcastTmp, dmgName));
+          } catch {
+            await fsp.copyFile(dmgPath, path.join(appcastTmp, dmgName));
+          }
+
+          runCmd(sparkle.generateAppcast, [
+            "--download-url-prefix",
+            `${feedBase}/`,
+            appcastTmp,
+          ]);
+
+          const generatedPath = path.join(appcastTmp, "appcast.xml");
+          const rawXml = await fsp.readFile(generatedPath, "utf8");
+          const updatedXml = updateAppcastXml(rawXml, version, changelog.markdown);
+          const finalAppcastPath = path.join(outDir, appcastName);
+          await fsp.writeFile(finalAppcastPath, updatedXml, "utf8");
+          console.log(`[Sparkle] Generated ${finalAppcastPath}`);
+        } finally {
+          await fsp.rm(appcastTmp, { recursive: true, force: true });
+        }
+      }
+    } finally {
+      await fsp.rm(stageRoot, { recursive: true, force: true });
+    }
+  }
+}
+
+// ─── Linux Packaging ──────────────────────────────────────────────────────────
+
+async function buildLinux({
+  profile,
+  channel,
+  version,
+  arches,
+  outDir,
+  enableElectronMigration,
+  skipBuild,
+  changelog,
+}) {
+  const isNexus = profile.distribution === "nexus";
+  const nexusModsDir = isNexus ? await prepareNexusMods() : null;
+  const iconPng = resolveExistingPath(
+    path.join("build", profile.iconDirectory, "png", "512x512.png"),
+    path.join("build", profile.iconDirectory, "png", "256x256.png"),
+  );
+  const manifestAssets = [];
+
+  for (const arch of arches) {
+    const rustTarget = rustTargetFor("linux", arch);
+    const binSrc = cargoBuild({
+      channel,
+      version,
+      enableElectronMigration,
+      rustTarget,
+      skipBuild,
+    });
+
+    const desktopEntry = `[Desktop Entry]
+Type=Application
+Name=${profile.productName}
+Comment=${profile.appName}
+Exec=yorha-continuum %U
+Icon=${profile.appId}
+Categories=Game;
+Terminal=false
+StartupWMClass=${profile.appId}
+`;
+
+    // 1. Portable .tar.gz archive (always produced)
+    const stageRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `yorha-linux-${arch}-`));
+    let tarGzPath;
+    let appImagePath = null;
+    try {
+      const bundleName = `${profile.artifactPrefix}_linux_${version}_${arch}`;
+      const bundleDir = path.join(stageRoot, bundleName);
+      await fsp.mkdir(bundleDir, { recursive: true });
+      await fsp.copyFile(binSrc, path.join(bundleDir, "yorha-continuum"));
+      await fsp.chmod(path.join(bundleDir, "yorha-continuum"), 0o755);
+      await fsp.writeFile(path.join(bundleDir, `${profile.appId}.desktop`), desktopEntry, "utf8");
+      if (iconPng) {
+        await fsp.copyFile(iconPng, path.join(bundleDir, `${profile.appId}.png`));
+      }
+      if (isNexus) {
+        await fsp.cp(nexusModsDir, path.join(bundleDir, "nexus-mods"), { recursive: true });
+      }
+
+      tarGzPath = path.join(outDir, `${bundleName}.tar.gz`);
+      await fsp.rm(tarGzPath, { force: true });
+      runCmd("tar", ["-czf", tarGzPath, "-C", stageRoot, bundleName]);
+
+      // 2. Debian .deb package (when dpkg-deb is available)
+      if (commandExists("dpkg-deb")) {
+        const debArch = arch === "arm64" ? "arm64" : "amd64";
+        const debRoot = path.join(stageRoot, "deb-pkg");
+        const debBinDir = path.join(debRoot, "usr", "bin");
+        const debAppsDir = path.join(debRoot, "usr", "share", "applications");
+        const debIconsDir = path.join(
+          debRoot,
+          "usr",
+          "share",
+          "icons",
+          "hicolor",
+          "512x512",
+          "apps",
+        );
+        await fsp.mkdir(path.join(debRoot, "DEBIAN"), { recursive: true });
+        await fsp.mkdir(debBinDir, { recursive: true });
+        await fsp.mkdir(debAppsDir, { recursive: true });
+        await fsp.mkdir(debIconsDir, { recursive: true });
+
+        await fsp.copyFile(binSrc, path.join(debBinDir, "yorha-continuum"));
+        await fsp.chmod(path.join(debBinDir, "yorha-continuum"), 0o755);
+        await fsp.writeFile(
+          path.join(debAppsDir, `${profile.appId}.desktop`),
+          desktopEntry,
+          "utf8",
+        );
+        if (iconPng) {
+          await fsp.copyFile(iconPng, path.join(debIconsDir, `${profile.appId}.png`));
+        }
+        if (isNexus) {
+          await fsp.cp(
+            nexusModsDir,
+            path.join(debRoot, "usr", "share", profile.artifactPrefix, "nexus-mods"),
+            { recursive: true },
+          );
+        }
+
+        const control = `Package: ${profile.artifactPrefix}
+Version: ${version}
+Section: games
+Priority: optional
+Architecture: ${debArch}
+Maintainer: RutsuKun
+Description: ${profile.appName}
+`;
+        await fsp.writeFile(path.join(debRoot, "DEBIAN", "control"), control, "utf8");
+        const debOut = path.join(outDir, `${bundleName}.deb`);
+        await fsp.rm(debOut, { force: true });
+        runCmd("dpkg-deb", ["--build", "--root-owner-group", debRoot, debOut]);
+      }
+
+      // 3. AppImage (when appimagetool is available)
+      if (commandExists("appimagetool")) {
+        const appDir = path.join(stageRoot, "AppDir");
+        await fsp.mkdir(path.join(appDir, "usr", "bin"), { recursive: true });
+        await fsp.copyFile(binSrc, path.join(appDir, "usr", "bin", "yorha-continuum"));
+        await fsp.chmod(path.join(appDir, "usr", "bin", "yorha-continuum"), 0o755);
+        await fsp.writeFile(
+          path.join(appDir, "AppRun"),
+          `#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/yorha-continuum" "$@"\n`,
+          "utf8",
+        );
+        await fsp.chmod(path.join(appDir, "AppRun"), 0o755);
+        await fsp.writeFile(path.join(appDir, `${profile.appId}.desktop`), desktopEntry, "utf8");
+        if (iconPng) {
+          await fsp.copyFile(iconPng, path.join(appDir, `${profile.appId}.png`));
+        }
+        if (isNexus) {
+          await fsp.cp(nexusModsDir, path.join(appDir, "usr", "share", "nexus-mods"), {
+            recursive: true,
+          });
+        }
+
+        appImagePath = path.join(outDir, `${bundleName}.AppImage`);
+        await fsp.rm(appImagePath, { force: true });
+        runCmd("appimagetool", [appDir, appImagePath], {
+          env: {
+            ...process.env,
+            ARCH: arch === "arm64" ? "aarch64" : "x86_64",
+          },
+        });
+      }
+    } finally {
+      await fsp.rm(stageRoot, { recursive: true, force: true });
+    }
+
+    if (!isNexus) {
+      const primaryAsset = appImagePath && fs.existsSync(appImagePath) ? appImagePath : tarGzPath;
+      const primaryFormat = appImagePath && fs.existsSync(appImagePath) ? "appimage" : "tar.gz";
+      const primaryName = path.basename(primaryAsset);
+      const { sha256, sha512, size } = sha256File(primaryAsset);
+      const baseUrl = profile.updateUrl.replace("{platform}", "linux").replace(/\/$/, "");
+
+      manifestAssets.push({
+        name: primaryName,
+        url: `${baseUrl}/${primaryName}`,
+        os: "linux",
+        arch: arch === "arm64" ? "aarch64" : "x86_64",
+        format: primaryFormat,
+        size,
+        sha256,
+      });
+
+      // Emit `latest-linux.yml` for Linux store/distro package version checks
+      const ymlLines = [
+        `version: ${version}`,
+        `files:`,
+        `  - url: ${primaryName}`,
+        `    sha512: ${sha512}`,
+        `    size: ${size}`,
+        `path: ${primaryName}`,
+        `sha512: ${sha512}`,
+        `releaseDate: '${new Date().toISOString()}'`,
+      ];
+      if (changelog.html) {
+        ymlLines.push(`releaseNotes: |-`);
+        for (const line of changelog.html.split(/\r?\n/)) {
+          ymlLines.push(`  ${line}`);
+        }
+      }
+      fs.writeFileSync(path.join(outDir, "latest-linux.yml"), `${ymlLines.join("\n")}\n`, "utf8");
+    }
+  }
+
+  if (!isNexus && manifestAssets.length > 0) {
+    const manifest = {
+      schema_version: 1,
+      app_id: profile.appId,
+      version,
+      channel: profile.channel,
+      published_at: new Date().toISOString(),
+      notes: changelog.markdown,
+      assets: manifestAssets,
+    };
+    fs.writeFileSync(
+      path.join(outDir, "manifest.json"),
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      "utf8",
+    );
+  }
+}
+
+// ─── Main Entry Point ─────────────────────────────────────────────────────────
+
+async function main() {
+  const { channel, archArg, enableElectronMigration, skipBuild, dryRun } = parseCliArgs(
+    process.argv.slice(2),
+  );
+  const profile = loadReleaseProfile(channel);
+  const isNexus = profile.distribution === "nexus";
+  const cargoVersion = readWorkspaceCargoVersion() || "3.0.0";
+  const version = isNexus
+    ? process.env.NEXUS_APP_VERSION?.trim() || profile.nexusMods?.version?.trim() || cargoVersion
+    : process.env.APP_VERSION?.trim() || cargoVersion;
+
+  const arches = resolveArches(process.platform, archArg);
+  const outDir = path.join(projectRoot, "releases", channel, version);
+
+  console.log("=== YoRHa: Continuum (GPUI) Unified Release Builder ===");
+  console.log(`  Platform:           ${process.platform}`);
+  console.log(`  Channel:            ${channel}${isNexus ? " (nexus)" : ""}`);
+  console.log(`  Version:            ${version}`);
+  console.log(`  Architectures:      ${arches.join(", ")}`);
+  console.log(`  Electron migration: ${enableElectronMigration}`);
+  console.log(`  Output directory:   ${outDir}`);
+
+  if (dryRun) {
+    console.log("Dry run complete; no build commands executed.");
+    return;
+  }
+
+  const changelog = loadChangelog(version);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const ctx = {
+    profile,
+    channel,
+    version,
+    arches,
+    outDir,
+    enableElectronMigration,
+    skipBuild,
+    changelog,
+  };
+
+  if (process.platform === "win32") {
+    await buildWindows(ctx);
+  } else if (process.platform === "darwin") {
+    await buildMacOS(ctx);
+  } else if (process.platform === "linux") {
+    await buildLinux(ctx);
+  } else {
+    throw new Error(`Unsupported host platform: ${process.platform}`);
+  }
+
+  console.log(`\nRelease artifacts written to: ${outDir}`);
+}
+
+main().catch((err) => {
+  console.error(`\nRelease build failed: ${err.message}`);
+  process.exit(1);
+});

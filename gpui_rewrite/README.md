@@ -20,7 +20,7 @@ Exact Rust + GPUI rewrite of the Electron NAO-App launcher with clean backend/br
   - `theme.rs` & `assets.rs` (exact NieR palette `#4e4b42` / `#cdc8b0`, channel top-nav colors, embedded `ITCBenguiatStd` fonts, `bg.png`, `app-icon.svg`)
   - `components/` (reusable `ui`, `top_navigation`, `browse`, `library`, `mod_view`, `pvp`, `settings`, `modals`)
   - `screens/` (`splash` & `main_screen`)
-- `packaging/` — User-wide Windows NSIS installer (`windows/installer.nsi`), macOS Sparkle 2 bundler (`macos/package-macos.sh`), and release builder (`release.mjs`).
+- `packaging/` — User-wide Windows NSIS installer (`windows/installer.nsi`) and unified cross-platform release builder (`release.mjs`) for Windows, macOS, and Linux.
 
 ## Development & Building
 
@@ -37,18 +37,22 @@ cargo build --release --manifest-path gpui_rewrite/Cargo.toml
 # Build with Electron migration/uninstaller enabled
 cargo build --release --manifest-path gpui_rewrite/Cargo.toml --features electron-migration
 
-# Build Windows user-wide installer + latest.yml + gpui-updater manifest.json
-node gpui_rewrite/packaging/release.mjs stable
-# Or with Electron migration/uninstaller enabled:
-node gpui_rewrite/packaging/release.mjs stable --electron-migration
+# Build unified release for current OS (Windows / macOS / Linux)
+# Outputs directly to releases/<channel>/<version>/
+npm run release:stable
+npm run release:beta
+npm run release:dev
+npm run release:nexus
 
-# Build macOS .app + .dmg + Sparkle 2 appcast
-bash gpui_rewrite/packaging/macos/package-macos.sh stable arm64
-bash gpui_rewrite/packaging/macos/package-macos.sh stable x64
+# Or invoke the unified Node script directly with options:
+node packaging/release.mjs stable
+node packaging/release.mjs beta --arch=arm64
+node packaging/release.mjs stable --arch=all
+node packaging/release.mjs stable --electron-migration
 ```
 
 ## Seamless Migration from Electron
 
 1. **Windows**: `packaging/release.mjs` outputs both `latest.yml` (for existing `electron-updater` users) and `manifest.json` (for future `gpui-updater` atomic in-place updates). When an existing Electron user updates, `electron-updater` runs the new user-wide NSIS installer silently (`/S`), which installs into `%LOCALAPPDATA%\Programs\YoRHa Continuum`, uninstalls the previous Electron version in the background, preserves `%APPDATA%\yorha-continuum-app`, and launches the new GPUI app. Future updates happen silently in-place via `gpui-updater` without any installer wizard or UAC prompt.
-2. **macOS**: `packaging/macos/package-macos.sh` preserves `CFBundleIdentifier`, `SUFeedURL`, and `SUPublicEDKey`, embeds `Sparkle.framework`, and uses `gpui-updater-sparkle` (`SparkleDriver`). Existing macOS Electron users receive the GPUI build seamlessly through Sparkle 2.
+2. **macOS**: `packaging/release.mjs` preserves `CFBundleIdentifier`, `SUFeedURL`, and `SUPublicEDKey`, embeds `Sparkle.framework`, builds the `.dmg`, and generates Sparkle 2 appcasts (`appcast-arm64.xml` / `appcast.xml`) in `releases/<channel>/<version>/`. Existing macOS Electron users receive the GPUI build seamlessly through Sparkle 2.
 
