@@ -1,4 +1,5 @@
 use crate::auth_store;
+use crate::config_store;
 use crate::logging::log_backend;
 use anyhow::{anyhow, Result};
 use base64::Engine;
@@ -24,6 +25,8 @@ use yorha_shared::{
 };
 
 pub const MANIFESTS_URL: &str = "http://releases.yasupa.de/manifests.json";
+pub const EMBEDDED_DEFAULT_MANIFESTS_JSON: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/default_manifests.json"));
 pub const LOGTO_CALLBACK_PORT: u16 = 5173;
 pub const LOGTO_REDIRECT_URI: &str = "http://localhost:5173/auth.html";
 pub const LOGTO_POST_LOGOUT_URI: &str = "http://localhost:5173/";
@@ -66,6 +69,71 @@ pub fn with_fresh_release_url(raw_url: &str) -> String {
     }
 }
 
+pub fn parse_manifests_json(raw_json: &str) -> Result<ManifestCatalog> {
+    let raw_list: Vec<RawManifest> = serde_json::from_str(raw_json)?;
+    let mut mods = Vec::new();
+    let mut launchers = Vec::new();
+    for item in raw_list {
+        match item {
+            RawManifest::Launcher(l) => launchers.push(l),
+            RawManifest::Mod(m) => mods.push(PlayableModManifest::Classic(m)),
+            RawManifest::NamsMod(n) => mods.push(PlayableModManifest::Nams(n)),
+        }
+    }
+    Ok(ManifestCatalog { mods, launchers })
+}
+
+fn is_catalog_populated(catalog: &ManifestCatalog) -> bool {
+    !catalog.mods.is_empty() || !catalog.launchers.is_empty()
+}
+
+pub fn load_embedded_manifests() -> Result<ManifestCatalog> {
+    parse_manifests_json(EMBEDDED_DEFAULT_MANIFESTS_JSON)
+}
+
+fn read_cached_manifests_from_path(path: &Path) -> Option<ManifestCatalog> {
+    let text = fs::read_to_string(path).ok()?;
+    parse_manifests_json(&text).ok()
+}
+
+fn write_cached_manifests_to_path(path: &Path, raw_json: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp_path = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(raw_json.as_bytes())?;
+        let _ = file.sync_all();
+    }
+    if fs::rename(&tmp_path, path).is_err() {
+        let _ = fs::remove_file(&tmp_path);
+        fs::write(path, raw_json)?;
+    }
+    Ok(())
+}
+
+pub fn read_cached_manifests() -> Option<ManifestCatalog> {
+    read_cached_manifests_from_path(&config_store::manifests_cache_path())
+}
+
+pub fn write_cached_manifests(raw_json: &str) -> Result<()> {
+    write_cached_manifests_to_path(&config_store::manifests_cache_path(), raw_json)
+}
+
+/// Loads manifests without hitting the network: prefers the disk cache in
+/// `<appData>/cache/manifests.json`, falling back to the build-time embedded default.
+pub fn load_offline_manifests() -> Result<ManifestCatalog> {
+    if let Some(cached) = read_cached_manifests().filter(is_catalog_populated) {
+        return Ok(cached);
+    }
+    let embedded = load_embedded_manifests()?;
+    if is_catalog_populated(&embedded) {
+        return Ok(embedded);
+    }
+    Err(anyhow!("No cached or embedded manifests available"))
+}
+
 #[derive(Clone)]
 pub struct HttpApiClient {
     client: Client,
@@ -80,27 +148,60 @@ impl HttpApiClient {
         Self { client }
     }
 
-    pub async fn fetch_manifests(&self) -> Result<ManifestCatalog> {
+    async fn fetch_manifests_remote(&self) -> Result<(ManifestCatalog, String)> {
         let url = with_fresh_release_url(MANIFESTS_URL);
         let resp = self
             .client
             .get(&url)
+            .timeout(Duration::from_secs(15))
             .header("Cache-Control", "no-store")
             .send()
             .await?
             .error_for_status()?;
-        let raw_list: Vec<RawManifest> = resp.json().await?;
+        let body = resp.text().await?;
+        let catalog = parse_manifests_json(&body)?;
+        Ok((catalog, body))
+    }
 
-        let mut mods = Vec::new();
-        let mut launchers = Vec::new();
-        for item in raw_list {
-            match item {
-                RawManifest::Launcher(l) => launchers.push(l),
-                RawManifest::Mod(m) => mods.push(PlayableModManifest::Classic(m)),
-                RawManifest::NamsMod(n) => mods.push(PlayableModManifest::Nams(n)),
+    pub async fn fetch_manifests(&self) -> Result<ManifestCatalog> {
+        match self.fetch_manifests_remote().await {
+            Ok((catalog, raw_json)) => {
+                if let Err(err) = write_cached_manifests(&raw_json) {
+                    log_backend(
+                        "WARN",
+                        "manifests",
+                        &format!("Failed to cache manifests.json to disk: {err}"),
+                    );
+                }
+                Ok(catalog)
+            }
+            Err(err) => {
+                log_backend(
+                    "WARN",
+                    "manifests",
+                    &format!("Failed to fetch live manifests.json ({err}); trying offline fallback"),
+                );
+                if let Some(cached) = read_cached_manifests().filter(is_catalog_populated) {
+                    log_backend(
+                        "INFO",
+                        "manifests",
+                        "Loaded manifests.json from local disk cache",
+                    );
+                    return Ok(cached);
+                }
+                if let Ok(embedded) = load_embedded_manifests() {
+                    if is_catalog_populated(&embedded) {
+                        log_backend(
+                            "INFO",
+                            "manifests",
+                            "Loaded manifests.json from embedded build default",
+                        );
+                        return Ok(embedded);
+                    }
+                }
+                Err(err)
             }
         }
-        Ok(ManifestCatalog { mods, launchers })
     }
 
     pub async fn fetch_release(&self, url: &str) -> Result<ManifestRelease> {
@@ -956,4 +1057,61 @@ pub fn extract_zip_safe(zip_path: &Path, target_dir: &Path) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE_MANIFESTS: &str = r#"[
+        {
+            "type": "launcher",
+            "id": "nams-launcher",
+            "file": "nams.exe",
+            "release": "http://releases.yasupa.de/nams/release.json",
+            "url": "http://releases.yasupa.de/nams/nams.exe"
+        },
+        {
+            "type": "nams-mod",
+            "id": "test-mod",
+            "name": "Test Mod",
+            "launcher": "nams-launcher",
+            "folder": "test-mod"
+        }
+    ]"#;
+
+    #[test]
+    fn parse_manifests_json_splits_launchers_and_mods() {
+        let catalog = parse_manifests_json(SAMPLE_MANIFESTS).expect("sample manifests should parse");
+        assert_eq!(catalog.launchers.len(), 1);
+        assert_eq!(catalog.launchers[0].id, "nams-launcher");
+        assert_eq!(catalog.mods.len(), 1);
+        assert_eq!(catalog.mods[0].id(), "test-mod");
+    }
+
+    #[test]
+    fn disk_cache_roundtrip_manifests() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "yorha_manifests_cache_test_{}",
+            std::process::id()
+        ));
+        let cache_file = tmp_dir.join("manifests.json");
+
+        write_cached_manifests_to_path(&cache_file, SAMPLE_MANIFESTS)
+            .expect("writing manifests cache should succeed");
+        let loaded = read_cached_manifests_from_path(&cache_file)
+            .expect("reading manifests cache should succeed");
+
+        assert_eq!(loaded.launchers.len(), 1);
+        assert_eq!(loaded.mods.len(), 1);
+        assert_eq!(loaded.mods[0].id(), "test-mod");
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn embedded_default_manifests_is_valid_json() {
+        let catalog = load_embedded_manifests().expect("embedded manifests should parse");
+        let _ = catalog;
+    }
 }

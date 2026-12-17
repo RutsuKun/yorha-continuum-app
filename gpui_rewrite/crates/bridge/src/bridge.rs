@@ -207,6 +207,10 @@ impl BackendBridge {
 
     // ─── Manifests & Mods ───────────────────────────────────────────────────
 
+    pub fn load_offline_manifests(&self) -> Result<ManifestCatalog> {
+        yorha_backend::http_api::load_offline_manifests()
+    }
+
     pub async fn fetch_manifests(&self) -> Result<ManifestCatalog> {
         self.inner.http.fetch_manifests().await
     }

@@ -67,6 +67,7 @@ execFileSync("cargo", cargoArgs, {
     ...process.env,
     APP_RELEASE_CHANNEL: channel,
     APP_VERSION: version,
+    YORHA_MANIFESTS_BUILD_TS: String(Date.now()),
   },
 });
 

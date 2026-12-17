@@ -48,6 +48,7 @@ pub const LEGACY_MODS_FOLDER: &str = "mods";
 pub const PLUGINS_FOLDER: &str = "plugins";
 pub const DOWNLOADS_FOLDER: &str = "downloads";
 pub const CACHE_FOLDER: &str = "cache";
+pub const MANIFESTS_CACHE_FILE_NAME: &str = "manifests.json";
 
 pub fn config_path() -> PathBuf {
     app_data_dir().join(CONFIG_FILE_NAME)
@@ -63,6 +64,10 @@ pub fn downloads_dir() -> PathBuf {
 
 pub fn cache_dir() -> PathBuf {
     app_data_dir().join(CACHE_FOLDER)
+}
+
+pub fn manifests_cache_path() -> PathBuf {
+    cache_dir().join(MANIFESTS_CACHE_FILE_NAME)
 }
 
 pub fn auth_storage_path() -> PathBuf {

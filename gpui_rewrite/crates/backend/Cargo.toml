@@ -40,3 +40,7 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+
+[build-dependencies]
+serde_json.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls"] }

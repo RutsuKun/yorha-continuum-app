@@ -351,7 +351,28 @@ impl AppState {
                 cx.notify();
             });
 
-            // Fetch manifests
+            // Seed catalog immediately from disk cache or embedded build default
+            // so installed mods can be viewed and launched right away even offline.
+            let b_offline = bridge.clone();
+            let offline_res = cx
+                .background_executor()
+                .spawn(async move { b_offline.load_offline_manifests() })
+                .await;
+
+            if let Ok(cat) = offline_res {
+                let _ = this.update(cx, |state, cx| {
+                    state.catalog = cat;
+                    state.manifests_state = ManifestsLoadState::Fetched;
+                    if state.config_loaded {
+                        if let Some(mod_id) = state.pending_launch_mod_id.take() {
+                            state.launch_shortcut_mod(&mod_id, cx);
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+
+            // Fetch fresh manifests from network (caches to disk on success)
             let b2 = bridge.clone();
             let manifests_res = cx
                 .background_executor()
@@ -376,7 +397,9 @@ impl AppState {
                             "manifests",
                             &format!("Failed to load manifests: {err}"),
                         );
-                        state.manifests_state = ManifestsLoadState::Error;
+                        if state.manifests_state != ManifestsLoadState::Fetched {
+                            state.manifests_state = ManifestsLoadState::Error;
+                        }
                     }
                 }
                 cx.notify();
