@@ -5,6 +5,9 @@
   "type": "module",
   "description": "YoRHa: Continuum (GPUI Rust Launcher)",
   "scripts": {
+    "dev": "cargo run",
+    "dev:hot": "cargo run --features hot-ui",
+    "build": "cargo build --release",
     "release": "node packaging/release.mjs",
     "release:stable": "node packaging/release.mjs stable",
     "release:beta": "node packaging/release.mjs beta",
@@ -19,3 +22,4 @@
     "sparkle:keys": "node scripts/generate-sparkle-keys.mjs"
   }
 }
+

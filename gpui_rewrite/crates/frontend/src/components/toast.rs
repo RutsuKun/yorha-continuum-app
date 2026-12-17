@@ -318,7 +318,9 @@ impl Element for SwipeableToast {
         window: &mut Window,
         cx: &mut App,
     ) {
-        request_layout.wrapped.paint(window, cx);
+        // Register swipe listeners before painting children so that in DispatchPhase::Bubble
+        // (reverse registration order), child interactive controls (such as the close button)
+        // receive MouseDownEvent / MouseUpEvent before SwipeableToast handles or stops them.
 
         // Mouse down on toast body begins tracking a potential horizontal swipe
         {
@@ -406,6 +408,8 @@ impl Element for SwipeableToast {
                 finish_drag(&mut s, &on_drag_change, window, cx);
             });
         }
+
+        request_layout.wrapped.paint(window, cx);
     }
 }
 
