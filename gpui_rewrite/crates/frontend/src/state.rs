@@ -155,6 +155,7 @@ pub struct AppState {
     pub updater_info: Option<UpdateInfo>,
     pub updater_progress: UpdateProgress,
     pub updater_error: Option<String>,
+    manual_update_check: bool,
 
     // Toasts
     pub toasts: Vec<ToastItem>,
@@ -239,6 +240,7 @@ impl AppState {
             updater_info: None,
             updater_progress: UpdateProgress::default(),
             updater_error: None,
+            manual_update_check: false,
             toasts: Vec::new(),
             next_toast_id: 1,
             dragging_toast_id: None,
@@ -259,8 +261,13 @@ impl AppState {
                     }
                     gpui_updater::UpdateStatus::UpToDate => {
                         this.updater_status = UpdateStatus::NotAvailable;
+                        if this.manual_update_check {
+                            this.manual_update_check = false;
+                            this.push_up_to_date_toast(cx);
+                        }
                     }
                     gpui_updater::UpdateStatus::Available(ver) => {
+                        this.manual_update_check = false;
                         let notes = u.available().and_then(|r| r.notes.clone());
                         this.updater_info = Some(UpdateInfo {
                             version: ver.to_string(),
@@ -293,6 +300,7 @@ impl AppState {
                         this.updater_status = UpdateStatus::Downloaded;
                     }
                     gpui_updater::UpdateStatus::Errored(err) => {
+                        this.manual_update_check = false;
                         this.updater_error = Some(err.to_string());
                         this.updater_status = UpdateStatus::Error;
                     }
@@ -437,12 +445,24 @@ impl AppState {
                 info,
                 error,
             } => {
-                self.updater_status = status;
+                self.updater_status = status.clone();
                 if info.is_some() {
                     self.updater_info = info;
                 }
                 if error.is_some() {
                     self.updater_error = error;
+                }
+                match status {
+                    UpdateStatus::NotAvailable => {
+                        if self.manual_update_check {
+                            self.manual_update_check = false;
+                            self.push_up_to_date_toast(cx);
+                        }
+                    }
+                    UpdateStatus::Available | UpdateStatus::Error | UpdateStatus::Exit => {
+                        self.manual_update_check = false;
+                    }
+                    _ => {}
                 }
             }
             BackendEvent::UpdaterProgress(p) => {
@@ -1245,7 +1265,19 @@ impl AppState {
 
     // ─── Updater Controls ───────────────────────────────────────────────────
 
+    fn push_up_to_date_toast(&mut self, cx: &mut Context<Self>) {
+        let version = current_release_profile().effective_version();
+        self.push_toast(
+            ToastKind::Success,
+            format!("Version {version} is up to date"),
+            cx,
+        );
+    }
+
     pub fn trigger_update_check(&mut self, background: bool, cx: &mut Context<Self>) {
+        if !background {
+            self.manual_update_check = true;
+        }
         let profile = current_release_profile();
         if !profile.is_nexus_build() {
             if let Some(updater) = self.gpui_updater.clone() {
