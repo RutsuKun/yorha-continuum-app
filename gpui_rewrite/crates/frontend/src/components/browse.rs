@@ -99,6 +99,7 @@ pub fn render_browse(
                         cover_slot.clone(),
                         img(ImageSource::Render(render_img))
                             .size_full()
+                            .rounded_l(px(14.0))
                             .object_fit(ObjectFit::Fill)
                             .into_any_element(),
                     );
