@@ -6,6 +6,8 @@
   "description": "YoRHa: Continuum (GPUI Rust Launcher)",
   "scripts": {
     "dev": "cargo run",
+    "dev:beta": "node -e \"const { spawnSync } = require('child_process'); process.exit(spawnSync('cargo', ['run', ...process.argv.slice(1)], { stdio: 'inherit', shell: true, env: { ...process.env, APP_RELEASE_CHANNEL: 'beta' } }).status ?? 1)\"",
+    "dev:stable": "node -e \"const { spawnSync } = require('child_process'); process.exit(spawnSync('cargo', ['run', ...process.argv.slice(1)], { stdio: 'inherit', shell: true, env: { ...process.env, APP_RELEASE_CHANNEL: 'stable' } }).status ?? 1)\"",
     "dev:hot": "cargo run --features hot-ui",
     "build": "cargo build --release",
     "release": "node packaging/release.mjs",
