@@ -88,6 +88,7 @@ pub fn discover_wine_bottle_steam_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let mut seen = HashSet::new();
 
+    #[allow(unused_mut, unused_variables)]
     let mut push = |p: PathBuf| {
         if p.exists() && seen.insert(p.clone()) {
             roots.push(p);
@@ -164,7 +165,8 @@ pub fn read_steam_library_folders(steam_root: &Path) -> Vec<PathBuf> {
 }
 
 fn discover_extra_native_libraries() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
+    #[allow(unused_mut)]
+    let mut candidates: Vec<PathBuf> = Vec::new();
 
     #[cfg(target_os = "macos")]
     if let Some(home) = dirs::home_dir() {
