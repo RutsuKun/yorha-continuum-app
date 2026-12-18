@@ -1,4 +1,4 @@
-use crate::components::ui::{self, ScrollTrackExt};
+use crate::components::{self as ui, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::state::AppState;
 use crate::theme;

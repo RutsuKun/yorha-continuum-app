@@ -1,4 +1,4 @@
-use crate::components::ui;
+use crate::components as ui;
 use crate::hot_bridge::UiCallback;
 use crate::state::AppState;
 use crate::theme;

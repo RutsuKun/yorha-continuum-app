@@ -35,7 +35,7 @@ mod inner {
         LocalStateHandle, RtVal, UiBackend,
     };
 
-    use crate::components::ui::{
+    use crate::components::{
         cover_image_skeleton, nested_scroll_box, nier_button, nier_chip, render_markdown,
         role_badges, section_card, section_card_with_action, swipeable_toast, vertical_scrollbar,
         vertical_scrollbar_light, ButtonVariant, ScrollTrackExt,

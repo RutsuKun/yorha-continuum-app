@@ -6,7 +6,7 @@ use crate::components::modals::render_modals;
 use crate::components::settings::render_settings;
 use crate::components::top_navigation::render_top_navigation;
 use crate::components::troubleshooting::render_troubleshooting;
-use crate::components::ui::{self, background_image_skeleton, ScrollTrackExt};
+use crate::components::{self as ui, background_image_skeleton, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::screens::splash::open_splash_window;
 use crate::state::{AppState, CachedImageState};

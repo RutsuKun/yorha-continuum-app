@@ -1,5 +1,5 @@
 use crate::assets::{apply_window_icon, restore_and_focus_window};
-use crate::components::ui::{self, ScrollTrackExt};
+use crate::components::{self as ui, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
 use crate::screens::main_screen::{open_main_window, resolve_saved_display};
 use crate::state::AppState;

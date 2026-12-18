@@ -1,5 +1,5 @@
 use crate::components::pvp::{render_pvp_leaderboard, render_pvp_matches, render_pvp_stats};
-use crate::components::ui::{self, ButtonVariant};
+use crate::components::{self as ui, ButtonVariant};
 use crate::hot_bridge::UiCallback;
 use crate::state::{
     launcher_release_cache_key, mod_release_cache_key, AppState, ModActionKind,
