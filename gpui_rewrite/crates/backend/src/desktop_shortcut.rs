@@ -24,6 +24,9 @@ pub fn create_desktop_shortcut(mod_id: &str, shortcut_name: &str) -> Result<Stri
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+
         let lnk_path = desktop_dir()?.join(format!("{safe_name}.lnk"));
         let icon_path = find_nams_icon_windows().unwrap_or_else(|| exe_path.clone());
         let ps_script = format!(
@@ -40,7 +43,15 @@ pub fn create_desktop_shortcut(mod_id: &str, shortcut_name: &str) -> Result<Stri
         );
 
         let status = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &ps_script,
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
             .status()?;
         if !status.success() {
             return Err(anyhow!("Failed to create Windows desktop shortcut"));
