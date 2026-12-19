@@ -2,33 +2,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use parking_lot::Mutex;
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 #[cfg(not(target_os = "windows"))]
-use sysinfo::UpdateKind;
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 const MONITORED_PROCESSES: &[&str] = &["nams.exe"];
 
 pub fn is_game_opened() -> bool {
-    let mut sys = System::new();
-
     #[cfg(target_os = "windows")]
     {
-        sys.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::nothing(),
-        );
-        for proc in sys.processes().values() {
-            let name = proc.name().to_string_lossy().to_ascii_lowercase();
-            if MONITORED_PROCESSES.iter().any(|target| name == *target) {
-                return true;
-            }
-        }
-        false
+        crate::platform::is_any_windows_process_running(MONITORED_PROCESSES)
     }
 
     #[cfg(not(target_os = "windows"))]
     {
+        let mut sys = System::new();
         sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,

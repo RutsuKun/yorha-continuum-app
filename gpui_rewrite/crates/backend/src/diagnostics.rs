@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "windows"))]
 use sysinfo::System;
 use yc_shared::{
     current_release_profile, redact_launcher_args, AppConfig, ManifestCatalog, WineRuntimeInfo,
@@ -664,12 +665,24 @@ fn check_dir_writable(dir: &Path) -> bool {
 }
 
 fn is_steam_running() -> bool {
-    let mut sys = System::new();
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    sys.processes().values().any(|p| {
-        let name = p.name().to_string_lossy().to_ascii_lowercase();
-        name == "steam.exe" || name == "steam" || name == "steam_osx"
-    })
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::is_any_windows_process_running(&["steam.exe"])
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(
+            sysinfo::ProcessesToUpdate::All,
+            true,
+            sysinfo::ProcessRefreshKind::nothing(),
+        );
+        sys.processes().values().any(|p| {
+            let name = p.name().to_string_lossy().to_ascii_lowercase();
+            name == "steam.exe" || name == "steam" || name == "steam_osx"
+        })
+    }
 }
 
 pub fn dir_size_bytes(path: &Path) -> u64 {

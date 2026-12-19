@@ -810,12 +810,14 @@ async function buildWindows({
     }
 
     if (isNexus) {
-      // Portable directory + zip with bundled nexus-mods/
+      // Portable directory + zip with bundled resources/nexus-mods/
       const stageDir = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}`);
       await fsp.rm(stageDir, { recursive: true, force: true });
-      await fsp.mkdir(stageDir, { recursive: true });
+      await fsp.mkdir(path.join(stageDir, "resources"), { recursive: true });
       await fsp.copyFile(exeSrc, path.join(stageDir, `${profile.productName}.exe`));
-      await fsp.cp(nexusModsDir, path.join(stageDir, "nexus-mods"), { recursive: true });
+      await fsp.cp(nexusModsDir, path.join(stageDir, "resources", "nexus-mods"), {
+        recursive: true,
+      });
 
       const zipPath = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}.zip`);
       await fsp.rm(zipPath, { force: true });
@@ -1306,7 +1308,10 @@ StartupWMClass=${profile.appId}
         await fsp.copyFile(iconPng, path.join(bundleDir, `${profile.appId}.png`));
       }
       if (isNexus) {
-        await fsp.cp(nexusModsDir, path.join(bundleDir, "nexus-mods"), { recursive: true });
+        await fsp.mkdir(path.join(bundleDir, "resources"), { recursive: true });
+        await fsp.cp(nexusModsDir, path.join(bundleDir, "resources", "nexus-mods"), {
+          recursive: true,
+        });
       }
 
       tarGzPath = path.join(outDir, `${bundleName}.tar.gz`);
