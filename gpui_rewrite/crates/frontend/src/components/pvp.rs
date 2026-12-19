@@ -232,21 +232,14 @@ pub enum PvpAction {
 // -----------------------------------------------------------------------------
 
 fn format_unix_timestamp(ts: Option<i64>) -> String {
-    let Some(secs) = ts.filter(|&v| v > 0) else {
-        return "—".to_string();
-    };
-    let Some(utc) = chrono::DateTime::from_timestamp(secs, 0) else {
-        return "—".to_string();
-    };
-    utc.with_timezone(&chrono::Local)
-        .format("%b %d, %Y, %I:%M %p")
-        .to_string()
+    i18n::format_timestamp(ts)
 }
 
 fn format_mode_label(mode: &str) -> String {
+    let t = i18n::tr();
     match mode.to_ascii_lowercase().as_str() {
-        "duel" => "Duel".to_string(),
-        "battle_royale" | "battleroyale" => "Battle Royale".to_string(),
+        "duel" => t.pvp_duel.to_string(),
+        "battle_royale" | "battleroyale" => t.pvp_battle_royale.to_string(),
         _ => mode.to_string(),
     }
 }
@@ -255,27 +248,41 @@ fn format_duration(duration_secs: Option<i64>) -> String {
     let Some(total) = duration_secs.filter(|&v| v >= 0) else {
         return "—".to_string();
     };
+    let t = i18n::tr();
     let hours = total / 3600;
     let minutes = (total % 3600) / 60;
     let seconds = total % 60;
     if hours > 0 {
-        format!("{hours}h {minutes}m {seconds}s")
+        format!(
+            "{hours}{} {minutes}{} {seconds}{}",
+            t.pvp_unit_hour, t.pvp_unit_min, t.pvp_unit_sec
+        )
     } else if minutes > 0 {
-        format!("{minutes}m {seconds}s")
+        format!("{minutes}{} {seconds}{}", t.pvp_unit_min, t.pvp_unit_sec)
     } else {
-        format!("{seconds}s")
+        format!("{seconds}{}", t.pvp_unit_sec)
     }
 }
 
 fn format_outcome_label(outcome: &str, placement: Option<i32>) -> String {
-    let mut chars = outcome.chars();
-    let normalized = match chars.next() {
-        Some(first) => format!(
-            "{}{}",
-            first.to_uppercase(),
-            chars.as_str().to_lowercase()
-        ),
-        None => "—".to_string(),
+    let t = i18n::tr();
+    let normalized = match outcome.trim().to_ascii_lowercase().as_str() {
+        "win" | "won" => t.pvp_outcome_win.to_string(),
+        "loss" | "lost" => t.pvp_outcome_loss.to_string(),
+        "draw" | "tie" => t.pvp_outcome_draw.to_string(),
+        "forfeit" => t.pvp_outcome_forfeit.to_string(),
+        "cancelled" | "canceled" => t.pvp_outcome_cancelled.to_string(),
+        _ => {
+            let mut chars = outcome.chars();
+            match chars.next() {
+                Some(first) => format!(
+                    "{}{}",
+                    first.to_uppercase(),
+                    chars.as_str().to_lowercase()
+                ),
+                None => "—".to_string(),
+            }
+        }
     };
     match placement {
         Some(p) => format!("{normalized} (#{p})"),
@@ -817,7 +824,7 @@ pub fn render_pvp_leaderboard(
                             .name
                             .clone()
                             .or_else(|| entry.user.username.clone())
-                            .unwrap_or_else(|| "Unknown".to_string());
+                            .unwrap_or_else(|| i18n::tr().pvp_unknown_player.to_string());
                         let sub_username = entry
                             .user
                             .username
@@ -957,7 +964,9 @@ pub fn render_pvp_matches(
                                     .iter()
                                     .find(|s| s.id == sid)
                                     .map(|s| s.name.clone())
-                                    .unwrap_or_else(|| format!("Season #{sid}"))
+                                    .unwrap_or_else(|| {
+                                        format!("{} #{sid}", i18n::tr().pvp_season_prefix)
+                                    })
                             })
                             .unwrap_or_else(|| "—".to_string());
 
@@ -1489,8 +1498,11 @@ fn render_search_popover(
                             .text_xs()
                             .text_color(rgba(0x4e4b42bf))
                             .child(format!(
-                                "Page {} / {} ({})",
-                                props.page, total_pages, props.total_count
+                                "{} {} / {} ({})",
+                                i18n::tr().pvp_page,
+                                props.page,
+                                total_pages,
+                                props.total_count
                             ))
                             .child(
                                 div()
@@ -1743,7 +1755,7 @@ fn render_pvp_filters(
 
             if season.is_active {
                 label_wrap = label_wrap.child(ui::nier_chip(
-                    "Active",
+                    i18n::tr().modal_active,
                     theme::success_bg(),
                     theme::white(),
                 ));
@@ -1856,7 +1868,7 @@ fn render_pvp_pagination(
         .gap_3()
         .text_xs()
         .text_color(rgba(0xcdc8b0bf))
-        .child(format!("Showing {start_item}–{end_item} of {total_count}"));
+        .child(i18n::format_showing(start_item, end_item, total_count));
 
     if total_pages > 1 {
         let has_prev = props.has_previous_page && !props.is_loading;
@@ -2017,6 +2029,7 @@ fn render_rank_badge(rank: i32) -> gpui::Div {
 }
 
 fn render_record_inline(wins: i32, losses: i32, draws: i32) -> gpui::Div {
+    let t = i18n::tr();
     div()
         .flex()
         .items_center()
@@ -2025,21 +2038,21 @@ fn render_record_inline(wins: i32, losses: i32, draws: i32) -> gpui::Div {
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::emerald_text())
-                .child(format!("{wins}W")),
+                .child(format!("{wins}{}", t.pvp_abbr_win)),
         )
         .child(div().px(px(4.0)).text_color(rgba(0xcdc8b073)).child("/"))
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::rose_text())
-                .child(format!("{losses}L")),
+                .child(format!("{losses}{}", t.pvp_abbr_loss)),
         )
         .child(div().px(px(4.0)).text_color(rgba(0xcdc8b073)).child("/"))
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgba(0xcdc8b0cc))
-                .child(format!("{draws}D")),
+                .child(format!("{draws}{}", t.pvp_abbr_draw)),
         )
 }
 
@@ -2127,7 +2140,7 @@ fn mode_stats_card(
             .text_xs()
             .font_weight(FontWeight::BOLD)
             .text_color(theme::nier_light())
-            .child(format!("Rank #{r}")),
+            .child(format!("{} #{r}", i18n::tr().pvp_rank)),
         None => div()
             .px_2()
             .py(px(2.0))
@@ -2178,9 +2191,9 @@ fn mode_stats_card(
                     .w_full()
                     .flex()
                     .gap_3()
-                    .child(mini_stat("RATING", &m.rating_text))
-                    .child(mini_stat("WIN RATE", &m.win_rate_text))
-                    .child(mini_stat("GAMES", &games_str)),
+                    .child(mini_stat(i18n::tr().pvp_col_rating, &m.rating_text))
+                    .child(mini_stat(i18n::tr().pvp_col_win_rate, &m.win_rate_text))
+                    .child(mini_stat(i18n::tr().pvp_stat_games, &games_str)),
             )
             .child(
                 div()
@@ -2232,7 +2245,11 @@ fn mode_stats_card(
                                     .child(
                                         div()
                                             .text_color(rgba(0xcdc8b08c))
-                                            .child(format!("(best {})", m.best_streak)),
+                                            .child(format!(
+                                                "({} {})",
+                                                i18n::tr().pvp_best_prefix,
+                                                m.best_streak
+                                            )),
                                     ),
                             ),
                     )
@@ -2356,7 +2373,12 @@ pub fn render_pvp_leaderboard_view(
                         .child(err.clone()),
                 )
                 .child(
-                    ui::nier_button("lb-retry", "Retry", ButtonVariant::Light, false)
+                    ui::nier_button(
+                        "lb-retry",
+                        i18n::tr().mod_retry,
+                        ButtonVariant::Light,
+                        false,
+                    )
                         .py(px(6.0))
                         .px_4()
                         .text_xs()
@@ -2384,11 +2406,11 @@ pub fn render_pvp_leaderboard_view(
                 .items_center()
                 .gap_3()
                 .child(div().w(px(48.0)).flex().justify_center().child("#"))
-                .child(div().flex_1().min_w(px(180.0)).child(i18n::tr().pvp_col_player))
+                .child(div().flex_1().min_w(px(166.0)).child(i18n::tr().pvp_col_player))
                 .child(div().w(px(62.0)).flex().justify_end().child(i18n::tr().pvp_col_rating))
-                .child(div().w(px(136.0)).flex().justify_end().child("W / L / D"))
+                .child(div().w(px(136.0)).flex().justify_end().child(i18n::tr().pvp_col_wld))
                 .child(div().w(px(66.0)).flex().justify_end().child(i18n::tr().pvp_col_win_rate))
-                .child(div().w(px(78.0)).flex().justify_end().child(i18n::tr().pvp_col_streak))
+                .child(div().w(px(92.0)).flex().justify_end().child(i18n::tr().pvp_col_streak))
                 .child(div().w(px(148.0)).flex().justify_end().child(i18n::tr().pvp_col_last_played))
                 .child(div().w(px(66.0)).flex().justify_end().child(i18n::tr().pvp_col_actions)),
         );
@@ -2529,7 +2551,7 @@ pub fn render_pvp_leaderboard_view(
                         .child(
                             div()
                                 .flex_1()
-                                .min_w(px(180.0))
+                                .min_w(px(166.0))
                                 .flex()
                                 .items_center()
                                 .gap(px(10.0))
@@ -2564,7 +2586,7 @@ pub fn render_pvp_leaderboard_view(
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::emerald_text())
-                                        .child(format!("{}W", entry.wins)),
+                                        .child(format!("{}{}", entry.wins, i18n::tr().pvp_abbr_win)),
                                 )
                                 .child(
                                     div()
@@ -2576,7 +2598,11 @@ pub fn render_pvp_leaderboard_view(
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::rose_text())
-                                        .child(format!("{}L", entry.losses)),
+                                        .child(format!(
+                                            "{}{}",
+                                            entry.losses,
+                                            i18n::tr().pvp_abbr_loss
+                                        )),
                                 )
                                 .child(
                                     div()
@@ -2588,7 +2614,11 @@ pub fn render_pvp_leaderboard_view(
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgba(0xcdc8b0bf))
-                                        .child(format!("{}D", entry.draws)),
+                                        .child(format!(
+                                            "{}{}",
+                                            entry.draws,
+                                            i18n::tr().pvp_abbr_draw
+                                        )),
                                 )
                                 .child(
                                     div()
@@ -2611,7 +2641,7 @@ pub fn render_pvp_leaderboard_view(
                         // Streak column
                         .child(
                             div()
-                                .w(px(78.0))
+                                .w(px(92.0))
                                 .flex()
                                 .items_center()
                                 .justify_end()
@@ -2626,7 +2656,11 @@ pub fn render_pvp_leaderboard_view(
                                 .child(
                                     div()
                                         .text_color(rgba(0xcdc8b08c))
-                                        .child(format!("(best {})", entry.best_streak)),
+                                        .child(format!(
+                                            "({} {})",
+                                            i18n::tr().pvp_best_prefix,
+                                            entry.best_streak
+                                        )),
                                 ),
                         )
                         // Last Played column
@@ -2935,9 +2969,9 @@ pub fn render_pvp_matches_view(
                 .gap_3()
                 .child(div().w(px(96.0)).child(i18n::tr().pvp_col_mode))
                 .child(div().w(px(90.0)).child(i18n::tr().pvp_col_season))
-                .child(div().w(px(88.0)).child(i18n::tr().pvp_col_outcome))
+                .child(div().w(px(108.0)).child(i18n::tr().pvp_col_outcome))
                 .child(div().w(px(124.0)).flex().justify_end().child(i18n::tr().pvp_col_rating))
-                .child(div().flex_1().min_w(px(200.0)).child(i18n::tr().pvp_col_players))
+                .child(div().flex_1().min_w(px(180.0)).child(i18n::tr().pvp_col_players))
                 .child(div().w(px(72.0)).flex().justify_end().child(i18n::tr().pvp_col_duration))
                 .child(div().w(px(148.0)).flex().justify_end().child(i18n::tr().pvp_col_date)),
         );
@@ -3085,7 +3119,7 @@ pub fn render_pvp_matches_view(
                         // Outcome
                         .child(
                             div()
-                                .w(px(88.0))
+                                .w(px(108.0))
                                 .flex()
                                 .items_center()
                                 .child(render_outcome_chip(
@@ -3128,7 +3162,7 @@ pub fn render_pvp_matches_view(
                                 ),
                         )
                         // Players
-                        .child(div().flex_1().min_w(px(200.0)).child(players_wrap))
+                        .child(div().flex_1().min_w(px(180.0)).child(players_wrap))
                         // Duration
                         .child(
                             div()
@@ -3544,13 +3578,13 @@ pub fn render_pvp_stats_view(
             .flex()
             .gap_4()
             .child(mode_stats_card(
-                "Duel",
+                i18n::tr().pvp_duel,
                 "icons/swords.svg",
                 i18n::tr().pvp_no_duel_matches,
                 &stats.duel,
             ))
             .child(mode_stats_card(
-                "Battle Royale",
+                i18n::tr().pvp_battle_royale,
                 "icons/users.svg",
                 i18n::tr().pvp_no_br_matches,
                 &stats.battle_royale,

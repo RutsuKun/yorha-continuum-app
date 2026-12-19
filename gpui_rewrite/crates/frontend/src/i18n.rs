@@ -476,6 +476,24 @@ pub struct Strings {
     pub pvp_unified_elo: &'static str,
     pub pvp_matches: &'static str,
     pub pvp_best_streak: &'static str,
+    pub pvp_col_wld: &'static str,
+    pub pvp_abbr_win: &'static str,
+    pub pvp_abbr_loss: &'static str,
+    pub pvp_abbr_draw: &'static str,
+    pub pvp_outcome_win: &'static str,
+    pub pvp_outcome_loss: &'static str,
+    pub pvp_outcome_draw: &'static str,
+    pub pvp_outcome_forfeit: &'static str,
+    pub pvp_outcome_cancelled: &'static str,
+    pub pvp_stat_games: &'static str,
+    pub pvp_rank: &'static str,
+    pub pvp_best_prefix: &'static str,
+    pub pvp_page: &'static str,
+    pub pvp_season_prefix: &'static str,
+    pub pvp_unknown_player: &'static str,
+    pub pvp_unit_hour: &'static str,
+    pub pvp_unit_min: &'static str,
+    pub pvp_unit_sec: &'static str,
 }
 
 const EN: Strings = Strings {
@@ -734,6 +752,24 @@ const EN: Strings = Strings {
     pvp_unified_elo: "Unified Elo rating",
     pvp_matches: "MATCHES",
     pvp_best_streak: "BEST STREAK",
+    pvp_col_wld: "W / L / D",
+    pvp_abbr_win: "W",
+    pvp_abbr_loss: "L",
+    pvp_abbr_draw: "D",
+    pvp_outcome_win: "Win",
+    pvp_outcome_loss: "Loss",
+    pvp_outcome_draw: "Draw",
+    pvp_outcome_forfeit: "Forfeit",
+    pvp_outcome_cancelled: "Cancelled",
+    pvp_stat_games: "GAMES",
+    pvp_rank: "Rank",
+    pvp_best_prefix: "best",
+    pvp_page: "Page",
+    pvp_season_prefix: "Season",
+    pvp_unknown_player: "Unknown",
+    pvp_unit_hour: "h",
+    pvp_unit_min: "m",
+    pvp_unit_sec: "s",
 };
 
 const DE: Strings = Strings {
@@ -992,6 +1028,24 @@ const DE: Strings = Strings {
     pvp_unified_elo: "Einheitliche Elo-Wertung",
     pvp_matches: "SPIELE",
     pvp_best_streak: "BESTE SERIE",
+    pvp_col_wld: "S / N / U",
+    pvp_abbr_win: "S",
+    pvp_abbr_loss: "N",
+    pvp_abbr_draw: "U",
+    pvp_outcome_win: "Sieg",
+    pvp_outcome_loss: "Niederlage",
+    pvp_outcome_draw: "Unentschieden",
+    pvp_outcome_forfeit: "Aufgabe",
+    pvp_outcome_cancelled: "Abgebrochen",
+    pvp_stat_games: "SPIELE",
+    pvp_rank: "Rang",
+    pvp_best_prefix: "Beste",
+    pvp_page: "Seite",
+    pvp_season_prefix: "Saison",
+    pvp_unknown_player: "Unbekannt",
+    pvp_unit_hour: "h",
+    pvp_unit_min: "m",
+    pvp_unit_sec: "s",
 };
 
 const TH: Strings = Strings {
@@ -1250,6 +1304,24 @@ const TH: Strings = Strings {
     pvp_unified_elo: "คะแนน Elo รวม",
     pvp_matches: "แมตช์",
     pvp_best_streak: "สถิติชนะต่อเนื่องสูงสุด",
+    pvp_col_wld: "ช / พ / ส",
+    pvp_abbr_win: "ช",
+    pvp_abbr_loss: "พ",
+    pvp_abbr_draw: "ส",
+    pvp_outcome_win: "ชนะ",
+    pvp_outcome_loss: "แพ้",
+    pvp_outcome_draw: "เสมอ",
+    pvp_outcome_forfeit: "ยอมแพ้",
+    pvp_outcome_cancelled: "ยกเลิก",
+    pvp_stat_games: "เกม",
+    pvp_rank: "อันดับ",
+    pvp_best_prefix: "สูงสุด",
+    pvp_page: "หน้า",
+    pvp_season_prefix: "ซีซัน",
+    pvp_unknown_player: "ไม่ทราบชื่อ",
+    pvp_unit_hour: "ชม.",
+    pvp_unit_min: "น.",
+    pvp_unit_sec: "วิ",
 };
 
 const ZH_CN: Strings = Strings {
@@ -1508,6 +1580,24 @@ const ZH_CN: Strings = Strings {
     pvp_unified_elo: "统一 Elo 评分",
     pvp_matches: "比赛",
     pvp_best_streak: "最高连胜",
+    pvp_col_wld: "胜 / 负 / 平",
+    pvp_abbr_win: "胜",
+    pvp_abbr_loss: "负",
+    pvp_abbr_draw: "平",
+    pvp_outcome_win: "胜",
+    pvp_outcome_loss: "负",
+    pvp_outcome_draw: "平",
+    pvp_outcome_forfeit: "弃权",
+    pvp_outcome_cancelled: "已取消",
+    pvp_stat_games: "场次",
+    pvp_rank: "排名",
+    pvp_best_prefix: "最高",
+    pvp_page: "页",
+    pvp_season_prefix: "赛季",
+    pvp_unknown_player: "未知",
+    pvp_unit_hour: "时",
+    pvp_unit_min: "分",
+    pvp_unit_sec: "秒",
 };
 
 const JA: Strings = Strings {
@@ -1766,6 +1856,24 @@ const JA: Strings = Strings {
     pvp_unified_elo: "統合 Elo レート",
     pvp_matches: "試合数",
     pvp_best_streak: "最高連勝",
+    pvp_col_wld: "勝 / 敗 / 分",
+    pvp_abbr_win: "勝",
+    pvp_abbr_loss: "敗",
+    pvp_abbr_draw: "分",
+    pvp_outcome_win: "勝利",
+    pvp_outcome_loss: "敗北",
+    pvp_outcome_draw: "引き分け",
+    pvp_outcome_forfeit: "棄権",
+    pvp_outcome_cancelled: "キャンセル",
+    pvp_stat_games: "試合",
+    pvp_rank: "順位",
+    pvp_best_prefix: "最高",
+    pvp_page: "ページ",
+    pvp_season_prefix: "シーズン",
+    pvp_unknown_player: "不明",
+    pvp_unit_hour: "時間",
+    pvp_unit_min: "分",
+    pvp_unit_sec: "秒",
 };
 
 const PL: Strings = Strings {
@@ -2024,7 +2132,103 @@ const PL: Strings = Strings {
     pvp_unified_elo: "Ujednolicone Elo",
     pvp_matches: "MECZE",
     pvp_best_streak: "NAJLEPSZA SERIA",
+    pvp_col_wld: "W / P / R",
+    pvp_abbr_win: "W",
+    pvp_abbr_loss: "P",
+    pvp_abbr_draw: "R",
+    pvp_outcome_win: "Wygrana",
+    pvp_outcome_loss: "Przegrana",
+    pvp_outcome_draw: "Remis",
+    pvp_outcome_forfeit: "Poddanie",
+    pvp_outcome_cancelled: "Anulowany",
+    pvp_stat_games: "GRY",
+    pvp_rank: "Ranga",
+    pvp_best_prefix: "najl.",
+    pvp_page: "Strona",
+    pvp_season_prefix: "Sezon",
+    pvp_unknown_player: "Nieznany",
+    pvp_unit_hour: "g",
+    pvp_unit_min: "m",
+    pvp_unit_sec: "s",
 };
+
+pub fn format_showing(start: i32, end: i32, total: i32) -> String {
+    match current_locale() {
+        Locale::En => format!("Showing {start}–{end} of {total}"),
+        Locale::De => format!("{start}–{end} von {total} angezeigt"),
+        Locale::Th => format!("แสดง {start}–{end} จาก {total}"),
+        Locale::ZhCn => format!("显示 {start}–{end} / 共 {total} 条"),
+        Locale::Ja => format!("{total} 件中 {start}–{end} 件を表示"),
+        Locale::Pl => format!("Wyświetlanie {start}–{end} z {total}"),
+    }
+}
+
+pub fn format_timestamp(ts: Option<i64>) -> String {
+    let Some(secs) = ts.filter(|&v| v > 0) else {
+        return "—".to_string();
+    };
+    let Some(utc) = chrono::DateTime::from_timestamp(secs, 0) else {
+        return "—".to_string();
+    };
+    let local = utc.with_timezone(&chrono::Local);
+    format_datetime_for(local, current_locale())
+}
+
+pub fn format_datetime_for<Tz: chrono::TimeZone>(
+    dt: chrono::DateTime<Tz>,
+    locale: Locale,
+) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::{Datelike, Timelike};
+    let year = dt.year();
+    let month_idx = (dt.month0() as usize).min(11);
+    let day = dt.day();
+    let hour = dt.hour();
+    let minute = dt.minute();
+
+    match locale {
+        Locale::En => {
+            const MONTHS: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            let (hour12, period) = match hour {
+                0 => (12, "AM"),
+                1..=11 => (hour, "AM"),
+                12 => (12, "PM"),
+                _ => (hour - 12, "PM"),
+            };
+            format!(
+                "{} {day:02}, {year}, {hour12:02}:{minute:02} {period}",
+                MONTHS[month_idx]
+            )
+        }
+        Locale::De => {
+            const MONTHS: [&str; 12] = [
+                "Jan.", "Feb.", "Mär.", "Apr.", "Mai", "Jun.", "Jul.", "Aug.", "Sep.", "Okt.",
+                "Nov.", "Dez.",
+            ];
+            format!("{day}. {} {year}, {hour:02}:{minute:02}", MONTHS[month_idx])
+        }
+        Locale::Th => {
+            const MONTHS: [&str; 12] = [
+                "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.",
+                "พ.ย.", "ธ.ค.",
+            ];
+            format!("{day} {} {year}, {hour:02}:{minute:02}", MONTHS[month_idx])
+        }
+        Locale::ZhCn | Locale::Ja => {
+            format!("{year}年{}月{day}日 {hour:02}:{minute:02}", month_idx + 1)
+        }
+        Locale::Pl => {
+            const MONTHS: [&str; 12] = [
+                "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru",
+            ];
+            format!("{day} {} {year}, {hour:02}:{minute:02}", MONTHS[month_idx])
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -2048,5 +2252,29 @@ mod tests {
         let choices = language_choices();
         let codes: Vec<&str> = choices.iter().map(|c| c.code).collect();
         assert_eq!(codes, vec!["system", "en", "de", "th", "zh-CN", "ja", "pl"]);
+    }
+
+    #[test]
+    fn formats_timestamps_per_locale() {
+        let dt = chrono::DateTime::from_timestamp(1_797_716_100, 0).unwrap();
+        // 2026-12-19 21:35:00 UTC
+        assert_eq!(format_datetime_for(dt, Locale::En), "Dec 19, 2026, 09:35 PM");
+        assert_eq!(format_datetime_for(dt, Locale::De), "19. Dez. 2026, 21:35");
+        assert_eq!(format_datetime_for(dt, Locale::Th), "19 ธ.ค. 2026, 21:35");
+        assert_eq!(format_datetime_for(dt, Locale::ZhCn), "2026年12月19日 21:35");
+        assert_eq!(format_datetime_for(dt, Locale::Ja), "2026年12月19日 21:35");
+        assert_eq!(format_datetime_for(dt, Locale::Pl), "19 gru 2026, 21:35");
+    }
+
+    #[test]
+    fn polish_wld_and_outcomes_match_expected() {
+        let pl = strings_for(Locale::Pl);
+        assert_eq!(pl.pvp_col_wld, "W / P / R");
+        assert_eq!(pl.pvp_abbr_win, "W");
+        assert_eq!(pl.pvp_abbr_loss, "P");
+        assert_eq!(pl.pvp_abbr_draw, "R");
+        assert_eq!(pl.pvp_outcome_win, "Wygrana");
+        assert_eq!(pl.pvp_outcome_loss, "Przegrana");
+        assert_eq!(pl.pvp_outcome_draw, "Remis");
     }
 }
