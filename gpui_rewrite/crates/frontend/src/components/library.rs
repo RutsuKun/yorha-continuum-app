@@ -337,7 +337,6 @@ fn render_library_card(
     let cover = div()
         .w(px(160.0))
         .h_full()
-        .min_h(px(180.0))
         .flex_shrink_0()
         .rounded_l(px(14.0))
         .overflow_hidden()
@@ -359,14 +358,12 @@ fn render_library_card(
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
                 .font_family(theme::font_nier())
                 .text_size(px(24.0))
                 .font_weight(FontWeight::BOLD)
                 .line_height(px(26.0))
                 .text_color(theme::nier_dark())
-                .child(title),
+                .child(ui::clamped_text(title, 1)),
         )
         .child(
             div()
@@ -386,31 +383,38 @@ fn render_library_card(
         .w_full()
         .min_w_0()
         .overflow_hidden()
-        .line_clamp(3)
         .text_size(px(13.0))
         .line_height(px(17.5))
         .text_color(theme::nier_card_desc())
-        .child(description_text);
+        .child(ui::clamped_text(description_text, 3));
 
-    let mut meta = div().mt(px(8.0)).flex().flex_wrap().items_center().gap(px(6.0));
+    let mut meta = div()
+        .mt(px(6.0))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(6.0));
     if let Some(vname) = variation_name {
         meta = meta.child(
             div()
-                .px(px(8.0))
-                .py(px(2.0))
+                .max_w_full()
+                .overflow_hidden()
+                .px(px(6.0))
+                .py(px(1.0))
                 .rounded_full()
-                .border_2()
+                .border_1()
                 .border_color(theme::nier_dark())
                 .text_color(theme::nier_dark())
-                .text_xs()
+                .text_size(px(11.0))
+                .line_height(px(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .flex()
                 .items_center()
-                .gap(px(4.0))
+                .gap(px(3.0))
                 .child(
                     svg()
                         .path("icons/git-branch.svg")
-                        .size(px(13.0))
+                        .size(px(11.0))
                         .flex_shrink_0()
                         .text_color(theme::nier_dark()),
                 )
@@ -502,7 +506,7 @@ fn render_library_card(
     div()
         .w_full()
         .min_w_0()
-        .min_h(px(180.0))
+        .h(px(180.0))
         .rounded(px(14.0))
         .bg(theme::nier_light())
         .text_color(theme::nier_dark())
@@ -514,6 +518,7 @@ fn render_library_card(
             div()
                 .flex_1()
                 .min_w_0()
+                .h_full()
                 .p(px(14.0))
                 .flex()
                 .flex_col()
@@ -525,6 +530,7 @@ fn render_library_card(
                         .min_w_0()
                         .flex()
                         .flex_col()
+                        .overflow_hidden()
                         .child(heading)
                         .child(description)
                         .child(meta),

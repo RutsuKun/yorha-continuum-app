@@ -283,14 +283,12 @@ fn render_browse_card(
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
                 .font_family(theme::font_nier())
                 .text_size(px(24.0))
                 .font_weight(FontWeight::BOLD)
                 .line_height(px(26.0))
                 .text_color(theme::nier_dark())
-                .child(card_item.name.clone()),
+                .child(ui::clamped_text(card_item.name.clone(), 1)),
         )
         .when(is_installed, |el| {
             el.child(
@@ -322,11 +320,10 @@ fn render_browse_card(
         .w_full()
         .min_w_0()
         .overflow_hidden()
-        .line_clamp(3)
         .text_size(px(13.0))
         .line_height(px(17.5))
         .text_color(theme::nier_card_desc())
-        .child(card_item.description.clone());
+        .child(ui::clamped_text(card_item.description.clone(), 3));
 
     let action_btn = div()
         .id(btn_id)
