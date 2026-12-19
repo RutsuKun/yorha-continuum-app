@@ -7701,6 +7701,82 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 
 [[package]]
+name = "yc-app"
+version = "3.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "embed-resource",
+ "futures",
+ "gpui",
+ "gpui-updater",
+ "gpui-updater-core",
+ "gpui-updater-sparkle",
+ "hot-ui",
+ "image",
+ "raw-window-handle",
+ "reqwest",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "windows-sys 0.59.0",
+ "yc-backend",
+ "yc-bridge",
+ "yc-shared",
+]
+
+[[package]]
+name = "yc-backend"
+version = "3.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "dirs 6.0.0",
+ "futures",
+ "gpui-updater-core",
+ "keyring",
+ "open",
+ "parking_lot",
+ "rand 0.8.8",
+ "reqwest",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo 0.33.1",
+ "tokio",
+ "ureq",
+ "url",
+ "uuid",
+ "yc-shared",
+ "zip",
+]
+
+[[package]]
+name = "yc-bridge"
+version = "3.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel 2.5.0",
+ "open",
+ "parking_lot",
+ "rfd",
+ "tokio",
+ "yc-backend",
+ "yc-shared",
+]
+
+[[package]]
+name = "yc-shared"
+version = "3.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "yeslogic-fontconfig-sys"
 version = "6.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7732,82 +7808,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
-]
-
-[[package]]
-name = "yorha-backend"
-version = "3.0.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "chrono",
- "dirs 6.0.0",
- "futures",
- "gpui-updater-core",
- "keyring",
- "open",
- "parking_lot",
- "rand 0.8.8",
- "reqwest",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sysinfo 0.33.1",
- "tokio",
- "ureq",
- "url",
- "uuid",
- "yorha-shared",
- "zip",
-]
-
-[[package]]
-name = "yorha-bridge"
-version = "3.0.0"
-dependencies = [
- "anyhow",
- "async-channel 2.5.0",
- "open",
- "parking_lot",
- "rfd",
- "tokio",
- "yorha-backend",
- "yorha-shared",
-]
-
-[[package]]
-name = "yorha-continuum"
-version = "3.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "embed-resource",
- "futures",
- "gpui",
- "gpui-updater",
- "gpui-updater-core",
- "gpui-updater-sparkle",
- "hot-ui",
- "image",
- "raw-window-handle",
- "reqwest",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "windows-sys 0.59.0",
- "yorha-backend",
- "yorha-bridge",
- "yorha-shared",
-]
-
-[[package]]
-name = "yorha-shared"
-version = "3.0.0"
-dependencies = [
- "base64 0.22.1",
- "serde",
- "serde_json",
 ]
 
 [[package]]

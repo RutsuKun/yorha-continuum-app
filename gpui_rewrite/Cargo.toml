@@ -13,9 +13,9 @@ edition = "2024"
 
 [workspace.dependencies]
 # Shared crates
-yorha-shared = { path = "crates/shared" }
-yorha-backend = { path = "crates/backend" }
-yorha-bridge = { path = "crates/bridge" }
+yc-shared = { path = "crates/shared" }
+yc-backend = { path = "crates/backend" }
+yc-bridge = { path = "crates/bridge" }
 
 # GPUI & Updater
 gpui = "0.2.2"

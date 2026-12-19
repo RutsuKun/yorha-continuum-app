@@ -9,17 +9,16 @@ static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> =
     LazyLock::new(|| build_blurred_render_image(ASSET_BG_PNG));
 
 pub const FONT_BENGUIAT_BOOK: &[u8] =
-    include_bytes!("../../../../src/renderer/public/ITCBenguiatStdBookCn.otf");
+    include_bytes!("../assets/fonts/ITCBenguiatStdBookCn.otf");
 pub const FONT_BENGUIAT_BOLD: &[u8] =
-    include_bytes!("../../../../src/renderer/public/ITCBenguiatStdBoldCn.otf");
+    include_bytes!("../assets/fonts/ITCBenguiatStdBoldCn.otf");
 pub const FONT_SELAWIK_LIGHT: &[u8] = include_bytes!("../assets/fonts/selawkl.ttf");
 pub const FONT_SELAWIK_SEMILIGHT: &[u8] = include_bytes!("../assets/fonts/selawksl.ttf");
 pub const FONT_SELAWIK_REGULAR: &[u8] = include_bytes!("../assets/fonts/selawk.ttf");
 pub const FONT_SELAWIK_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/selawksb.ttf");
 pub const FONT_SELAWIK_BOLD: &[u8] = include_bytes!("../assets/fonts/selawkb.ttf");
-pub const ASSET_BG_PNG: &[u8] = include_bytes!("../../../../src/renderer/assets/bg.png");
-pub const ASSET_APP_ICON_SVG: &[u8] =
-    include_bytes!("../../../../src/renderer/assets/app-icon.svg");
+pub const ASSET_BG_PNG: &[u8] = include_bytes!("../assets/bg.png");
+pub const ASSET_APP_ICON_SVG: &[u8] = include_bytes!("../assets/app-icon.svg");
 
 // Tabler icons matching the original React app (filled & outline, 24x24 viewBox)
 const ICON_LAYOUT_GRID_FILLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#ffffff"><path d="M9 3a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z"/><path d="M19 3a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z"/><path d="M9 13a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z"/><path d="M19 13a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z"/></svg>"##;

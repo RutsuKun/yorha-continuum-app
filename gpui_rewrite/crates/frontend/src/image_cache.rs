@@ -12,7 +12,7 @@ static CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 fn cache_dir() -> &'static PathBuf {
     CACHE_DIR.get_or_init(|| {
-        let dir = yorha_backend::config_store::cache_dir().join("images");
+        let dir = yc_backend::config_store::cache_dir().join("images");
         let _ = fs::create_dir_all(&dir);
         dir
     })

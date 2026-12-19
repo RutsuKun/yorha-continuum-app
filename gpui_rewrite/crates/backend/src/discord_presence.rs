@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use yorha_shared::DiscordUser;
+use yc_shared::DiscordUser;
 
 pub struct DiscordPresenceService {
     running: Arc<AtomicBool>,

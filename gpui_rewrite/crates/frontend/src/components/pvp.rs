@@ -7,7 +7,7 @@ use gpui::{
     Hsla, KeyDownEvent, MouseButton, ObjectFit, SharedString, SharedUri, Window,
 };
 use hot_ui::{HotAction, HotValue};
-use yorha_shared::{ModeStats, RankedMode, SelectedPvpPlayer};
+use yc_shared::{ModeStats, RankedMode, SelectedPvpPlayer};
 
 // -----------------------------------------------------------------------------
 // Hot-reloadable props & actions

@@ -11,7 +11,7 @@ use gpui::{
 };
 use hot_ui::{HotAction, HotValue};
 use std::time::Duration;
-use yorha_shared::{current_release_profile, LinuxPackageType, UpdateAction, UpdateStatus};
+use yc_shared::{current_release_profile, LinuxPackageType, UpdateAction, UpdateStatus};
 
 const DISCORD_SUPPORT_URL: &str =
     "https://discord.com/channels/1082424815803179089/1269686336416387218";

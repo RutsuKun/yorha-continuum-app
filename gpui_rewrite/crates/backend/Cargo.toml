@@ -1,5 +1,5 @@
 [package]
-name = "yorha-backend"
+name = "yc-backend"
 version.workspace = true
 edition.workspace = true
 
@@ -8,7 +8,7 @@ default = []
 electron-migration = []
 
 [dependencies]
-yorha-shared.workspace = true
+yc-shared.workspace = true
 gpui-updater-core.workspace = true
 tokio.workspace = true
 futures.workspace = true

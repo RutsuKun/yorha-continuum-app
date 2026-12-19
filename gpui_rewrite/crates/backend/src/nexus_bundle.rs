@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use yorha_shared::{is_nexus_mods_build, NexusBundledManifest};
+use yc_shared::{is_nexus_mods_build, NexusBundledManifest};
 
 static CACHED_MANIFEST: OnceLock<Mutex<Option<NexusBundledManifest>>> = OnceLock::new();
 

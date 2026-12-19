@@ -19,11 +19,11 @@ use gpui_updater::AppcastSource;
 #[cfg(not(target_os = "macos"))]
 use gpui_updater::StaticManifestSource;
 use gpui_updater::{EngineConfig, Updater};
-use yorha_backend::platform::is_packaged;
-use yorha_backend::single_instance::SingleInstanceGuard;
-use yorha_backend::updater::{parse_semver_lenient, BackendUpdater};
-use yorha_bridge::{BackendBridge, BackendEvent};
-use yorha_shared::current_release_profile;
+use yc_backend::platform::is_packaged;
+use yc_backend::single_instance::SingleInstanceGuard;
+use yc_backend::updater::{parse_semver_lenient, BackendUpdater};
+use yc_bridge::{BackendBridge, BackendEvent};
+use yc_shared::current_release_profile;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -98,7 +98,7 @@ fn main() {
                             Ok(Some(sparkle)) => return Updater::with_driver(sparkle, cx),
                             Ok(None) => {}
                             Err(err) => {
-                                yorha_backend::logging::log_backend(
+                                yc_backend::logging::log_backend(
                                     "WARN",
                                     "updater",
                                     &format!("SparkleDriver unavailable, falling back to AppcastSource: {err}"),

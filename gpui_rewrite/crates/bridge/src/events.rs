@@ -1,4 +1,4 @@
-use yorha_shared::{
+use yc_shared::{
     AuthUser, DiscordUserWithRoles, DownloadProgress, UpdateInfo, UpdateProgress, UpdateStatus,
 };
 

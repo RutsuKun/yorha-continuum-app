@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
-use yorha_shared::{current_release_profile, AppConfig};
+use yc_shared::{current_release_profile, AppConfig};
 
 static CONFIG_SAVE_LOCK: Mutex<()> = Mutex::new(());
 static SCREEN_STATE_SAVE_LOCK: Mutex<()> = Mutex::new(());

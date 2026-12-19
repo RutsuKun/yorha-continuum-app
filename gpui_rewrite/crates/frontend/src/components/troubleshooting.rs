@@ -7,7 +7,7 @@ use gpui::{
     SharedString, Window,
 };
 use hot_ui::{HotAction, HotValue};
-use yorha_bridge::{DiagnosticLevel, ToastKind};
+use yc_bridge::{DiagnosticLevel, ToastKind};
 
 #[derive(Clone, Debug, HotValue)]
 pub enum FindingSeverity {

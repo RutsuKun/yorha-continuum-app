@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use yorha_shared::{current_channel, current_release_profile};
+use yc_shared::{current_channel, current_release_profile};
 
 /// Windows Credential Manager enforces a 2,560-byte limit per `CRED_TYPE_GENERIC` blob.
 /// Chunking compact JSON bytes into 2,048-byte segments stays safely below the limit on

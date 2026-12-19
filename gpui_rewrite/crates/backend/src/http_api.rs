@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::Url;
-use yorha_shared::{
+use yc_shared::{
     current_release_profile, format_bytes, is_nexus_mods_build, logto_app_id, logto_endpoint,
     AuthFlow, AuthUser, DiscordUserWithRoles, DownloadProgress, LeaderboardPage, ManifestCatalog,
     ManifestRelease, MatchHistoryPage, PlayableModManifest, PlayerStats, ProfileUpdatePayload,

@@ -20,11 +20,11 @@ use gpui::{
 use hot_ui::{HotAction, HotValue};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use yorha_backend::config_store::{
+use yc_backend::config_store::{
     load_screen_state, save_screen_state, DisplayBounds, ScreenState,
 };
-use yorha_bridge::ToastKind;
-use yorha_shared::{current_release_profile, UpdateStatus};
+use yc_bridge::ToastKind;
+use yc_shared::{current_release_profile, UpdateStatus};
 
 const MAIN_WINDOW_WIDTH: f32 = 1050.0;
 const MAIN_WINDOW_HEIGHT: f32 = 550.0;
@@ -262,7 +262,7 @@ pub fn close_main_window_when_saved(
         loop {
             cx.background_executor()
                 .spawn(async {
-                    yorha_backend::config_store::wait_for_pending_config_saves();
+                    yc_backend::config_store::wait_for_pending_config_saves();
                 })
                 .await;
 
@@ -331,7 +331,7 @@ impl Render for MainScreen {
                 loop {
                     cx.background_executor()
                         .spawn(async {
-                            yorha_backend::config_store::wait_for_pending_config_saves();
+                            yc_backend::config_store::wait_for_pending_config_saves();
                         })
                         .await;
 

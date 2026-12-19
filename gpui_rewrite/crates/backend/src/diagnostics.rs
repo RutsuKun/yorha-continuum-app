@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use sysinfo::System;
-use yorha_shared::{
+use yc_shared::{
     current_release_profile, redact_launcher_args, AppConfig, ManifestCatalog, WineRuntimeInfo,
     WineRuntimeSource,
 };

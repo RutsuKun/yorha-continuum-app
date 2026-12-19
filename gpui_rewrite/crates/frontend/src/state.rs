@@ -2,8 +2,8 @@ use gpui::{Context, Entity, FocusHandle, RenderImage, ScrollHandle};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use yorha_bridge::{BackendBridge, BackendEvent, ToastKind, TroubleshootingReport};
-use yorha_shared::{
+use yc_bridge::{BackendBridge, BackendEvent, ToastKind, TroubleshootingReport};
+use yc_shared::{
     build_mod_launcher_args, current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow,
     AuthUser, DiscordUserWithRoles, DownloadProgress, EnvironmentInfo, LeaderboardPage,
     ManifestCatalog, ManifestRelease, MatchHistoryPage, ModLauncherArgsOptions,
@@ -209,7 +209,7 @@ impl AppState {
             is_game_opened: bridge.is_game_opened(),
             is_game_initializing: false,
             is_easter_egg_active: false,
-            initialization_message: yorha_backend::config_store::pending_initialization_message()
+            initialization_message: yc_backend::config_store::pending_initialization_message()
                 .map(str::to_string),
             release_cache: HashMap::new(),
             download_progress: None,
@@ -274,7 +274,7 @@ impl AppState {
                             notes,
                             mandatory: false,
                             package_type: None,
-                            update_action: Some(yorha_shared::UpdateAction::Auto),
+                            update_action: Some(yc_shared::UpdateAction::Auto),
                             store_url: None,
                             store_fallback_url: None,
                             store_name: None,
@@ -345,7 +345,7 @@ impl AppState {
                         }
                     }
                     Err(err) => {
-                        yorha_backend::logging::log_backend(
+                        yc_backend::logging::log_backend(
                             "ERROR",
                             "config",
                             &format!("Failed to initialize/load config: {err}"),
@@ -398,7 +398,7 @@ impl AppState {
                         }
                     }
                     Err(err) => {
-                        yorha_backend::logging::log_backend(
+                        yc_backend::logging::log_backend(
                             "ERROR",
                             "manifests",
                             &format!("Failed to load manifests: {err}"),
@@ -598,7 +598,7 @@ impl AppState {
     }
 
     pub fn has_pending_config_save(&self) -> bool {
-        !self.config_init_finished || yorha_backend::config_store::has_pending_config_save()
+        !self.config_init_finished || yc_backend::config_store::has_pending_config_save()
     }
 
     pub fn save_config(&self) {

@@ -1,5 +1,5 @@
 use gpui::{rgba, Hsla};
-use yorha_shared::current_release_profile;
+use yc_shared::current_release_profile;
 
 /// Exact NieR:Automata YoRHa palette matching `src/renderer/styles/variables.css`
 pub fn nier_dark() -> Hsla {

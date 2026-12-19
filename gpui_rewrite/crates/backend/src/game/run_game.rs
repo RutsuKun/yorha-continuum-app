@@ -10,9 +10,9 @@ use anyhow::{anyhow, Result};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use yorha_shared::redact_launcher_args;
+use yc_shared::redact_launcher_args;
 #[cfg(not(target_os = "windows"))]
-use yorha_shared::WineRuntimeSource;
+use yc_shared::WineRuntimeSource;
 
 pub fn run_game(
     launcher_exe_path: &str,

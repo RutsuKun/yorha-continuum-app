@@ -4,12 +4,12 @@ use async_channel::Sender;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use yorha_backend::config_store::{downloads_dir, plugins_dir, save_config};
-use yorha_backend::http_api::{extract_zip_safe, user_facing_download_error, HttpApiClient};
-use yorha_backend::logging::log_backend;
-use yorha_backend::nexus_bundle::{get_nexus_bundled_manifest, install_nexus_bundled_file};
-use yorha_backend::platform::app_data_dir;
-use yorha_shared::{
+use yc_backend::config_store::{downloads_dir, plugins_dir, save_config};
+use yc_backend::http_api::{extract_zip_safe, user_facing_download_error, HttpApiClient};
+use yc_backend::logging::log_backend;
+use yc_backend::nexus_bundle::{get_nexus_bundled_manifest, install_nexus_bundled_file};
+use yc_backend::platform::app_data_dir;
+use yc_shared::{
     is_nexus_mods_build, AppConfig, DownloadProgress, InstalledMod, LauncherManifest,
     ManifestCatalog, ManifestRelease, PlayableModManifest,
 };

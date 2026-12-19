@@ -1,15 +1,15 @@
 [package]
-name = "yorha-bridge"
+name = "yc-bridge"
 version.workspace = true
 edition.workspace = true
 
 [features]
 default = []
-electron-migration = ["yorha-backend/electron-migration"]
+electron-migration = ["yc-backend/electron-migration"]
 
 [dependencies]
-yorha-shared.workspace = true
-yorha-backend.workspace = true
+yc-shared.workspace = true
+yc-backend.workspace = true
 tokio.workspace = true
 async-channel.workspace = true
 anyhow.workspace = true

@@ -7,7 +7,7 @@ use gpui::{
     MouseButton, ObjectFit, SharedString, SharedUri, Window, WindowControlArea,
 };
 use hot_ui::{HotAction, HotValue};
-use yorha_shared::{is_nexus_mods_build, AuthFlow, OsType};
+use yc_shared::{is_nexus_mods_build, AuthFlow, OsType};
 
 #[derive(Clone, Debug, HotValue)]
 pub struct TopNavProps {

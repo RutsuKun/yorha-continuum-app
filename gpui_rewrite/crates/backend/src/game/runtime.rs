@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use yorha_shared::{
+use yc_shared::{
     current_release_profile, WineRuntimeInfo, WineRuntimeSource, WineVerificationResult,
 };
 

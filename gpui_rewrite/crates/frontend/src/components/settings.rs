@@ -4,8 +4,8 @@ use crate::state::AppState;
 use crate::theme;
 use gpui::{div, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, SharedString, Window};
 use hot_ui::{HotAction, HotValue};
-use yorha_bridge::ToastKind;
-use yorha_shared::{
+use yc_bridge::ToastKind;
+use yc_shared::{
     current_platform_slug, current_release_profile, is_nexus_mods_build, PlayableModManifest,
     WineRuntimeSource,
 };

@@ -13,7 +13,7 @@ use gpui::{
 use hot_ui::{HotAction, HotValue};
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::time::Duration;
-use yorha_shared::{ModManifestLink, PlayableModManifest};
+use yc_shared::{ModManifestLink, PlayableModManifest};
 
 #[derive(Clone, Debug, HotValue)]
 pub struct ModLinkItem {

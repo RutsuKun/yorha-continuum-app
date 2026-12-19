@@ -4,7 +4,7 @@
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
 use crate::logging::log_backend;
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
-use yorha_shared::current_channel;
+use yc_shared::current_channel;
 
 /// Known Electron NSIS uninstall registry subkeys for the stable channel & legacy launcher.
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]

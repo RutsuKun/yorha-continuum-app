@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
-use yorha_shared::current_release_profile;
+use yc_shared::current_release_profile;
 
 pub fn parse_launch_mod_arg(args: &[String]) -> Option<String> {
     let mut iter = args.iter().skip(1);

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use sysinfo::System;
-use yorha_shared::{
+use yc_shared::{
     current_platform_slug, current_release_profile, EnvironmentInfo, EnvironmentVersions,
     LinuxPackageType, OsType,
 };

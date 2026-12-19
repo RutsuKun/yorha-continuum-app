@@ -6,28 +6,28 @@ use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::runtime::Runtime;
-use yorha_backend::config_store::{ensure_initialized_and_migrate, load_config, save_config};
-use yorha_backend::desktop_shortcut::{create_desktop_shortcut, delete_desktop_shortcut};
-use yorha_backend::diagnostics::{
+use yc_backend::config_store::{ensure_initialized_and_migrate, load_config, save_config};
+use yc_backend::desktop_shortcut::{create_desktop_shortcut, delete_desktop_shortcut};
+use yc_backend::diagnostics::{
     build_manual_launch_command, clear_cache, collect_diagnostics, current_cache_size_bytes,
     resolve_game_folder, resolve_launcher_folder, resolve_logs_folder, resolve_nams_config_folder,
     save_diagnostics_report_txt, ClearCacheResult, TroubleshootingReport,
 };
-use yorha_backend::discord_presence::DiscordPresenceService;
-use yorha_backend::electron_migration::uninstall_previous_electron_in_background;
-use yorha_backend::game::{
+use yc_backend::discord_presence::DiscordPresenceService;
+use yc_backend::electron_migration::uninstall_previous_electron_in_background;
+use yc_backend::game::{
     detect_game_path_for_wine_runtime, detect_steam_game_path, detect_wine_app_data_path,
     detect_wine_candidates, detect_wine_runtime, is_game_opened, run_game,
     verify_game_in_wine_runtime, GameStatusMonitor,
 };
-use yorha_backend::http_api::{HttpApiClient, StoredAuthSession};
-use yorha_backend::logging::{initialize_logging, log_backend};
-use yorha_backend::nexus_bundle::get_nexus_bundled_manifest;
-use yorha_backend::platform::{
+use yc_backend::http_api::{HttpApiClient, StoredAuthSession};
+use yc_backend::logging::{initialize_logging, log_backend};
+use yc_backend::nexus_bundle::get_nexus_bundled_manifest;
+use yc_backend::platform::{
     app_data_dir, get_environment_info, get_os_type, sync_windows_uninstall_registry_in_background,
 };
-use yorha_backend::updater::{BackendUpdater, UpdaterBackendEvent};
-use yorha_shared::{
+use yc_backend::updater::{BackendUpdater, UpdaterBackendEvent};
+use yc_shared::{
     current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow, DiscordUserWithRoles,
     EnvironmentInfo, LeaderboardPage, ManifestCatalog, ManifestRelease, MatchHistoryPage, OsType,
     PlayableModManifest, PlayerStats, ProfileUpdatePayload, ProfileUpdateResult, RankedMode,
@@ -66,7 +66,7 @@ impl BackendBridge {
     pub fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
-            .thread_name("yorha-backend")
+            .thread_name("yc-backend")
             .build()
             .expect("Failed to create backend Tokio runtime");
 
@@ -266,7 +266,7 @@ impl BackendBridge {
     // ─── Manifests & Mods ───────────────────────────────────────────────────
 
     pub fn load_offline_manifests(&self) -> Result<ManifestCatalog> {
-        yorha_backend::http_api::load_offline_manifests()
+        yc_backend::http_api::load_offline_manifests()
     }
 
     pub async fn fetch_manifests(&self) -> Result<ManifestCatalog> {

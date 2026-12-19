@@ -13,7 +13,7 @@ use semver::Version;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use parking_lot::Mutex;
-use yorha_shared::{
+use yc_shared::{
     current_release_profile, LinuxPackageType, UpdateAction, UpdateInfo, UpdateProgress,
     UpdateStatus,
 };

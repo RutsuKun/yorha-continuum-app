@@ -7,7 +7,7 @@ use gpui::{
     ObjectFit, SharedString, Window,
 };
 use hot_ui::{HotAction, HotValue};
-use yorha_shared::PlayableModManifest;
+use yc_shared::PlayableModManifest;
 
 #[derive(Clone, Debug, HotValue)]
 pub enum LibraryCoverState {

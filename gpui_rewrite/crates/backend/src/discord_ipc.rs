@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use yorha_shared::DiscordUser;
+use yc_shared::DiscordUser;
 
 pub const DISCORD_CLIENT_ID: &str = "1267800792811835446";
 const DISCORD_IPC_ATTEMPTS: usize = 10;
