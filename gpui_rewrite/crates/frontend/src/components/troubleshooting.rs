@@ -1,5 +1,6 @@
 use crate::components as ui;
 use crate::hot_bridge::UiCallback;
+use crate::i18n;
 use crate::state::AppState;
 use crate::theme;
 use gpui::{
@@ -88,12 +89,13 @@ pub fn render_troubleshooting(
             .mods
             .iter()
             .map(|inst| {
+                let locale = crate::i18n::current_locale().code();
                 let name = state
                     .catalog
                     .mods
                     .iter()
                     .find(|m| m.id() == inst.id)
-                    .map(|m| m.name().to_string())
+                    .map(|m| m.localized_name(locale).to_string())
                     .unwrap_or_else(|| inst.id.clone());
                 ManualModOption {
                     id: inst.id.clone(),
@@ -156,7 +158,7 @@ pub fn render_troubleshooting(
                 loading: state.troubleshooting_loading,
                 has_report: false,
                 generated_at: String::new(),
-                game_build_label: "Checking...".to_string(),
+                game_build_label: i18n::tr().troubleshooting_checking.to_string(),
                 game_build_ok: false,
                 steam_files_ok: false,
                 steam_running: false,
@@ -195,7 +197,7 @@ pub fn render_troubleshooting(
                         se.update(cx, |s, cx| {
                             s.push_toast(
                                 ToastKind::Success,
-                                "Diagnostics summary copied to clipboard".to_string(),
+                                i18n::tr().troubleshooting_summary_copied.to_string(),
                                 cx,
                             );
                         });
@@ -215,7 +217,11 @@ pub fn render_troubleshooting(
                                 se.update(cx, |s, cx| {
                                     s.push_toast(
                                         ToastKind::Success,
-                                        format!("Saved {fname} and opened logs folder"),
+                                        format!(
+                                            "{}{fname}{}",
+                                            i18n::tr().toast_diag_saved_prefix,
+                                            i18n::tr().toast_diag_saved_suffix
+                                        ),
                                         cx,
                                     );
                                 });
@@ -224,7 +230,7 @@ pub fn render_troubleshooting(
                                 se.update(cx, |s, cx| {
                                     s.push_toast(
                                         ToastKind::Error,
-                                        format!("Failed to save diagnostics report: {err}"),
+                                        format!("{}: {err}", i18n::tr().toast_diag_save_failed),
                                         cx,
                                     );
                                 });
@@ -245,7 +251,7 @@ pub fn render_troubleshooting(
                         se.update(cx, |s, cx| {
                             s.push_toast(
                                 ToastKind::Success,
-                                "Launch command copied to clipboard".to_string(),
+                                i18n::tr().troubleshooting_cmd_copied.to_string(),
                                 cx,
                             );
                         });
@@ -263,7 +269,7 @@ pub fn render_troubleshooting(
                         se.update(cx, |s, cx| {
                             s.push_toast(
                                 ToastKind::Error,
-                                "Game folder is not configured".to_string(),
+                                i18n::tr().troubleshooting_game_folder_missing.to_string(),
                                 cx,
                             );
                         });
@@ -279,7 +285,7 @@ pub fn render_troubleshooting(
                         se.update(cx, |s, cx| {
                             s.push_toast(
                                 ToastKind::Error,
-                                "Game folder is not configured".to_string(),
+                                i18n::tr().troubleshooting_game_folder_missing.to_string(),
                                 cx,
                             );
                         });
@@ -305,6 +311,7 @@ pub fn render_troubleshooting_view(
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, cx);
+    let t = i18n::tr();
 
     // 1. Game Install Diagnostics (status tiles + findings)
     let status_tiles = div()
@@ -313,43 +320,43 @@ pub fn render_troubleshooting_view(
         .grid_cols(3)
         .gap_2()
         .child(status_tile(
-            "GAME BUILD",
+            t.troubleshooting_game_build,
             &props.game_build_label,
             props.has_report && props.game_build_ok,
             props.has_report && !props.game_build_ok,
         ))
         .child(status_tile(
-            "STEAM FILES",
+            t.troubleshooting_steam_files,
             if !props.has_report {
-                "Checking..."
+                t.troubleshooting_checking
             } else if props.steam_files_ok {
-                "All present"
+                t.troubleshooting_all_present
             } else {
-                "Missing files"
+                t.troubleshooting_missing_files
             },
             props.has_report && props.steam_files_ok,
             props.has_report && !props.steam_files_ok,
         ))
         .child(status_tile(
-            "PERMISSIONS",
+            t.troubleshooting_permissions,
             if !props.has_report {
-                "Checking..."
+                t.troubleshooting_checking
             } else if props.permissions_ok {
-                "Writable"
+                t.troubleshooting_writable
             } else {
-                "Access denied"
+                t.troubleshooting_access_denied
             },
             props.has_report && props.permissions_ok,
             props.has_report && !props.permissions_ok,
         ))
         .child(status_tile(
-            "STEAM CLIENT",
+            t.troubleshooting_steam_client,
             if !props.has_report {
-                "Checking..."
+                t.troubleshooting_checking
             } else if props.steam_running {
-                "Running"
+                t.troubleshooting_running
             } else {
-                "Not running"
+                t.troubleshooting_not_running
             },
             props.has_report && props.steam_running,
             false,
@@ -393,7 +400,7 @@ pub fn render_troubleshooting_view(
                             .flex_shrink_0()
                             .text_color(theme::success_bg()),
                     )
-                    .child("All game install, Steam, and permission checks passed."),
+                    .child(i18n::tr().troubleshooting_all_passed),
             );
         } else {
             let mut findings_list = div().w_full().flex().flex_col().gap_2();
@@ -405,18 +412,22 @@ pub fn render_troubleshooting_view(
     }
 
     let diag_subtitle = if props.has_report {
-        format!("Checked {}", props.generated_at)
+        format!("{} {}", t.troubleshooting_checked, props.generated_at)
     } else {
-        "Scanning...".to_string()
+        t.troubleshooting_scanning.to_string()
     };
     let diag_section = ui::section_card_with_action(
-        "Game Install Diagnostics",
+        t.troubleshooting_game_install_diag,
         "icons/shield.svg",
         diag_subtitle,
         action_pill_btn(
             "ts-refresh-diag",
             "icons/refresh.svg",
-            if props.loading { "Scanning..." } else { "Re-run" },
+            if props.loading {
+                t.troubleshooting_scanning
+            } else {
+                t.troubleshooting_rerun
+            },
             props.loading,
             TroubleshootingAction::RefreshDiagnostics,
             on_action.clone(),
@@ -434,8 +445,8 @@ pub fn render_troubleshooting_view(
         .child(folder_card_btn(
             "ts-open-game",
             "icons/device-gamepad-2.svg",
-            "Game Folder",
-            "Install directory",
+            t.troubleshooting_game_folder,
+            t.troubleshooting_game_folder_sub,
             !props.has_game_path,
             TroubleshootingAction::OpenGameFolder,
             on_action.clone(),
@@ -443,8 +454,8 @@ pub fn render_troubleshooting_view(
         .child(folder_card_btn(
             "ts-open-nams",
             "icons/settings.svg",
-            "NAMS Config",
-            "nams.toml & mods",
+            t.troubleshooting_nams_config,
+            t.troubleshooting_nams_config_sub,
             !props.has_game_path,
             TroubleshootingAction::OpenNamsConfigFolder,
             on_action.clone(),
@@ -452,8 +463,8 @@ pub fn render_troubleshooting_view(
         .child(folder_card_btn(
             "ts-open-logs",
             "icons/terminal-2.svg",
-            "Logs",
-            "Launcher logs",
+            t.troubleshooting_logs,
+            t.troubleshooting_logs_sub,
             false,
             TroubleshootingAction::OpenLogsFolder,
             on_action.clone(),
@@ -461,15 +472,15 @@ pub fn render_troubleshooting_view(
         .child(folder_card_btn(
             "ts-open-launcher",
             "icons/folder-open.svg",
-            "Launcher Folder",
-            "App data & bins",
+            t.troubleshooting_launcher_folder,
+            t.troubleshooting_launcher_folder_sub,
             false,
             TroubleshootingAction::OpenLauncherFolder,
             on_action.clone(),
         ));
 
     let folders_section = ui::section_card(
-        "Quick Folders",
+        t.troubleshooting_quick_folders,
         "icons/folder-open.svg",
         "",
         folders_grid.into_any_element(),
@@ -479,7 +490,7 @@ pub fn render_troubleshooting_view(
     let mut mod_pills = div().w_full().flex().flex_wrap().items_center().gap_2();
     mod_pills = mod_pills.child(select_pill_btn(
         "ts-manual-run-all",
-        "Run all mods",
+        t.settings_run_all_mods,
         props.selected_manual_mod_id.is_none(),
         TroubleshootingAction::SelectManualMod(None),
         on_action.clone(),
@@ -518,19 +529,19 @@ pub fn render_troubleshooting_view(
             .text_color(rgba(0x4e4b42cc))
             .child(match &props.manual_command_error {
                 Some(err) => err.clone(),
-                None => "No launch command available.".to_string(),
+                None => t.troubleshooting_no_cmd.to_string(),
             })
             .into_any_element(),
     };
 
     let manual_section = ui::section_card_with_action(
-        "Manual Launch Command",
+        t.troubleshooting_manual_cmd,
         "icons/terminal-2.svg",
-        "Select a mod or run all",
+        t.troubleshooting_manual_cmd_sub,
         action_pill_btn(
             "ts-copy-manual-cmd",
             "icons/copy.svg",
-            "Copy Command",
+            t.troubleshooting_copy_cmd,
             props.manual_command.is_none(),
             TroubleshootingAction::CopyManualCommand,
             on_action.clone(),
@@ -546,17 +557,17 @@ pub fn render_troubleshooting_view(
             .into_any_element(),
     );
 
-    // 4. Diagnostics Summary (shareable when asking for help)
+    // 4. Diagnostics Summary (shareable when asking for help — report content itself stays untranslated)
     let summary_display = if props.summary_text.is_empty() {
-        "Collecting diagnostics summary...".to_string()
+        t.troubleshooting_collecting_summary.to_string()
     } else {
         props.summary_text.clone()
     };
 
     let summary_section = ui::section_card_with_action(
-        "Diagnostics Summary",
+        t.troubleshooting_summary_title,
         "icons/code.svg",
-        "Share when asking for help (home paths redacted)",
+        t.troubleshooting_summary_sub,
         div()
             .flex()
             .items_center()
@@ -564,7 +575,7 @@ pub fn render_troubleshooting_view(
             .child(action_pill_btn(
                 "ts-save-summary-txt",
                 "icons/arrow-down.svg",
-                "Save .txt",
+                t.troubleshooting_save_txt,
                 !props.has_report,
                 TroubleshootingAction::SaveSummaryTxt,
                 on_action.clone(),
@@ -572,7 +583,7 @@ pub fn render_troubleshooting_view(
             .child(action_pill_btn(
                 "ts-copy-summary",
                 "icons/copy.svg",
-                "Copy Summary",
+                t.troubleshooting_copy_summary,
                 !props.has_report,
                 TroubleshootingAction::CopySummary,
                 on_action.clone(),
@@ -595,13 +606,13 @@ pub fn render_troubleshooting_view(
 
     // 5. Cache
     let cache_section = ui::section_card_with_action(
-        "Cache",
+        t.troubleshooting_cache,
         "icons/trash.svg",
         "",
         action_pill_btn(
             "ts-clear-cache",
             "icons/trash.svg",
-            "Clear Cache",
+            t.troubleshooting_clear_cache,
             false,
             TroubleshootingAction::ClearCache,
             on_action,
@@ -623,13 +634,16 @@ pub fn render_troubleshooting_view(
                             .text_sm()
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme::nier_dark())
-                            .child(format!("Cached downloads & images: {}", props.cache_size_label)),
+                            .child(format!(
+                                "{}: {}",
+                                t.troubleshooting_cached_label, props.cache_size_label
+                            )),
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(rgba(0x4e4b42cc))
-                            .child("Clears cached cover images, release metadata, and temporary downloads."),
+                            .child(i18n::tr().troubleshooting_clear_cache_desc),
                     ),
             )
             .into_any_element(),
@@ -647,7 +661,7 @@ pub fn render_troubleshooting_view(
                 .text_size(px(46.0))
                 .line_height(px(52.0))
                 .text_color(theme::nier_light())
-                .child("Troubleshooting"),
+                .child(i18n::tr().troubleshooting_title),
         )
         .child(diag_section)
         .child(folders_section)

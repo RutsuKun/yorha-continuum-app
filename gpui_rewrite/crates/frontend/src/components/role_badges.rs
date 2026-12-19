@@ -1,3 +1,4 @@
+use crate::i18n;
 use crate::theme;
 use gpui::{div, prelude::*, px, svg, Hsla, Styled};
 
@@ -7,11 +8,12 @@ pub fn role_badges(
     has_moderator: bool,
     dark_variant: bool,
 ) -> gpui::Div {
+    let t = i18n::tr();
     let mut row = div().flex().items_center().gap(px(6.0)).flex_wrap();
     if has_patreon {
         row = row.child(role_badge_pill(
             "icons/crown.svg",
-            "Supporter",
+            t.role_supporter,
             theme::supporter_badge_bg(),
             gpui::rgba(0xfefce8ff).into(),
         ));
@@ -22,12 +24,12 @@ pub fn role_badges(
         } else {
             (theme::nier_light(), theme::nier_dark())
         };
-        row = row.child(role_badge_pill("icons/code.svg", "Developer", bg, fg));
+        row = row.child(role_badge_pill("icons/code.svg", t.role_developer, bg, fg));
     }
     if has_moderator {
         row = row.child(role_badge_pill(
             "icons/shield.svg",
-            "Moderator",
+            t.role_moderator,
             theme::moderator_badge_bg(),
             gpui::rgba(0xecfdf5ff).into(),
         ));

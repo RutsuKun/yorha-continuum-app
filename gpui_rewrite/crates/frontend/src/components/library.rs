@@ -1,5 +1,6 @@
 use crate::components as ui;
 use crate::hot_bridge::{UiCallback, UiSlots};
+use crate::i18n;
 use crate::state::{AppState, CachedImageState};
 use crate::theme;
 use gpui::{
@@ -111,6 +112,7 @@ pub fn render_library(
                 None => LibraryCoverState::None,
             };
 
+            let locale = crate::i18n::current_locale().code();
             let (is_nams, variations) = match manifest {
                 PlayableModManifest::Classic(c) => (
                     false,
@@ -118,7 +120,7 @@ pub fn render_library(
                         .iter()
                         .map(|v| LibraryVariationItem {
                             id: v.id.clone(),
-                            name: v.name.clone(),
+                            name: v.localized_name(locale).to_string(),
                         })
                         .collect(),
                 ),
@@ -127,8 +129,8 @@ pub fn render_library(
 
             catalog_mods.push(LibraryCatalogMod {
                 id: mod_id,
-                name: manifest.name().to_string(),
-                description: manifest.description().to_string(),
+                name: manifest.localized_name(locale).to_string(),
+                description: manifest.localized_description(locale).to_string(),
                 hidden: manifest.hidden(),
                 is_nams,
                 variations,
@@ -173,6 +175,7 @@ pub fn render_library_view(
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, cx);
+    let t = i18n::tr();
 
     let page = div()
         .w_full()
@@ -185,7 +188,7 @@ pub fn render_library_view(
                 .text_size(px(48.0))
                 .line_height(px(54.0))
                 .text_color(theme::nier_light())
-                .child("Library"),
+                .child(t.library_title),
         );
 
     if props.installed_mods.is_empty() {
@@ -212,13 +215,13 @@ pub fn render_library_view(
                             .text_size(px(34.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme::nier_light())
-                            .child("No installed mods"),
+                            .child(t.library_empty_title),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(rgba(0xf5f2e4c7))
-                            .child("Installed mods will appear here."),
+                            .child(t.library_empty_subtitle),
                     )
                     .child(
                         div()
@@ -238,7 +241,7 @@ pub fn render_library_view(
                             .on_click(move |_, window, cx| {
                                 cb.emit(LibraryAction::BrowseMods, window, cx);
                             })
-                            .child("Browse mods"),
+                            .child(t.library_empty_action),
                     ),
             )
             .into_any_element();
@@ -312,7 +315,7 @@ fn render_library_card(
     };
     let description_text = match manifest {
         Some(m) => m.description.clone(),
-        None => "This installed mod is not available in the current manifest list.".to_string(),
+        None => i18n::tr().library_manifest_missing_desc.to_string(),
     };
     let variation_name = resolve_variation_name(manifest, &installed.variation);
     let manifest_missing = manifest.is_none();
@@ -434,7 +437,7 @@ fn render_library_card(
                         .flex_shrink_0()
                         .text_color(theme::white()),
                 )
-                .child("Manifest unavailable"),
+                .child(i18n::tr().library_manifest_unavailable),
         );
     }
 
@@ -463,7 +466,7 @@ fn render_library_card(
                 .flex_shrink_0()
                 .text_color(theme::nier_light()),
         )
-        .child("View");
+        .child(i18n::tr().library_view);
 
     let uninstall_btn = div()
         .id(SharedString::from(format!("lib-uninstall-{mod_id_uninst}")))
@@ -494,7 +497,7 @@ fn render_library_card(
                 .flex_shrink_0()
                 .text_color(theme::nier_light()),
         )
-        .child("Uninstall");
+        .child(i18n::tr().library_uninstall);
 
     div()
         .w_full()

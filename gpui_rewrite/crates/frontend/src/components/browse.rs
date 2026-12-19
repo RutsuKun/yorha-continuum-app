@@ -1,5 +1,6 @@
 use crate::components as ui;
 use crate::hot_bridge::{UiCallback, UiSlots};
+use crate::i18n;
 use crate::state::{AppState, CachedImageState, ManifestsLoadState};
 use crate::theme;
 use gpui::{
@@ -110,10 +111,14 @@ pub fn render_browse(
                 None => BrowseCoverState::None,
             };
 
+            let locale = crate::i18n::current_locale().code();
             let (is_nams, variation_names, required_mods) = match manifest {
                 PlayableModManifest::Classic(c) => (
                     false,
-                    c.variations.iter().map(|v| v.name.clone()).collect(),
+                    c.variations
+                        .iter()
+                        .map(|v| v.localized_name(locale).to_string())
+                        .collect(),
                     Vec::new(),
                 ),
                 PlayableModManifest::Nams(n) => (true, Vec::new(), n.required_mods.clone()),
@@ -121,8 +126,8 @@ pub fn render_browse(
 
             catalog_mods.push(BrowseCatalogMod {
                 mod_id,
-                name: manifest.name().to_string(),
-                description: manifest.description().to_string(),
+                name: manifest.localized_name(locale).to_string(),
+                description: manifest.localized_description(locale).to_string(),
                 hidden: manifest.hidden(),
                 is_nams,
                 variation_names,
@@ -164,6 +169,7 @@ pub fn render_browse_view(
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, cx);
+    let t = i18n::tr();
 
     let mut page = div()
         .w_full()
@@ -176,7 +182,7 @@ pub fn render_browse_view(
                 .text_size(px(48.0))
                 .line_height(px(54.0))
                 .text_color(theme::nier_light())
-                .child("Browse mods"),
+                .child(t.browse_title),
         );
 
     match props.load_state {
@@ -186,7 +192,7 @@ pub fn render_browse_view(
                     div()
                         .text_color(theme::nier_light_muted())
                         .text_sm()
-                        .child("Loading manifests..."),
+                        .child(t.browse_loading),
                 )
                 .into_any_element();
         }
@@ -196,7 +202,7 @@ pub fn render_browse_view(
                     div()
                         .text_color(theme::rose_text())
                         .text_sm()
-                        .child("Failed to load mod manifests. Check your internet connection."),
+                        .child(t.browse_error),
                 )
                 .into_any_element();
         }
@@ -307,7 +313,7 @@ fn render_browse_card(
                             .flex_shrink_0()
                             .text_color(theme::nier_light()),
                     )
-                    .child("Installed"),
+                    .child(i18n::tr().browse_installed_badge),
             )
         });
 
@@ -347,7 +353,11 @@ fn render_browse_card(
                 .flex_shrink_0()
                 .text_color(theme::nier_light()),
         )
-        .child(if is_installed { "Manage" } else { "View" });
+        .child(if is_installed {
+            i18n::tr().browse_manage
+        } else {
+            i18n::tr().browse_view
+        });
 
     div()
         .id(card_id)

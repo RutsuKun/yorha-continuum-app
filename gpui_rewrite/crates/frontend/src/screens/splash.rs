@@ -1,6 +1,7 @@
 use crate::assets::{apply_window_icon, restore_and_focus_window};
 use crate::components::{self as ui, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
+use crate::i18n;
 use crate::screens::main_screen::{open_main_window, resolve_saved_display};
 use crate::state::AppState;
 use crate::theme;
@@ -439,7 +440,7 @@ pub fn render_splash_view(
                 div()
                     .text_base()
                     .text_color(theme::nier_light())
-                    .child("Checking updates"),
+                    .child(i18n::tr().splash_checking_updates),
             );
         }
 
@@ -455,7 +456,7 @@ pub fn render_splash_view(
                     div()
                         .text_base()
                         .text_color(theme::nier_light())
-                        .child("Launching now..."),
+                        .child(i18n::tr().splash_launching_now),
                 );
         }
 
@@ -584,7 +585,7 @@ pub fn render_splash_view(
                     .gap_2()
                     .child(
                         splash_tab_button("splash-exit", true)
-                            .child("Exit")
+                            .child(i18n::tr().splash_exit)
                             .on_click(move |_, window, cx| {
                                 cb_quit.emit(SplashAction::Quit, window, cx);
                             }),
@@ -688,7 +689,7 @@ pub fn render_splash_view(
                                         .on_click(move |_, window, cx| {
                                             cb_sup.emit(SplashAction::OpenDiscordSupport, window, cx);
                                         })
-                                        .child("Discord channel"),
+                                        .child(i18n::tr().splash_discord_channel),
                                 )
                                 .child("."),
                         )
@@ -697,7 +698,7 @@ pub fn render_splash_view(
                                 .flex()
                                 .flex_wrap()
                                 .items_center()
-                                .child("If you do not have access to the channel, ")
+                                .child(i18n::tr().splash_no_access_prefix)
                                 .child(
                                     div()
                                         .id("splash-discord-invite-link")
@@ -707,9 +708,9 @@ pub fn render_splash_view(
                                         .on_click(move |_, window, cx| {
                                             cb_inv.emit(SplashAction::OpenDiscordInvite, window, cx);
                                         })
-                                        .child("there is an invitation"),
+                                        .child(i18n::tr().splash_invitation_link),
                                 )
-                                .child(" to the server."),
+                                .child(i18n::tr().splash_no_access_suffix),
                         ),
                 )
                 .child(ui::vertical_scrollbar_light("splash-error-scroll"));
@@ -736,7 +737,7 @@ pub fn render_splash_view(
                             .font_weight(FontWeight::BOLD)
                             .text_base()
                             .text_color(theme::nier_light())
-                            .child("An error occurred"),
+                            .child(i18n::tr().splash_error_occurred),
                     )
                     .child(error_card)
                     .child(
@@ -747,14 +748,14 @@ pub fn render_splash_view(
                             .mt_4()
                             .child(
                                 splash_tab_button("splash-restart", false)
-                                    .child("Restart Launcher")
+                                    .child(i18n::tr().splash_restart_launcher)
                                     .on_click(move |_, window, cx| {
                                         cb_retry.emit(SplashAction::RetryCheck, window, cx);
                                     }),
                             )
                             .child(
                                 splash_tab_button("splash-exit-error", false)
-                                    .child("Exit Launcher")
+                                    .child(i18n::tr().splash_exit_launcher)
                                     .on_click(move |_, window, cx| {
                                         cb_exit.emit(SplashAction::Quit, window, cx);
                                     }),

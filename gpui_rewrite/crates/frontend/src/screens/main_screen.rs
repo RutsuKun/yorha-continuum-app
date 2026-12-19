@@ -120,9 +120,9 @@ impl MainScreen {
                 s.push_toast(
                     ToastKind::Info,
                     if s.is_easter_egg_active {
-                        "Developer mode enabled".to_string()
+                        crate::i18n::tr().settings_dev_mode_on.to_string()
                     } else {
-                        "Developer mode disabled".to_string()
+                        crate::i18n::tr().settings_dev_mode_off.to_string()
                     },
                     cx,
                 );
@@ -428,6 +428,7 @@ impl Render for MainScreen {
                 })
                 .collect();
             let has_open_overlay_menu = state.show_account_menu
+                || state.show_language_menu
                 || state.show_mod_menu
                 || state.pvp.show_season_dropdown
                 || state.pvp.search_open;
@@ -525,6 +526,7 @@ impl Render for MainScreen {
                 }
                 se.update(cx, |s, cx| {
                     s.show_account_menu = false;
+                    s.show_language_menu = false;
                     s.show_mod_menu = false;
                     s.pvp.show_season_dropdown = false;
                     s.pvp.search_open = false;

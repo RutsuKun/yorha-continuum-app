@@ -1,5 +1,6 @@
 use crate::components::{self as ui, ButtonVariant, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
+use crate::i18n;
 use crate::state::AppState;
 use crate::theme;
 use gpui::{
@@ -468,7 +469,7 @@ fn build_search_input_box(
                         .child(
                             div()
                                 .text_color(rgba(0xcdc8b080))
-                                .child("Search player..."),
+                                .child(i18n::tr().pvp_search_player),
                         )
                         .into_any_element()
                 } else {
@@ -568,7 +569,7 @@ fn build_filters_props(state: &AppState, show_mode_filter: bool) -> PvpFiltersPr
         .selected_season_id
         .and_then(|id| state.pvp.seasons.iter().find(|s| s.id == id))
         .map(|s| s.name.clone())
-        .unwrap_or_else(|| "All Seasons".to_string());
+        .unwrap_or_else(|| i18n::tr().pvp_all_seasons.to_string());
 
     let seasons = state
         .pvp
@@ -922,11 +923,11 @@ pub fn render_pvp_matches(
 
         let title = if is_viewing_selected_player {
             match &state.pvp.selected_player {
-                Some(p) => format!("{}'s Matches", p.name),
-                None => "Matches".to_string(),
+                Some(p) => format!("{} — {}", p.name, i18n::tr().nav_matches),
+                None => i18n::tr().nav_matches.to_string(),
             }
         } else {
-            "Matches".to_string()
+            i18n::tr().nav_matches.to_string()
         };
 
         let items: Vec<PvpMatchItemProps> = state
@@ -1105,11 +1106,11 @@ pub fn render_pvp_stats(
 
         let title = if is_viewing_selected_player {
             match &state.pvp.selected_player {
-                Some(p) => format!("{}'s Stats", p.name),
-                None => "Stats".to_string(),
+                Some(p) => format!("{} — {}", p.name, i18n::tr().nav_stats),
+                None => i18n::tr().nav_stats.to_string(),
             }
         } else {
-            "Stats".to_string()
+            i18n::tr().nav_stats.to_string()
         };
 
         let stats = state.pvp.stats.as_ref().map(|s| PvpStatsDataProps {
@@ -1300,7 +1301,7 @@ fn render_search_popover(
                     .justify_center()
                     .text_xs()
                     .text_color(rgba(0x4e4b42b3))
-                    .child("Searching..."),
+                    .child(i18n::tr().pvp_searching),
             );
         } else if props.has_results {
             if props.items.is_empty() {
@@ -1311,7 +1312,7 @@ fn render_search_popover(
                         .justify_center()
                         .text_xs()
                         .text_color(rgba(0x4e4b42b3))
-                        .child("No players found"),
+                        .child(i18n::tr().pvp_no_players_found),
                 );
             } else {
                 let mut list = div()
@@ -1560,7 +1561,7 @@ fn render_pvp_filters(
                     .flex_shrink_0()
                     .text_color(duel_fg),
             )
-            .child("Duel");
+            .child(i18n::tr().pvp_duel);
         if !is_duel {
             duel_btn = duel_btn.hover(|s| s.bg(rgba(0xcdc8b026)));
         }
@@ -1592,7 +1593,7 @@ fn render_pvp_filters(
                     .flex_shrink_0()
                     .text_color(br_fg),
             )
-            .child("Battle Royale");
+            .child(i18n::tr().pvp_battle_royale);
         if !is_br {
             br_btn = br_btn.hover(|s| s.bg(rgba(0xcdc8b026)));
         }
@@ -1708,7 +1709,7 @@ fn render_pvp_filters(
             .on_click(move |_, window, cx| {
                 cb_all_click.emit(PvpAction::SelectSeason(None), window, cx);
             })
-            .child("All Seasons");
+            .child(i18n::tr().pvp_all_seasons);
 
         if is_all {
             all_row = all_row.child(
@@ -2134,7 +2135,7 @@ fn mode_stats_card(
             .bg(rgba(0xcdc8b01a))
             .text_xs()
             .text_color(rgba(0xcdc8b099))
-            .child("Unranked"),
+            .child(i18n::tr().pvp_unranked),
     };
 
     card = card.child(
@@ -2192,7 +2193,7 @@ fn mode_stats_card(
                             .items_center()
                             .justify_between()
                             .text_xs()
-                            .child(div().text_color(rgba(0xcdc8b0b3)).child("Record"))
+                            .child(div().text_color(rgba(0xcdc8b0b3)).child(i18n::tr().pvp_record))
                             .child(render_record_inline(m.wins, m.losses, m.draws)),
                     )
                     .child(render_win_rate_bar(m.win_rate, 8.0)),
@@ -2215,7 +2216,7 @@ fn mode_stats_card(
                             .child(
                                 div()
                                     .text_color(rgba(0xcdc8b099))
-                                    .child("Current / Best Streak"),
+                                    .child(i18n::tr().pvp_current_best_streak),
                             )
                             .child(
                                 div()
@@ -2241,7 +2242,7 @@ fn mode_stats_card(
                             .flex_col()
                             .items_end()
                             .gap(px(2.0))
-                            .child(div().text_color(rgba(0xcdc8b099)).child("Last Played"))
+                            .child(div().text_color(rgba(0xcdc8b099)).child(i18n::tr().pvp_last_played))
                             .child(
                                 div()
                                     .font_weight(FontWeight::MEDIUM)
@@ -2308,7 +2309,7 @@ pub fn render_pvp_leaderboard_view(
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::nier_light())
                         .mt(px(4.0))
-                        .child("Leaderboard"),
+                        .child(i18n::tr().pvp_leaderboard),
                 ),
         )
         .child(
@@ -2383,13 +2384,13 @@ pub fn render_pvp_leaderboard_view(
                 .items_center()
                 .gap_3()
                 .child(div().w(px(48.0)).flex().justify_center().child("#"))
-                .child(div().flex_1().min_w(px(180.0)).child("PLAYER"))
-                .child(div().w(px(62.0)).flex().justify_end().child("RATING"))
+                .child(div().flex_1().min_w(px(180.0)).child(i18n::tr().pvp_col_player))
+                .child(div().w(px(62.0)).flex().justify_end().child(i18n::tr().pvp_col_rating))
                 .child(div().w(px(136.0)).flex().justify_end().child("W / L / D"))
-                .child(div().w(px(66.0)).flex().justify_end().child("WIN RATE"))
-                .child(div().w(px(78.0)).flex().justify_end().child("STREAK"))
-                .child(div().w(px(148.0)).flex().justify_end().child("LAST PLAYED"))
-                .child(div().w(px(66.0)).flex().justify_end().child("ACTIONS")),
+                .child(div().w(px(66.0)).flex().justify_end().child(i18n::tr().pvp_col_win_rate))
+                .child(div().w(px(78.0)).flex().justify_end().child(i18n::tr().pvp_col_streak))
+                .child(div().w(px(148.0)).flex().justify_end().child(i18n::tr().pvp_col_last_played))
+                .child(div().w(px(66.0)).flex().justify_end().child(i18n::tr().pvp_col_actions)),
         );
 
         // Scrollable table body
@@ -2411,7 +2412,7 @@ pub fn render_pvp_leaderboard_view(
                     .items_center()
                     .text_sm()
                     .text_color(rgba(0xcdc8b0b3))
-                    .child("Loading leaderboard..."),
+                    .child(i18n::tr().pvp_loading_leaderboard),
             );
         } else if props.entries.is_empty() {
             body = body.child(
@@ -2422,7 +2423,7 @@ pub fn render_pvp_leaderboard_view(
                     .items_center()
                     .text_sm()
                     .text_color(rgba(0xcdc8b0b3))
-                    .child("No leaderboard entries found for the selected filters."),
+                    .child(i18n::tr().pvp_no_leaderboard_entries),
             );
         } else {
             for entry in &props.entries {
@@ -2461,7 +2462,7 @@ pub fn render_pvp_leaderboard_view(
                             .text_color(theme::nier_light())
                             .text_size(px(10.0))
                             .font_weight(FontWeight::BOLD)
-                            .child("You"),
+                            .child(i18n::tr().pvp_you),
                     );
                 }
 
@@ -2813,7 +2814,7 @@ pub fn render_pvp_matches_view(
                         .flex_shrink_0()
                         .text_color(theme::nier_light()),
                 )
-                .child("My Matches"),
+                .child(i18n::tr().pvp_my_matches),
         );
     }
 
@@ -2865,13 +2866,13 @@ pub fn render_pvp_matches_view(
                         .text_base()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::nier_light())
-                        .child("Sign in required"),
+                        .child(i18n::tr().pvp_sign_in_required),
                 )
                 .child(
                     div()
                         .text_sm()
                         .text_color(rgba(0xcdc8b0b3))
-                        .child("Sign in with your YoRHa account to view your ranked match history."),
+                        .child(i18n::tr().pvp_sign_in_matches_desc),
                 ),
         );
     } else if props.is_syncing_account {
@@ -2884,7 +2885,7 @@ pub fn render_pvp_matches_view(
                 .p_8()
                 .text_sm()
                 .text_color(rgba(0xcdc8b0bf))
-                .child("Syncing account data..."),
+                .child(i18n::tr().pvp_syncing_account),
         );
     } else if let Some(err) = &props.error {
         let cb_retry = on_action.clone();
@@ -2905,7 +2906,7 @@ pub fn render_pvp_matches_view(
                         .child(err.clone()),
                 )
                 .child(
-                    ui::nier_button("matches-retry", "Retry", ButtonVariant::Light, false)
+                    ui::nier_button("matches-retry", i18n::tr().mod_retry, ButtonVariant::Light, false)
                         .py(px(6.0))
                         .px_4()
                         .text_xs()
@@ -2932,13 +2933,13 @@ pub fn render_pvp_matches_view(
                 .flex()
                 .items_center()
                 .gap_3()
-                .child(div().w(px(96.0)).child("MODE"))
-                .child(div().w(px(90.0)).child("SEASON"))
-                .child(div().w(px(88.0)).child("OUTCOME"))
-                .child(div().w(px(124.0)).flex().justify_end().child("RATING"))
-                .child(div().flex_1().min_w(px(200.0)).child("PLAYERS"))
-                .child(div().w(px(72.0)).flex().justify_end().child("DURATION"))
-                .child(div().w(px(148.0)).flex().justify_end().child("DATE")),
+                .child(div().w(px(96.0)).child(i18n::tr().pvp_col_mode))
+                .child(div().w(px(90.0)).child(i18n::tr().pvp_col_season))
+                .child(div().w(px(88.0)).child(i18n::tr().pvp_col_outcome))
+                .child(div().w(px(124.0)).flex().justify_end().child(i18n::tr().pvp_col_rating))
+                .child(div().flex_1().min_w(px(200.0)).child(i18n::tr().pvp_col_players))
+                .child(div().w(px(72.0)).flex().justify_end().child(i18n::tr().pvp_col_duration))
+                .child(div().w(px(148.0)).flex().justify_end().child(i18n::tr().pvp_col_date)),
         );
 
         // Scrollable table body
@@ -2960,7 +2961,7 @@ pub fn render_pvp_matches_view(
                     .items_center()
                     .text_sm()
                     .text_color(rgba(0xcdc8b0b3))
-                    .child("Loading matches..."),
+                    .child(i18n::tr().pvp_loading_matches),
             );
         } else if props.items.is_empty() {
             body = body.child(
@@ -2971,7 +2972,7 @@ pub fn render_pvp_matches_view(
                     .items_center()
                     .text_sm()
                     .text_color(rgba(0xcdc8b0b3))
-                    .child("No matches found for the selected filters."),
+                    .child(i18n::tr().pvp_no_matches_found),
             );
         } else {
             for item in &props.items {
@@ -3244,7 +3245,7 @@ pub fn render_pvp_stats_view(
                         .flex_shrink_0()
                         .text_color(theme::nier_light()),
                 )
-                .child("My Stats"),
+                .child(i18n::tr().pvp_my_stats),
         );
     }
 
@@ -3289,13 +3290,13 @@ pub fn render_pvp_stats_view(
                     .text_base()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::nier_light())
-                    .child("Sign in required"),
+                    .child(i18n::tr().pvp_sign_in_required),
             )
             .child(
                 div()
                     .text_sm()
                     .text_color(rgba(0xcdc8b0b3))
-                    .child("Sign in with your YoRHa account to view your ranked statistics."),
+                    .child(i18n::tr().pvp_sign_in_stats_desc),
             )
             .into_any_element()
     } else if props.is_syncing_account {
@@ -3313,7 +3314,7 @@ pub fn render_pvp_stats_view(
             .p_8()
             .text_sm()
             .text_color(rgba(0xcdc8b0bf))
-            .child("Syncing account data...")
+            .child(i18n::tr().pvp_syncing_account)
             .into_any_element()
     } else if let Some(err) = &props.error {
         let cb_retry = on_action.clone();
@@ -3339,7 +3340,7 @@ pub fn render_pvp_stats_view(
                     .child(err.clone()),
             )
             .child(
-                ui::nier_button("stats-retry", "Retry", ButtonVariant::Light, false)
+                ui::nier_button("stats-retry", i18n::tr().mod_retry, ButtonVariant::Light, false)
                     .py(px(6.0))
                     .px_4()
                     .text_xs()
@@ -3363,7 +3364,7 @@ pub fn render_pvp_stats_view(
             .p_8()
             .text_sm()
             .text_color(rgba(0xcdc8b0bf))
-            .child("Loading statistics...")
+            .child(i18n::tr().pvp_loading_stats)
             .into_any_element()
     } else if let Some(stats) = &props.stats {
         let kpi_row = div()
@@ -3391,7 +3392,7 @@ pub fn render_pvp_stats_view(
                             .justify_between()
                             .text_xs()
                             .text_color(rgba(0xcdc8b0a6))
-                            .child("GLOBAL RATING")
+                            .child(i18n::tr().pvp_global_rating)
                             .child(
                                 svg()
                                     .path("icons/trophy.svg")
@@ -3411,7 +3412,7 @@ pub fn render_pvp_stats_view(
                         div()
                             .text_xs()
                             .text_color(rgba(0xcdc8b08c))
-                            .child("Unified Elo rating"),
+                            .child(i18n::tr().pvp_unified_elo),
                     ),
             )
             // 2. Matches
@@ -3435,7 +3436,7 @@ pub fn render_pvp_stats_view(
                             .justify_between()
                             .text_xs()
                             .text_color(rgba(0xcdc8b0a6))
-                            .child("MATCHES")
+                            .child(i18n::tr().pvp_matches)
                             .child(
                                 svg()
                                     .path("icons/swords.svg")
@@ -3474,7 +3475,7 @@ pub fn render_pvp_stats_view(
                             .justify_between()
                             .text_xs()
                             .text_color(rgba(0xcdc8b0a6))
-                            .child("WIN RATE")
+                            .child(i18n::tr().pvp_col_win_rate)
                             .child(
                                 svg()
                                     .path("icons/chart-bar.svg")
@@ -3513,7 +3514,7 @@ pub fn render_pvp_stats_view(
                             .justify_between()
                             .text_xs()
                             .text_color(rgba(0xcdc8b0a6))
-                            .child("BEST STREAK")
+                            .child(i18n::tr().pvp_best_streak)
                             .child(
                                 svg()
                                     .path("icons/flame.svg")
@@ -3534,7 +3535,7 @@ pub fn render_pvp_stats_view(
                             .text_xs()
                             .text_color(rgba(0xcdc8b08c))
                             .truncate()
-                            .child(format!("Last played: {}", stats.last_played)),
+                            .child(format!("{}: {}", i18n::tr().pvp_last_played_prefix, stats.last_played)),
                     ),
             );
 
@@ -3545,13 +3546,13 @@ pub fn render_pvp_stats_view(
             .child(mode_stats_card(
                 "Duel",
                 "icons/swords.svg",
-                "No duel matches played yet.",
+                i18n::tr().pvp_no_duel_matches,
                 &stats.duel,
             ))
             .child(mode_stats_card(
                 "Battle Royale",
                 "icons/users.svg",
-                "No battle royale matches played yet.",
+                i18n::tr().pvp_no_br_matches,
                 &stats.battle_royale,
             ));
 

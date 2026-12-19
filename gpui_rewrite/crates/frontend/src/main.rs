@@ -4,6 +4,7 @@ mod assets;
 mod components;
 mod hot_bridge;
 mod http_client;
+mod i18n;
 mod image_cache;
 mod screens;
 mod state;
@@ -42,6 +43,7 @@ fn main() {
     };
 
     // Start backend services (logging, legacy Electron background cleanup, Discord RPC, game monitor)
+    i18n::init_from_preference(yc_shared::DEFAULT_LANGUAGE);
     bridge.bootstrap();
 
     // Queue initial `--launch-mod` if invoked from a desktop shortcut

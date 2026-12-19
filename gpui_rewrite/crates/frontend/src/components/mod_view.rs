@@ -1,6 +1,7 @@
 use crate::components::pvp::{render_pvp_leaderboard, render_pvp_matches, render_pvp_stats};
 use crate::components::{self as ui, ButtonVariant};
 use crate::hot_bridge::UiCallback;
+use crate::i18n;
 use crate::state::{
     launcher_release_cache_key, mod_release_cache_key, AppState, ModActionKind,
 };
@@ -221,24 +222,25 @@ pub fn render_mod_view(
         };
         let needs_update = mod_needs_update || launcher_needs_update;
 
+        let locale = i18n::current_locale().code();
         let links: Vec<ModLinkItem> = manifest
             .links()
             .iter()
             .enumerate()
             .map(|(idx, link)| match link {
-                ModManifestLink::Link { icon, name, link } => ModLinkItem {
+                ModManifestLink::Link { icon, link: url, .. } => ModLinkItem {
                     id: format!("mod-link-{idx}"),
                     icon_path: manifest_link_icon_path(icon).map(|s| s.to_string()),
-                    name: name.clone(),
+                    name: link.localized_name(locale).to_string(),
                     is_modal: false,
-                    url_or_html: link.clone(),
+                    url_or_html: url.clone(),
                 },
-                ModManifestLink::Modal { icon, name, modal } => ModLinkItem {
+                ModManifestLink::Modal { icon, .. } => ModLinkItem {
                     id: format!("mod-modal-{idx}"),
                     icon_path: manifest_link_icon_path(icon).map(|s| s.to_string()),
-                    name: name.clone(),
+                    name: link.localized_name(locale).to_string(),
                     is_modal: true,
-                    url_or_html: modal.clone(),
+                    url_or_html: link.localized_modal(locale).unwrap_or_default().to_string(),
                 },
             })
             .collect();
@@ -268,7 +270,7 @@ pub fn render_mod_view(
                         .mods
                         .iter()
                         .find(|m| m.id() == req_id)
-                        .map(|m| m.name().to_string())
+                        .map(|m| m.localized_name(locale).to_string())
                         .unwrap_or_else(|| req_id.clone());
                     let installed = state.config.installed.mods.iter().any(|m| m.id == *req_id);
                     RequiredModItem {
@@ -281,15 +283,23 @@ pub fn render_mod_view(
         };
         let has_missing_required_mods = required_mods.iter().any(|r| !r.installed);
 
+        let t = i18n::tr();
         let mod_row_text: Option<String> = match manifest {
             PlayableModManifest::Classic(_) => match (installed_variation, installed_mod) {
-                (Some(var), Some(inst_m)) => {
-                    Some(format!("Variation: {} {}", var.name, inst_m.version))
-                }
-                (Some(var), None) => Some(format!("Variation: {}", var.name)),
+                (Some(var), Some(inst_m)) => Some(format!(
+                    "{}: {} {}",
+                    t.mod_variation_label,
+                    var.localized_name(locale),
+                    inst_m.version
+                )),
+                (Some(var), None) => Some(format!(
+                    "{}: {}",
+                    t.mod_variation_label,
+                    var.localized_name(locale)
+                )),
                 _ => None,
             },
-            PlayableModManifest::Nams(_) => installed_mod.map(|m| format!("Mod: {}", m.version)),
+            PlayableModManifest::Nams(_) => installed_mod.map(|m| format!("{}: {}", t.nav_mod, m.version)),
         };
 
         let game_blocks_launch =
@@ -297,21 +307,21 @@ pub fn render_mod_view(
         let primary_disabled = coming_soon || is_busy || !has_game_path || game_blocks_launch;
 
         let primary_text: String = if coming_soon {
-            "Coming soon".to_string()
+            t.mod_coming_soon.to_string()
         } else if let Some(busy) = &state.mod_busy_label {
             busy.clone()
         } else if is_fully_installed {
             if has_missing_required_mods {
-                "Install required mods".to_string()
+                t.mod_install_required.to_string()
             } else if needs_update {
-                "Update".to_string()
+                t.mod_update.to_string()
             } else if game_blocks_launch {
-                "Game Started".to_string()
+                t.mod_game_started.to_string()
             } else {
-                "Play Game".to_string()
+                t.mod_play_game.to_string()
             }
         } else {
-            "Install".to_string()
+            t.mod_install.to_string()
         };
 
         let progress_subtext = if is_busy {
@@ -346,7 +356,7 @@ pub fn render_mod_view(
                         .filter(|v| v.id != current_var.id)
                         .map(|v| VariationSwitchItem {
                             id: v.id.clone(),
-                            name: v.name.clone(),
+                            name: v.localized_name(locale).to_string(),
                         })
                         .collect()
                 } else {
@@ -372,8 +382,8 @@ pub fn render_mod_view(
 
         let props = ModViewProps {
             mod_id: manifest.id().to_string(),
-            name: manifest.name().to_string(),
-            description: manifest.description().to_string(),
+            name: manifest.localized_name(locale).to_string(),
+            description: manifest.localized_description(locale).to_string(),
             links,
             is_easter_egg_active: state.is_easter_egg_active,
             debug_summary,
@@ -896,7 +906,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                             .flex_shrink_0()
                             .text_color(theme::nier_dark()),
                     )
-                    .child(format!("Launcher: {lver}")),
+                    .child(format!("{}: {lver}", i18n::tr().mod_launcher_label)),
             );
         }
 
@@ -947,7 +957,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                         .flex_shrink_0()
                         .text_color(theme::nier_dark()),
                 )
-                .child("Set game path in")
+                .child(i18n::tr().mod_set_game_path_in)
                 .child(
                     div()
                         .id("missing-game-path-settings-btn")
@@ -964,7 +974,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                         .on_click(move |_, window, cx| {
                             cb_set.emit(ModViewAction::OpenSettings, window, cx);
                         })
-                        .child("Settings"),
+                        .child(i18n::tr().nav_settings),
                 ),
         );
     }
@@ -995,7 +1005,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                             .flex_shrink_0()
                             .text_color(theme::nier_dark()),
                     )
-                    .child("Required mods"),
+                    .child(i18n::tr().mod_required_mods),
             );
         for req in &props.required_mods {
             req_card = req_card.child(
@@ -1007,9 +1017,9 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                     .text_xs()
                     .child(req.name.clone())
                     .child(if req.installed {
-                        ui::nier_chip("Installed", theme::success_bg(), theme::white())
+                        ui::nier_chip(i18n::tr().mod_installed, theme::success_bg(), theme::white())
                     } else {
-                        ui::nier_chip("Will install", theme::warning_bg(), theme::white())
+                        ui::nier_chip(i18n::tr().mod_will_install, theme::warning_bg(), theme::white())
                     }),
             );
         }
@@ -1052,7 +1062,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                         .gap_2()
                         .mt_1()
                         .child(
-                            ui::nier_button("mod-err-retry", "Retry", ButtonVariant::Danger, false)
+                            ui::nier_button("mod-err-retry", i18n::tr().mod_retry, ButtonVariant::Danger, false)
                                 .py(px(4.0))
                                 .px_3()
                                 .text_xs()
@@ -1061,7 +1071,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                                 }),
                         )
                         .child(
-                            ui::nier_button("mod-err-dismiss", "Dismiss", ButtonVariant::Light, false)
+                            ui::nier_button("mod-err-dismiss", i18n::tr().mod_dismiss, ButtonVariant::Light, false)
                                 .py(px(4.0))
                                 .px_3()
                                 .text_xs()
@@ -1255,7 +1265,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_center()
-                        .child("Switch to"),
+                        .child(i18n::tr().mod_switch_to),
                 );
 
             for var in &props.switch_variations {
@@ -1311,7 +1321,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
             menu = menu.child(mod_menu_item(
                 "mod-menu-multi",
                 "icons/player-play-filled.svg",
-                "Run multiple instances",
+                i18n::tr().mod_run_multiple_instances,
                 is_hovered(&props.hovered_btn, "mod-menu-multi"),
                 props.multi_disabled,
                 ModViewAction::RunMultipleInstances,
@@ -1323,7 +1333,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
             menu = menu.child(mod_menu_item(
                 "mod-menu-uninstall",
                 "icons/trash.svg",
-                "Uninstall",
+                i18n::tr().library_uninstall,
                 is_hovered(&props.hovered_btn, "mod-menu-uninstall"),
                 props.is_busy,
                 ModViewAction::UninstallMod,
@@ -1333,9 +1343,9 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
 
         if props.is_fully_installed {
             let shortcut_label = if props.is_creating_shortcut {
-                "Creating shortcut"
+                i18n::tr().mod_creating_shortcut
             } else {
-                "Shortcut"
+                i18n::tr().mod_shortcut
             };
             menu = menu.child(mod_menu_item(
                 "mod-menu-shortcut",
@@ -1351,7 +1361,7 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
         menu = menu.child(mod_menu_item(
             "mod-menu-settings",
             "icons/settings.svg",
-            "Settings",
+            i18n::tr().nav_settings,
             is_hovered(&props.hovered_btn, "mod-menu-settings"),
             false,
             ModViewAction::OpenSettings,

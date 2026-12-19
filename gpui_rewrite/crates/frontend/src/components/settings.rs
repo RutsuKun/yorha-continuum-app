@@ -1,8 +1,12 @@
 use crate::components as ui;
 use crate::hot_bridge::UiCallback;
+use crate::i18n;
 use crate::state::AppState;
 use crate::theme;
-use gpui::{div, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, SharedString, Window};
+use gpui::{
+    deferred, div, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, MouseButton,
+    SharedString, Window,
+};
 use hot_ui::{HotAction, HotValue};
 use yc_bridge::ToastKind;
 use yc_shared::{
@@ -50,10 +54,14 @@ pub struct SettingsProps {
     pub platform_icon: String,
     pub app_version: String,
     pub config_dump: String,
+    pub language: String,
+    pub show_language_menu: bool,
 }
 
 #[derive(Clone, Debug, HotAction)]
 pub enum SettingsAction {
+    ToggleLanguageMenu,
+    SelectLanguage(String),
     OpenAppData,
     OpenWineAppData,
     DetectGame,
@@ -79,6 +87,7 @@ pub fn render_settings(
             cfg!(target_os = "windows") || state.wine_runtime.source == WineRuntimeSource::Native;
 
         let env_info = &state.environment_info;
+        let t = i18n::tr();
         let mem_label = format!(
             "{} total / {} free",
             format_bytes(env_info.total_memory_bytes),
@@ -103,7 +112,7 @@ pub fn render_settings(
         let wine_app_data_label = if has_resolved_runtime {
             format!("{} App Data Path", state.wine_runtime.label)
         } else {
-            "Wine App Data Path".to_string()
+            t.settings_wine_app_data_path.to_string()
         };
 
         let wine_runtime_path = state
@@ -114,7 +123,7 @@ pub fn render_settings(
         let wine_runtime_label = if wine_runtime_path.is_some() && has_resolved_runtime {
             format!("{} Path", state.wine_runtime.label)
         } else {
-            "Wine Path".to_string()
+            t.settings_wine_path.to_string()
         };
         let wine_source_label = if wine_runtime_path.is_some() && has_resolved_runtime {
             state.wine_runtime.source.label().to_string()
@@ -133,8 +142,9 @@ pub fn render_settings(
                     .mods
                     .iter()
                     .find(|m| m.id() == installed_mod.id);
+                let locale = crate::i18n::current_locale().code();
                 let name = manifest
-                    .map(|m| m.name().to_string())
+                    .map(|m| m.localized_name(locale).to_string())
                     .unwrap_or_else(|| installed_mod.id.clone());
                 let variation_name = match manifest {
                     Some(PlayableModManifest::Classic(classic)) => installed_mod
@@ -145,7 +155,7 @@ pub fn render_settings(
                                 .variations
                                 .iter()
                                 .find(|v| v.id == var_id)
-                                .map(|v| v.name.clone())
+                                .map(|v| v.localized_name(locale).to_string())
                         })
                         .or_else(|| installed_mod.variation.clone()),
                     _ => None,
@@ -191,9 +201,9 @@ pub fn render_settings(
             env: EnvironmentProps {
                 app_version: env_info.app_version.clone(),
                 distribution: if env_info.is_packaged {
-                    "Packaged".to_string()
+                    t.settings_distribution_packaged.to_string()
                 } else {
-                    "Development".to_string()
+                    t.settings_distribution_dev.to_string()
                 },
                 platform_label,
                 os_label,
@@ -221,11 +231,22 @@ pub fn render_settings(
             platform_icon,
             app_version: profile.effective_version(),
             config_dump,
+            language: state.config.language.clone(),
+            show_language_menu: state.show_language_menu,
         }
     };
 
     let se = state_entity.clone();
     let on_action = UiCallback::new(move |action: SettingsAction, _window, cx| match action {
+        SettingsAction::ToggleLanguageMenu => {
+            se.update(cx, |s, cx| {
+                s.show_language_menu = !s.show_language_menu;
+                cx.notify();
+            });
+        }
+        SettingsAction::SelectLanguage(code) => {
+            se.update(cx, |s, cx| s.set_language(code, cx));
+        }
         SettingsAction::OpenAppData => {
             let s = se.read(cx);
             if !s.app_data_path.is_empty() {
@@ -240,12 +261,13 @@ pub fn render_settings(
         }
         SettingsAction::DetectGame => {
             se.update(cx, |s, cx| {
+                let t = i18n::tr();
                 if let Some(path) = s.bridge.detect_steam_game_path() {
-                    s.update_game_path(path, "Game executable detected", cx);
+                    s.update_game_path(path, t.settings_game_detected_toast, cx);
                 } else {
                     s.push_toast(
                         ToastKind::Error,
-                        "Could not auto-detect game executable".to_string(),
+                        t.settings_game_detect_failed_toast.to_string(),
                         cx,
                     );
                     cx.notify();
@@ -258,7 +280,8 @@ pub fn render_settings(
             cx.spawn(async move |cx| {
                 if let Some(path) = bridge.pick_game_exe().await {
                     let _ = se_async.update(cx, |s, cx| {
-                        s.update_game_path(path, "Game path updated", cx);
+                        let msg = i18n::tr().settings_game_path_updated_toast;
+                        s.update_game_path(path, msg, cx);
                     });
                 }
             })
@@ -319,6 +342,7 @@ pub fn render_settings_view(
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, cx);
+    let t = i18n::tr();
 
     let mut sections = div().w_full().flex().flex_col().gap_4();
 
@@ -329,41 +353,153 @@ pub fn render_settings_view(
             .grid()
             .grid_cols(2)
             .gap_2()
-            .child(env_tile("icons/package.svg", "APPLICATION", &props.env.app_version))
-            .child(env_tile("icons/code.svg", "DISTRIBUTION", &props.env.distribution))
-            .child(env_tile("icons/terminal-2.svg", "PLATFORM", &props.env.platform_label))
-            .child(env_tile("icons/terminal-2.svg", "OS VERSION", &props.env.os_label))
-            .child(env_tile("icons/code.svg", "PROCESSOR", &props.env.cpu_label))
-            .child(env_tile("icons/package.svg", "MEMORY", &props.env.mem_label))
+            .child(env_tile("icons/package.svg", t.settings_application, &props.env.app_version))
+            .child(env_tile("icons/code.svg", t.settings_distribution, &props.env.distribution))
+            .child(env_tile("icons/terminal-2.svg", t.settings_platform, &props.env.platform_label))
+            .child(env_tile("icons/terminal-2.svg", t.settings_os_version, &props.env.os_label))
+            .child(env_tile("icons/code.svg", t.settings_processor, &props.env.cpu_label))
+            .child(env_tile("icons/package.svg", t.settings_memory, &props.env.mem_label))
             .child(env_tile(
                 "icons/terminal-2.svg",
-                "RUNTIME",
+                t.settings_runtime,
                 "Rust + GPUI 0.2.2 + gpui-updater 0.4",
             ))
-            .child(env_tile("icons/git-branch.svg", "RELEASE CHANNEL", &props.env.channel));
+            .child(env_tile("icons/git-branch.svg", t.settings_release_channel, &props.env.channel));
 
         sections = sections.child(ui::section_card(
-            "Environment",
+            t.settings_environment,
             "icons/code.svg",
-            "Developer mode",
+            t.settings_developer_mode,
             env_grid.into_any_element(),
         ));
     }
 
-    // 2. Storage
+    // 2. Language
+    let current_lang_label = i18n::label_for_preference(&props.language);
+    let lang_selector_cb = on_action.clone();
+    let mut lang_selector = div().relative().flex_shrink_0().child(
+        div()
+            .id("settings-language-trigger")
+            .h(px(28.0))
+            .px_3()
+            .rounded_full()
+            .bg(theme::nier_dark())
+            .text_color(theme::nier_light())
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .hover(|s| s.bg(theme::nier_dark_hover()))
+            .on_click(move |_, window, cx| {
+                lang_selector_cb.emit(SettingsAction::ToggleLanguageMenu, window, cx);
+            })
+            .child(current_lang_label.to_string())
+            .child(
+                svg()
+                    .path("icons/chevron-down.svg")
+                    .size(px(13.0))
+                    .flex_shrink_0()
+                    .text_color(theme::nier_light()),
+            ),
+    );
+
+    if props.show_language_menu {
+        let mut menu = div()
+            .id("settings-language-dropdown")
+            .absolute()
+            .top(px(34.0))
+            .right_0()
+            .w(px(190.0))
+            .rounded(px(10.0))
+            .bg(theme::nier_light())
+            .border_1()
+            .border_color(theme::nier_dark())
+            .p_1p5()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                cx.stop_propagation();
+            });
+
+        for choice in i18n::language_choices() {
+            let selected = props.language == choice.code;
+            let code_owned = choice.code.to_string();
+            let cb_item = on_action.clone();
+            menu = menu.child(
+                div()
+                    .id(SharedString::from(format!("settings-lang-{}", choice.code)))
+                    .w_full()
+                    .px_2p5()
+                    .py(px(6.0))
+                    .rounded(px(6.0))
+                    .bg(if selected {
+                        rgba(0x4e4b4226)
+                    } else {
+                        rgba(0x00000000)
+                    })
+                    .text_color(theme::nier_dark())
+                    .text_xs()
+                    .font_weight(if selected {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::SEMIBOLD
+                    })
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .hover(|s| s.bg(rgba(0x4e4b421f)))
+                    .on_click(move |_, window, cx| {
+                        cb_item.emit(SettingsAction::SelectLanguage(code_owned.clone()), window, cx);
+                    })
+                    .child(choice.label.to_string())
+                    .when(selected, |el| {
+                        el.child(
+                            svg()
+                                .path("icons/check.svg")
+                                .size(px(13.0))
+                                .flex_shrink_0()
+                                .text_color(theme::nier_dark()),
+                        )
+                    }),
+            );
+        }
+
+        lang_selector = lang_selector.child(deferred(menu).with_priority(30));
+    }
+
+    sections = sections.child(ui::section_card(
+        t.settings_language_section,
+        "icons/book.svg",
+        "",
+        info_row(
+            "icons/book.svg",
+            t.settings_language_label,
+            text_value(current_lang_label),
+            vec![lang_selector.into_any_element()],
+        ),
+    ));
+
+    // 3. Storage
     let has_app_data = !props.app_data_path.is_empty();
     let mut storage_col = div().w_full().flex().flex_col().gap_2().child(info_row(
         "icons/folder-open.svg",
-        "App data path",
+        t.settings_app_data_path,
         if has_app_data {
             text_value(&props.app_data_path)
         } else {
-            empty_value("Not available")
+            empty_value(t.settings_not_available)
         },
         vec![settings_action_button(
             "settings-open-appdata",
             "icons/eye-filled.svg",
-            "Open",
+            t.settings_open,
             !has_app_data,
             SettingsAction::OpenAppData,
             on_action.clone(),
@@ -378,12 +514,12 @@ pub fn render_settings_view(
             if has_wine_app_data {
                 text_value(&props.wine_app_data_path)
             } else {
-                empty_value("Not available")
+                empty_value(t.settings_not_available)
             },
             vec![settings_action_button(
                 "settings-open-wine-appdata",
                 "icons/eye-filled.svg",
-                "Open",
+                t.settings_open,
                 !has_wine_app_data,
                 SettingsAction::OpenWineAppData,
                 on_action.clone(),
@@ -391,26 +527,26 @@ pub fn render_settings_view(
         ));
     }
     sections = sections.child(ui::section_card(
-        "Storage",
+        t.settings_storage,
         "icons/folder-open.svg",
         "",
         storage_col.into_any_element(),
     ));
 
-    // 3. Game
+    // 4. Game
     let game_path_value = match &props.game_path {
         Some(path) => text_value(path),
-        None => empty_value("Not configured"),
+        None => empty_value(t.settings_not_configured),
     };
     let mut game_col = div().w_full().flex().flex_col().gap_2().child(info_row(
         "icons/device-gamepad-2.svg",
-        "NieR:Automata executable",
+        t.settings_game_exe,
         game_path_value,
         vec![
             settings_action_button(
                 "settings-detect-game",
                 "icons/search.svg",
-                "Detect",
+                t.settings_detect,
                 false,
                 SettingsAction::DetectGame,
                 on_action.clone(),
@@ -418,7 +554,7 @@ pub fn render_settings_view(
             settings_action_button(
                 "settings-pick-game",
                 "icons/pencil.svg",
-                "Browse",
+                t.settings_browse,
                 false,
                 SettingsAction::PickGame,
                 on_action.clone(),
@@ -448,7 +584,7 @@ pub fn render_settings_view(
                     el.child(badge_pill(&props.wine_source_label.to_uppercase()))
                 })
                 .into_any_element(),
-            None => empty_value("Not detected"),
+            None => empty_value(t.settings_not_detected),
         };
 
         game_col = game_col.child(info_row(
@@ -459,7 +595,7 @@ pub fn render_settings_view(
                 settings_action_button(
                     "settings-detect-wine",
                     "icons/search.svg",
-                    "Detect",
+                    t.settings_detect,
                     false,
                     SettingsAction::DetectWine,
                     on_action.clone(),
@@ -467,7 +603,7 @@ pub fn render_settings_view(
                 settings_action_button(
                     "settings-pick-wine",
                     "icons/pencil.svg",
-                    "Browse",
+                    t.settings_browse,
                     false,
                     SettingsAction::PickWine,
                     on_action.clone(),
@@ -484,16 +620,20 @@ pub fn render_settings_view(
         };
         game_col = game_col.child(info_row(
             "icons/puzzle.svg",
-            "Run all mods",
+            t.settings_run_all_mods,
             text_value(if props.run_all_mods {
-                "Enabled"
+                t.settings_enabled
             } else {
-                "Disabled"
+                t.settings_disabled
             }),
             vec![settings_action_button(
                 "settings-run-all-mods",
                 toggle_icon,
-                if props.run_all_mods { "On" } else { "Off" },
+                if props.run_all_mods {
+                    t.settings_on
+                } else {
+                    t.settings_off
+                },
                 false,
                 SettingsAction::ToggleRunAllMods,
                 on_action.clone(),
@@ -504,7 +644,7 @@ pub fn render_settings_view(
     let instances = props.game_instances_count;
     game_col = game_col.child(info_row(
         "icons/copy.svg",
-        "Game instances count",
+        t.settings_game_instances_count,
         text_value(&format!("{instances}")),
         vec![
             settings_compact_icon_btn(
@@ -525,54 +665,54 @@ pub fn render_settings_view(
     ));
 
     sections = sections.child(ui::section_card(
-        "Game",
+        t.settings_game,
         "icons/device-gamepad-2.svg",
         "",
         game_col.into_any_element(),
     ));
 
-    // 4. Installed
+    // 5. Installed
     let installed_body = div()
         .w_full()
         .grid()
         .grid_cols(2)
         .gap_2()
         .child(installed_item_list(
-            "No installed mods",
+            t.settings_no_installed_mods,
             "icons/puzzle.svg",
             &props.installed_mods,
         ))
         .child(installed_item_list(
-            "No installed launchers",
+            t.settings_no_installed_launchers,
             "icons/rocket.svg",
             &props.installed_launchers,
         ));
 
     sections = sections.child(ui::section_card(
-        "Installed",
+        t.settings_installed,
         "icons/package.svg",
         "",
         installed_body.into_any_element(),
     ));
 
-    // 5. App
+    // 6. App
     let app_grid = div()
         .w_full()
         .grid()
         .grid_cols(3)
         .gap_2()
-        .child(env_tile("icons/git-branch.svg", "CHANNEL", &props.channel))
-        .child(env_tile(&props.platform_icon, "PLATFORM", &props.platform_slug))
-        .child(env_tile("icons/git-merge.svg", "VERSION", &props.app_version));
+        .child(env_tile("icons/git-branch.svg", t.settings_channel, &props.channel))
+        .child(env_tile(&props.platform_icon, t.settings_platform, &props.platform_slug))
+        .child(env_tile("icons/git-merge.svg", t.settings_version, &props.app_version));
 
     sections = sections.child(ui::section_card_with_action(
-        "App",
+        t.settings_app,
         "icons/app-window.svg",
         "",
         settings_action_button(
             "settings-check-updates",
             "icons/refresh.svg",
-            "Check Updates",
+            t.settings_check_updates,
             false,
             SettingsAction::CheckUpdates,
             on_action.clone(),
@@ -580,12 +720,12 @@ pub fn render_settings_view(
         app_grid.into_any_element(),
     ));
 
-    // 6. Configuration JSON dump (Easter Egg)
+    // 7. Configuration JSON dump (Easter Egg)
     if props.is_easter_egg_active {
         sections = sections.child(ui::section_card(
-            "Configuration",
+            t.settings_configuration,
             "icons/code.svg",
-            "Raw config.json",
+            t.settings_raw_config,
             ui::nested_scroll_box(
                 "settings-config-dump",
                 220.0,
@@ -614,7 +754,7 @@ pub fn render_settings_view(
                 .text_size(px(46.0))
                 .line_height(px(52.0))
                 .text_color(theme::nier_light())
-                .child("Settings"),
+                .child(t.settings_title),
         )
         .child(sections)
         .into_any_element()

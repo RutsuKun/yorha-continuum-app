@@ -1,5 +1,6 @@
 use crate::components as ui;
 use crate::hot_bridge::UiCallback;
+use crate::i18n;
 use crate::state::AppState;
 use crate::theme;
 use gpui::{
@@ -92,7 +93,7 @@ pub fn render_top_navigation(
                         .unwrap_or_else(|| d.user.username.clone())
                 })
             })
-            .unwrap_or_else(|| "Account".to_string());
+            .unwrap_or_else(|| i18n::tr().account_default.to_string());
 
         let avatar_src = state
             .auth_user
@@ -271,6 +272,7 @@ pub fn render_top_navigation_view(
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, cx);
+    let t = i18n::tr();
 
     let is_mod_tab = props.current_tab.starts_with("mod-");
     let is_nao_pvp = props.current_tab == "mod-nao-pvp";
@@ -294,9 +296,9 @@ pub fn render_top_navigation_view(
         ));
 
         for (id, icon, label, sub) in [
-            ("nav-leaderboard", "icons/trophy.svg", "Leaderboard", "leaderboard"),
-            ("nav-matches", "icons/swords.svg", "Matches", "matches"),
-            ("nav-stats", "icons/chart-bar.svg", "Stats", "stats"),
+            ("nav-leaderboard", "icons/trophy.svg", t.nav_leaderboard, "leaderboard"),
+            ("nav-matches", "icons/swords.svg", t.nav_matches, "matches"),
+            ("nav-stats", "icons/chart-bar.svg", t.nav_stats, "stats"),
         ] {
             let active = props.current_sub == sub;
             let hovered = is_hovered_id(&props.hovered_id, id);
@@ -324,7 +326,7 @@ pub fn render_top_navigation_view(
         nav_items = nav_items.child(nav_btn(
             "nav-mod-home",
             "icons/home.svg",
-            "Mod",
+            t.nav_mod,
             props.current_sub == "mod",
             is_hovered_id(&props.hovered_id, "nav-mod-home"),
             nav_fg,
@@ -336,7 +338,7 @@ pub fn render_top_navigation_view(
             nav_items = nav_items.child(nav_btn(
                 "nav-mod-ranked",
                 "icons/trophy.svg",
-                "Ranked",
+                t.nav_ranked,
                 false,
                 is_hovered_id(&props.hovered_id, "nav-mod-ranked"),
                 nav_fg,
@@ -349,7 +351,7 @@ pub fn render_top_navigation_view(
             nav_items = nav_items.child(nav_btn(
                 "nav-mod-videos",
                 "icons/video.svg",
-                "Videos",
+                t.nav_videos,
                 props.current_sub == "videos",
                 is_hovered_id(&props.hovered_id, "nav-mod-videos"),
                 nav_fg,
@@ -361,7 +363,7 @@ pub fn render_top_navigation_view(
         nav_items = nav_items.child(nav_btn(
             "nav-mod-settings",
             "icons/settings.svg",
-            "Settings",
+            t.nav_settings,
             props.current_sub == "settings",
             is_hovered_id(&props.hovered_id, "nav-mod-settings"),
             nav_fg,
@@ -372,7 +374,7 @@ pub fn render_top_navigation_view(
         nav_items = nav_items.child(nav_btn(
             "nav-mod-troubleshooting",
             "icons/alert-square-rounded.svg",
-            "Troubleshooting",
+            t.nav_troubleshooting,
             props.current_sub == "troubleshooting",
             is_hovered_id(&props.hovered_id, "nav-mod-troubleshooting"),
             nav_fg,
@@ -384,7 +386,7 @@ pub fn render_top_navigation_view(
             nav_items = nav_items.child(nav_btn(
                 "nav-nexus-mod",
                 "icons/home.svg",
-                "Mod",
+                t.nav_mod,
                 props.current_tab == "mod-nao-pvp",
                 is_hovered_id(&props.hovered_id, "nav-nexus-mod"),
                 nav_fg,
@@ -395,7 +397,7 @@ pub fn render_top_navigation_view(
             nav_items = nav_items.child(nav_btn(
                 "nav-browse",
                 "icons/layout-grid.svg",
-                "Browse",
+                t.nav_browse,
                 props.current_tab == "browse",
                 is_hovered_id(&props.hovered_id, "nav-browse"),
                 nav_fg,
@@ -405,7 +407,7 @@ pub fn render_top_navigation_view(
             nav_items = nav_items.child(nav_btn(
                 "nav-library",
                 "icons/books.svg",
-                "Library",
+                t.nav_library,
                 props.current_tab == "library",
                 is_hovered_id(&props.hovered_id, "nav-library"),
                 nav_fg,
@@ -417,7 +419,7 @@ pub fn render_top_navigation_view(
         nav_items = nav_items.child(nav_btn(
             "nav-settings",
             "icons/settings.svg",
-            "Settings",
+            t.nav_settings,
             props.current_tab == "settings",
             is_hovered_id(&props.hovered_id, "nav-settings"),
             nav_fg,
@@ -428,7 +430,7 @@ pub fn render_top_navigation_view(
         nav_items = nav_items.child(nav_btn(
             "nav-troubleshooting",
             "icons/alert-square-rounded.svg",
-            "Troubleshooting",
+            t.nav_troubleshooting,
             props.current_tab == "troubleshooting",
             is_hovered_id(&props.hovered_id, "nav-troubleshooting"),
             nav_fg,
@@ -892,6 +894,7 @@ fn render_account_area(
     );
 
     if props.show_account_menu {
+        let t = i18n::tr();
         let mut menu = div()
             .id("nav-account-dropdown")
             .absolute()
@@ -920,14 +923,14 @@ fn render_account_area(
                 .text_xs()
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme::nier_card_desc())
-                .child("YoRHa Account"),
+                .child(t.account_yorha),
         );
 
         if props.has_auth_user {
             menu = menu.child(dropdown_menu_item(
                 "menu-profile",
                 "icons/user.svg",
-                "Profile",
+                t.account_profile,
                 is_hovered_id(&props.hovered_id, "menu-profile"),
                 false,
                 TopNavAction::OpenProfileModal,
@@ -937,7 +940,7 @@ fn render_account_area(
             menu = menu.child(dropdown_menu_item(
                 "menu-logout",
                 "icons/logout.svg",
-                "Logout",
+                t.account_logout,
                 is_hovered_id(&props.hovered_id, "menu-logout"),
                 true,
                 TopNavAction::StartAuthSignOut,
@@ -947,7 +950,7 @@ fn render_account_area(
             menu = menu.child(dropdown_menu_item(
                 "menu-login",
                 "icons/key.svg",
-                "Login",
+                t.account_login,
                 is_hovered_id(&props.hovered_id, "menu-login"),
                 false,
                 TopNavAction::StartAuthSignIn,
@@ -958,7 +961,7 @@ fn render_account_area(
                 menu = menu.child(dropdown_menu_item(
                     "menu-login-discord",
                     "icons/brand-discord.svg",
-                    "Login with Discord",
+                    t.account_login_discord,
                     is_hovered_id(&props.hovered_id, "menu-login-discord"),
                     false,
                     TopNavAction::StartAuthSignInDiscord,
@@ -977,7 +980,7 @@ fn render_account_area(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::nier_card_desc())
-                        .child("Discord Account"),
+                        .child(t.account_discord),
                 )
                 .child(
                     div()

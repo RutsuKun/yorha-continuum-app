@@ -48,10 +48,11 @@ pub struct ModActionError {
 
 impl ModActionError {
     pub fn title(&self) -> &'static str {
+        let t = crate::i18n::tr();
         match self.action {
-            ModActionKind::Install => "Installation failed",
-            ModActionKind::Update => "Update failed",
-            ModActionKind::Uninstall => "Uninstall failed",
+            ModActionKind::Install => t.mod_err_install,
+            ModActionKind::Update => t.mod_err_update,
+            ModActionKind::Uninstall => t.mod_err_uninstall,
         }
     }
 }
@@ -133,6 +134,7 @@ pub struct AppState {
 
     // Dropdowns & Modals
     pub show_account_menu: bool,
+    pub show_language_menu: bool,
     pub hovered_nav_id: Option<&'static str>,
     pub hovered_mod_btn_id: Option<String>,
     pub show_mod_menu: bool,
@@ -217,6 +219,7 @@ impl AppState {
             is_creating_shortcut: false,
             mod_error: None,
             show_account_menu: false,
+            show_language_menu: false,
             hovered_nav_id: None,
             hovered_mod_btn_id: None,
             show_mod_menu: false,
@@ -337,6 +340,7 @@ impl AppState {
                 match init_res {
                     Ok(init) => {
                         state.config = init.config;
+                        crate::i18n::set_preference(&state.config.language);
                         state.config_loaded = true;
                         state.wine_candidates = init.wine_candidates;
                         state.refresh_wine_info();
@@ -608,10 +612,26 @@ impl AppState {
         let _ = self.bridge.save_config(&self.config);
     }
 
+    pub fn set_language(&mut self, language_code: String, cx: &mut Context<Self>) {
+        let normalized = match language_code.trim() {
+            "system" | "en" | "de" | "th" | "zh-CN" | "ja" | "pl" => {
+                language_code.trim().to_string()
+            }
+            _ => yc_shared::DEFAULT_LANGUAGE.to_string(),
+        };
+        self.config.language = normalized;
+        crate::i18n::set_preference(&self.config.language);
+        self.show_language_menu = false;
+        self.save_config();
+        let toast = crate::i18n::tr().settings_language_updated.to_string();
+        self.push_toast(ToastKind::Success, toast, cx);
+        cx.notify();
+    }
+
     fn launch_shortcut_mod(&mut self, mod_id: &str, cx: &mut Context<Self>) {
         self.push_toast(
             ToastKind::Info,
-            format!("Launching shortcut mod: {mod_id}"),
+            format!("{}: {mod_id}", crate::i18n::tr().toast_launching_shortcut_mod),
             cx,
         );
         self.set_current_tab(format!("mod-{mod_id}"), cx);
@@ -698,7 +718,7 @@ impl AppState {
         if show_toast {
             self.push_toast(
                 ToastKind::Success,
-                "Wine runtime updated".to_string(),
+                crate::i18n::tr().settings_wine_updated_toast.to_string(),
                 cx,
             );
         }
@@ -721,13 +741,13 @@ impl AppState {
             self.select_wine_path(first.path, false, cx);
             self.push_toast(
                 ToastKind::Success,
-                format!("Wine runtime detected: {label}"),
+                format!("{}: {label}", crate::i18n::tr().toast_wine_detected),
                 cx,
             );
         } else {
             self.push_toast(
                 ToastKind::Info,
-                "No Wine runtime detected".to_string(),
+                crate::i18n::tr().settings_wine_none_detected_toast.to_string(),
                 cx,
             );
             cx.notify();
@@ -789,6 +809,7 @@ impl AppState {
         }
         self.current_sub_tab = "mod".to_string();
         self.show_account_menu = false;
+        self.show_language_menu = false;
         self.show_mod_menu = false;
         self.hovered_mod_btn_id = None;
         self.mod_error = None;
@@ -948,10 +969,11 @@ impl AppState {
         self.show_mod_menu = false;
         self.mod_error = None;
         self.download_progress = None;
+        let t = crate::i18n::tr();
         self.mod_busy_label = Some(if is_update {
-            "Updating".to_string()
+            t.mod_updating.to_string()
         } else {
-            "Installing".to_string()
+            t.mod_installing.to_string()
         });
         cx.notify();
 
@@ -1019,7 +1041,7 @@ impl AppState {
         self.show_mod_menu = false;
         self.mod_error = None;
         self.download_progress = None;
-        self.mod_busy_label = Some("Uninstalling".to_string());
+        self.mod_busy_label = Some(crate::i18n::tr().mod_uninstalling.to_string());
         cx.notify();
 
         let bridge = self.bridge.clone();
@@ -1079,7 +1101,7 @@ impl AppState {
         if self.config.game_path.is_none() {
             self.push_toast(
                 ToastKind::Error,
-                "Install the mod and set the game path first".to_string(),
+                crate::i18n::tr().toast_install_mod_and_game_path.to_string(),
                 cx,
             );
             return;
@@ -1103,7 +1125,7 @@ impl AppState {
                 if let Err(err) = res {
                     state.push_toast(
                         ToastKind::Error,
-                        format!("Could not create desktop shortcut: {err}"),
+                        format!("{}: {err}", crate::i18n::tr().toast_shortcut_failed),
                         cx,
                     );
                 }
@@ -1120,7 +1142,7 @@ impl AppState {
         let Some(game_path) = self.config.game_path.clone() else {
             self.push_toast(
                 ToastKind::Error,
-                "Please set NieR:Automata path in Settings first".to_string(),
+                crate::i18n::tr().toast_set_game_path_first.to_string(),
                 cx,
             );
             return;
@@ -1195,7 +1217,7 @@ impl AppState {
                         state.is_game_opened = false;
                         state.push_toast(
                             ToastKind::Error,
-                            format!("Failed to launch game: {err}"),
+                            format!("{}: {err}", crate::i18n::tr().toast_failed_launch_game),
                             cx,
                         );
                     });
@@ -1269,7 +1291,11 @@ impl AppState {
         let version = current_release_profile().effective_version();
         self.push_toast(
             ToastKind::Success,
-            format!("Version {version} is up to date"),
+            format!(
+                "{}{version}{}",
+                crate::i18n::tr().toast_version_up_to_date_prefix,
+                crate::i18n::tr().toast_version_up_to_date_suffix
+            ),
             cx,
         );
     }
@@ -1393,7 +1419,7 @@ impl AppState {
                 if !valid_ext {
                     state.push_toast(
                         ToastKind::Error,
-                        "Please select a PNG, JPG, WEBP, or GIF image.".to_string(),
+                        crate::i18n::tr().toast_avatar_invalid_format.to_string(),
                         cx,
                     );
                     cx.notify();
@@ -1403,7 +1429,7 @@ impl AppState {
                     Some(size) if size > MAX_AVATAR_FILE_BYTES => {
                         state.push_toast(
                             ToastKind::Error,
-                            "Avatar image must be 8 MB or smaller.".to_string(),
+                            crate::i18n::tr().toast_avatar_too_large.to_string(),
                             cx,
                         );
                     }
@@ -1413,7 +1439,7 @@ impl AppState {
                     None => {
                         state.push_toast(
                             ToastKind::Error,
-                            "Failed to read selected avatar image.".to_string(),
+                            crate::i18n::tr().toast_avatar_read_failed.to_string(),
                             cx,
                         );
                     }
@@ -1460,7 +1486,7 @@ impl AppState {
                         state.show_profile_modal = false;
                         state.push_toast(
                             ToastKind::Info,
-                            "Re-authentication required to update profile".to_string(),
+                            crate::i18n::tr().toast_reauth_required.to_string(),
                             cx,
                         );
                         state.start_auth(AuthFlow::ReAuth);
@@ -1468,7 +1494,7 @@ impl AppState {
                     Ok(r) => {
                         state.push_toast(
                             ToastKind::Error,
-                            r.error.unwrap_or_else(|| "Profile update failed".to_string()),
+                            r.error.unwrap_or_else(|| crate::i18n::tr().toast_profile_update_failed.to_string()),
                             cx,
                         );
                     }
@@ -1831,13 +1857,18 @@ impl AppState {
 
             let _ = this.update(cx, |state, cx| {
                 let freed_mb = res.freed_bytes as f64 / (1024.0 * 1024.0);
+                let t = crate::i18n::tr();
                 let msg = if res.removed_files > 0 {
                     format!(
-                        "Cleared cache ({} item(s), {:.1} MB freed)",
-                        res.removed_files, freed_mb
+                        "{} ({} {}, {:.1} {})",
+                        t.toast_cache_cleared_prefix,
+                        res.removed_files,
+                        t.toast_cache_cleared_items,
+                        freed_mb,
+                        t.toast_cache_cleared_freed
                     )
                 } else {
-                    "Cache cleared".to_string()
+                    t.toast_cache_cleared.to_string()
                 };
                 state.push_toast(ToastKind::Success, msg, cx);
                 state.refresh_troubleshooting(cx);

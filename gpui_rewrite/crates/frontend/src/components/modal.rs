@@ -1,5 +1,6 @@
 use crate::components::{self as ui, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
+use crate::i18n;
 use crate::state::AppState;
 use crate::theme;
 use gpui::{
@@ -122,7 +123,7 @@ pub fn render_modals(
             } else if !original_name.is_empty() {
                 original_name.clone()
             } else {
-                "YoRHa User".to_string()
+                i18n::tr().modal_yorha_user.to_string()
             };
 
             let avatar_src = state
@@ -161,7 +162,7 @@ pub fn render_modals(
             let is_saving = state.is_saving_profile;
             let placeholder_text = username
                 .clone()
-                .unwrap_or_else(|| "Enter display name".to_string());
+                .unwrap_or_else(|| i18n::tr().modal_display_name_placeholder.to_string());
 
             let input_box = div()
                 .id("profile-display-name-input")
@@ -514,7 +515,7 @@ pub fn render_modals_view(
                                     .flex_shrink_0()
                                     .text_color(theme::nier_dark()),
                             )
-                            .child("Active"),
+                            .child(i18n::tr().modal_active),
                     );
                 }
 
@@ -560,7 +561,7 @@ pub fn render_modals_view(
             let footer = modal_button(
                 "wine-modal-cancel",
                 None,
-                "Cancel",
+                i18n::tr().modal_cancel,
                 false,
                 false,
                 is_hovered(&props.hovered_btn, "wine-modal-cancel"),
@@ -571,8 +572,8 @@ pub fn render_modals_view(
 
             hot_modal_shell(
                 Some("icons/terminal-2.svg"),
-                "Select Wine Runtime",
-                Some("Multiple Wine runtimes were detected. Please select which runtime you would like to use:"),
+                i18n::tr().modal_select_wine_title,
+                Some(i18n::tr().modal_select_wine_subtitle),
                 560.0,
                 list.into_any_element(),
                 Some(footer),
@@ -686,7 +687,7 @@ pub fn render_modals_view(
                     modal_button(
                         "profile-use-discord",
                         Some("icons/brand-discord-filled.svg"),
-                        "Use Discord",
+                        i18n::tr().modal_use_discord,
                         false,
                         prof.is_saving,
                         is_hovered(&props.hovered_btn, "profile-use-discord"),
@@ -706,9 +707,9 @@ pub fn render_modals_view(
 
             let has_avatar = prof.pending_avatar_path.is_some() || prof.avatar_src.is_some();
             let upload_label = if prof.pending_avatar_path.is_some() {
-                "Change image"
+                i18n::tr().modal_change_image
             } else {
-                "Upload image"
+                i18n::tr().modal_upload_image
             };
             let upload_hovered =
                 is_hovered(&props.hovered_btn, "profile-upload-avatar") && !prof.is_saving;
@@ -772,7 +773,7 @@ pub fn render_modals_view(
                     modal_button(
                         "profile-remove-avatar",
                         Some("icons/trash-outline.svg"),
-                        "Remove",
+                        i18n::tr().modal_remove,
                         false,
                         prof.is_saving,
                         is_hovered(&props.hovered_btn, "profile-remove-avatar"),
@@ -786,8 +787,8 @@ pub fn render_modals_view(
             }
 
             let avatar_helper = match &prof.pending_avatar_name {
-                Some(name) => format!("Selected: {name}"),
-                None => "PNG, JPG, WEBP, or GIF up to 8 MB. Uploaded directly to Logto.".to_string(),
+                Some(name) => format!("{}: {name}", i18n::tr().modal_avatar_selected),
+                None => i18n::tr().modal_avatar_hint.to_string(),
             };
 
             let avatar_section = div()
@@ -799,7 +800,7 @@ pub fn render_modals_view(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::nier_dark())
-                        .child("AVATAR"),
+                        .child(i18n::tr().modal_avatar),
                 )
                 .child(avatar_actions)
                 .child(
@@ -825,14 +826,14 @@ pub fn render_modals_view(
                                 .text_xs()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme::nier_dark())
-                                .child("DISPLAY NAME"),
+                                .child(i18n::tr().modal_display_name),
                         )
                         .child(input_el)
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(rgba(0x4e4b42b3))
-                                .child("Overwrites your username in-game and on PvP leaderboards."),
+                                .child(i18n::tr().modal_display_name_hint),
                         ),
                 )
                 .child(avatar_section)
@@ -840,9 +841,9 @@ pub fn render_modals_view(
 
             let save_disabled = prof.is_saving || !prof.has_changes;
             let save_label = if prof.is_saving {
-                "Saving..."
+                i18n::tr().modal_saving
             } else {
-                "Save Changes"
+                i18n::tr().modal_save_changes
             };
             let footer = div()
                 .flex()
@@ -851,7 +852,7 @@ pub fn render_modals_view(
                 .child(modal_button(
                     "profile-cancel",
                     None,
-                    "Cancel",
+                    i18n::tr().modal_cancel,
                     false,
                     prof.is_saving,
                     is_hovered(&props.hovered_btn, "profile-cancel"),
@@ -872,8 +873,8 @@ pub fn render_modals_view(
 
             hot_modal_shell(
                 Some("icons/user-filled.svg"),
-                "Profile Settings",
-                Some("Customize how your YoRHa account appears in-game and on leaderboards."),
+                i18n::tr().modal_profile_title,
+                Some(i18n::tr().modal_profile_subtitle),
                 430.0,
                 body,
                 Some(footer),
@@ -897,7 +898,7 @@ pub fn render_modals_view(
             let footer = modal_button(
                 "info-modal-ok",
                 None,
-                "Close",
+                i18n::tr().modal_close,
                 true,
                 false,
                 is_hovered(&props.hovered_btn, "info-modal-ok"),

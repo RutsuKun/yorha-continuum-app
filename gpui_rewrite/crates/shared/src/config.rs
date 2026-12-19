@@ -18,11 +18,17 @@ pub struct InstalledItems {
     pub mods: Vec<InstalledMod>,
 }
 
+pub const DEFAULT_LANGUAGE: &str = "system";
+
+pub const SUPPORTED_LANGUAGES: &[&str] = &["system", "en", "de", "th", "zh-CN", "ja", "pl"];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     #[serde(default = "default_current_tab")]
     pub current_tab: String,
+    #[serde(default = "default_language")]
+    pub language: String,
     #[serde(default)]
     pub game_path: Option<String>,
     #[serde(default)]
@@ -39,6 +45,10 @@ fn default_current_tab() -> String {
     default_tab_for_profile(&current_release_profile()).to_string()
 }
 
+fn default_language() -> String {
+    DEFAULT_LANGUAGE.to_string()
+}
+
 fn default_instances_count() -> u8 {
     1
 }
@@ -47,6 +57,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             current_tab: default_current_tab(),
+            language: default_language(),
             game_path: None,
             wine_path: None,
             run_all_mods: false,
@@ -82,6 +93,17 @@ impl AppConfig {
         {
             self.wine_path = None;
         }
+        let lang = self.language.trim();
+        self.language = match lang {
+            "system" | "en" | "de" | "th" | "zh-CN" | "ja" | "pl" => lang.to_string(),
+            "zh" | "zh-cn" | "zh_CN" | "zh-Hans" | "zh-hans" => "zh-CN".to_string(),
+            "en-US" | "en-GB" | "en_US" | "en_GB" => "en".to_string(),
+            "de-DE" | "de_DE" | "de-AT" | "de-CH" => "de".to_string(),
+            "th-TH" | "th_TH" => "th".to_string(),
+            "ja-JP" | "ja_JP" => "ja".to_string(),
+            "pl-PL" | "pl_PL" => "pl".to_string(),
+            _ => DEFAULT_LANGUAGE.to_string(),
+        };
         self.game_instances_count = self.game_instances_count.clamp(1, 5);
     }
 }
