@@ -964,9 +964,9 @@ fn hot_modal_shell(
 ) -> gpui::Div {
     let title_upper = title.to_uppercase();
 
-    let mut title_row = div().flex().items_center().gap_2();
+    let mut title_left = div().flex_1().min_w_0().flex().items_center().gap_2();
     if let Some(path) = icon_path {
-        title_row = title_row.child(
+        title_left = title_left.child(
             svg()
                 .path(SharedString::from(path.to_string()))
                 .size(px(18.0))
@@ -974,34 +974,24 @@ fn hot_modal_shell(
                 .text_color(theme::nier_dark()),
         );
     }
-    title_row = title_row.child(
+    title_left = title_left.child(
         div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
             .text_base()
             .font_weight(FontWeight::BOLD)
             .text_color(theme::nier_dark())
             .child(title_upper),
     );
 
-    let mut header_left = div().flex_1().flex().flex_col().gap_1().child(title_row);
-    if let Some(sub) = subtitle {
-        header_left = header_left.child(
-            div()
-                .text_xs()
-                .text_color(rgba(0x4e4b42b3))
-                .child(sub.to_string()),
-        );
-    }
-
-    let mut header = div()
-        .px_5()
-        .py_4()
-        .border_b_1()
-        .border_color(rgba(0x4e4b4226))
+    let mut title_row = div()
+        .w_full()
         .flex()
         .items_center()
         .justify_between()
         .gap_3()
-        .child(header_left);
+        .child(title_left);
 
     let backdrop_close_action = if close_on_backdrop_click {
         close_action.clone()
@@ -1011,7 +1001,7 @@ fn hot_modal_shell(
 
     if let Some(act) = close_action {
         let cb_close = on_action.clone();
-        header = header.child(
+        title_row = title_row.child(
             div()
                 .id("modal-close-btn")
                 .group("modal-close-btn")
@@ -1036,6 +1026,28 @@ fn hot_modal_shell(
                         .text_color(theme::nier_dark())
                         .group_hover("modal-close-btn", |s| s.text_color(theme::nier_light())),
                 ),
+        );
+    }
+
+    let mut header = div()
+        .w_full()
+        .flex_shrink_0()
+        .px_5()
+        .py_4()
+        .border_b_1()
+        .border_color(rgba(0x4e4b4226))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(title_row);
+
+    if let Some(sub) = subtitle {
+        header = header.child(
+            div()
+                .w_full()
+                .text_xs()
+                .text_color(rgba(0x4e4b42b3))
+                .child(sub.to_string()),
         );
     }
 
