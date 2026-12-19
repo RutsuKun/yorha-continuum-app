@@ -66,7 +66,9 @@ pub fn get_linux_package_type() -> LinuxPackageType {
 
 pub fn get_environment_info() -> EnvironmentInfo {
     let profile = current_release_profile();
-    let mut sys = System::new_all();
+    // Use System::new() instead of System::new_all() so sysinfo doesn't enumerate all
+    // processes (including lsass.exe) when we only need memory and CPU info.
+    let mut sys = System::new();
     sys.refresh_memory();
     sys.refresh_cpu_all();
 
