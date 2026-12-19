@@ -2,7 +2,7 @@ use crate::assets::{apply_window_icon, blurred_default_bg};
 use crate::components::browse::render_browse;
 use crate::components::library::render_library;
 use crate::components::mod_view::render_mod_view;
-use crate::components::modals::render_modals;
+use crate::components::modal::render_modals;
 use crate::components::settings::render_settings;
 use crate::components::top_navigation::render_top_navigation;
 use crate::components::troubleshooting::render_troubleshooting;

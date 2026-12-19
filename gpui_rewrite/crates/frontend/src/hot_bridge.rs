@@ -1940,7 +1940,7 @@ mod tests {
                 "components::top_navigation",
                 include_str!("components/top_navigation.rs"),
             ),
-            ("components::modals", include_str!("components/modals.rs")),
+            ("components::modal", include_str!("components/modal.rs")),
             ("components::mod_view", include_str!("components/mod_view.rs")),
             ("components::pvp", include_str!("components/pvp.rs")),
             (
@@ -1960,7 +1960,7 @@ mod tests {
             ("components::settings", "render_settings_view"),
             ("components::troubleshooting", "render_troubleshooting_view"),
             ("components::top_navigation", "render_top_navigation_view"),
-            ("components::modals", "render_modals_view"),
+            ("components::modal", "render_modals_view"),
             ("components::mod_view", "render_mod_view_inner"),
             ("components::mod_view", "render_videos_tab_view"),
             ("components::pvp", "render_pvp_leaderboard_view"),

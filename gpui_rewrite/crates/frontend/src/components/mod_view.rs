@@ -6,10 +6,13 @@ use crate::state::{
 };
 use crate::theme;
 use gpui::{
-    deferred, div, img, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, Hsla,
-    MouseButton, ObjectFit, SharedString, SharedUri, Window,
+    canvas, deferred, div, img, percentage, point, prelude::*, px, rgba, svg, Animation,
+    AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, MouseButton, ObjectFit, PathBuilder,
+    SharedString, SharedUri, Transformation, Window,
 };
 use hot_ui::{HotAction, HotValue};
+use std::f32::consts::{FRAC_PI_2, TAU};
+use std::time::Duration;
 use yorha_shared::{ModManifestLink, PlayableModManifest};
 
 #[derive(Clone, Debug, HotValue)]
@@ -71,6 +74,7 @@ pub struct ModViewProps {
     pub primary_disabled: bool,
     pub primary_text: String,
     pub progress_subtext: Option<String>,
+    pub download_percent: Option<f64>,
     pub busy_badge_text: String,
     pub menu_disabled: bool,
     pub show_mod_menu: bool,
@@ -319,11 +323,14 @@ pub fn render_mod_view(
             None
         };
 
-        let busy_badge_text = state
-            .download_progress
-            .as_ref()
-            .and_then(|p| p.percent)
-            .map(|pct| format!("{pct:.0}"))
+        let download_percent = if is_busy {
+            state.download_progress.as_ref().and_then(|p| p.percent)
+        } else {
+            None
+        };
+
+        let busy_badge_text = download_percent
+            .map(|pct| format!("{:.0}", pct.round()))
             .unwrap_or_else(|| "...".to_string());
 
         let menu_disabled = state.is_game_opened || state.is_game_initializing || is_busy;
@@ -385,6 +392,7 @@ pub fn render_mod_view(
             primary_disabled,
             primary_text,
             progress_subtext,
+            download_percent,
             busy_badge_text,
             menu_disabled,
             show_mod_menu: state.show_mod_menu,
@@ -1088,12 +1096,11 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
     };
 
     let icon_box_inner = if props.is_busy {
-        div()
-            .text_xs()
-            .font_weight(FontWeight::BOLD)
-            .text_color(icon_box_fg)
-            .child(props.busy_badge_text.clone())
-            .into_any_element()
+        render_download_progress_indicator(
+            props.download_percent,
+            &props.busy_badge_text,
+            icon_box_fg,
+        )
     } else {
         let icon_path = if props.coming_soon {
             "icons/info-circle.svg"
@@ -1424,4 +1431,107 @@ fn mod_menu_item(
                 .text_color(fg),
         )
         .child(label.to_string())
+}
+
+/// Circular download progress indicator matching the React `<DownloadProgressIndicator />`
+/// (spinner while progress is indeterminate, 32×32 track + fill arc + integer percentage otherwise).
+fn render_download_progress_indicator(
+    percent: Option<f64>,
+    value_text: &str,
+    color: Hsla,
+) -> AnyElement {
+    let Some(pct) = percent else {
+        return svg()
+            .path("icons/spinner.svg")
+            .size(px(18.0))
+            .flex_shrink_0()
+            .text_color(color)
+            .with_animation(
+                "mod-download-spinner",
+                Animation::new(Duration::from_millis(800)).repeat(),
+                |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
+            )
+            .into_any_element();
+    };
+
+    let fraction = (pct.clamp(0.0, 100.0) / 100.0) as f32;
+    let track_color = color.opacity(0.20);
+    let fill_color = color;
+
+    let ring = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let size = bounds.size.width.min(bounds.size.height);
+            let stroke_width = px(2.0);
+            let radius = (size - stroke_width) / 2.0;
+            if radius <= px(0.0) {
+                return;
+            }
+            let center = bounds.center();
+            let segments = 64usize;
+
+            // Background track circle
+            let mut track = PathBuilder::stroke(stroke_width);
+            for i in 0..=segments {
+                let angle = -FRAC_PI_2 + (i as f32 / segments as f32) * TAU;
+                let p = point(
+                    center.x + radius * angle.cos(),
+                    center.y + radius * angle.sin(),
+                );
+                if i == 0 {
+                    track.move_to(p);
+                } else {
+                    track.line_to(p);
+                }
+            }
+            if let Ok(path) = track.build() {
+                window.paint_path(path, track_color);
+            }
+
+            // Progress fill arc
+            if fraction > 0.001 {
+                let arc_steps = ((segments as f32 * fraction).ceil() as usize).max(2);
+                let mut fill = PathBuilder::stroke(stroke_width);
+                for i in 0..=arc_steps {
+                    let t = (i as f32 / arc_steps as f32) * fraction;
+                    let angle = -FRAC_PI_2 + t * TAU;
+                    let p = point(
+                        center.x + radius * angle.cos(),
+                        center.y + radius * angle.sin(),
+                    );
+                    if i == 0 {
+                        fill.move_to(p);
+                    } else {
+                        fill.line_to(p);
+                    }
+                }
+                if let Ok(path) = fill.build() {
+                    window.paint_path(path, fill_color);
+                }
+            }
+        },
+    )
+    .size_full();
+
+    div()
+        .relative()
+        .w(px(32.0))
+        .h(px(32.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(ring)
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(11.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(color)
+                .child(value_text.to_string()),
+        )
+        .into_any_element()
 }

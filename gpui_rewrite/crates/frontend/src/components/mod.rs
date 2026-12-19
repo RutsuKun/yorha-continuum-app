@@ -4,8 +4,7 @@ pub mod chip;
 pub mod library;
 pub mod markdown;
 pub mod mod_view;
-pub mod modal_shell;
-pub mod modals;
+pub mod modal;
 pub mod pvp;
 pub mod role_badges;
 pub mod scrollbar;
@@ -19,8 +18,6 @@ pub mod troubleshooting;
 pub use button::{nier_button, ButtonVariant};
 pub use chip::nier_chip;
 pub use markdown::render_markdown;
-#[allow(unused_imports)]
-pub use modal_shell::modal_shell;
 pub use role_badges::role_badges;
 pub use scrollbar::{
     nested_scroll_box, vertical_scrollbar, vertical_scrollbar_light, ScrollTrackExt,

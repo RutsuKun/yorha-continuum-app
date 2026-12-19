@@ -993,12 +993,11 @@ fn hot_modal_shell(
 
     let mut header = div()
         .px_5()
-        .pt_5()
-        .pb_3()
+        .py_4()
         .border_b_1()
         .border_color(rgba(0x4e4b4226))
         .flex()
-        .items_start()
+        .items_center()
         .justify_between()
         .gap_3()
         .child(header_left);
