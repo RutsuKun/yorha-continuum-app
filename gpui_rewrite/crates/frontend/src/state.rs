@@ -1,7 +1,9 @@
 use gpui::{Context, Entity, FocusHandle, RenderImage, ScrollHandle};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
+
+const MOD_RELEASE_POLL_INTERVAL: Duration = Duration::from_secs(60);
 use yc_bridge::{BackendBridge, BackendEvent, ToastKind, TroubleshootingReport};
 use yc_shared::{
     build_mod_launcher_args, current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow,
@@ -127,6 +129,7 @@ pub struct AppState {
     pub is_easter_egg_active: bool,
     pub initialization_message: Option<String>,
     pub release_cache: HashMap<String, ManifestRelease>,
+    checking_release_keys: HashSet<String>,
     pub download_progress: Option<DownloadProgress>,
     pub mod_busy_label: Option<String>,
     pub is_creating_shortcut: bool,
@@ -214,6 +217,7 @@ impl AppState {
             initialization_message: yc_backend::config_store::pending_initialization_message()
                 .map(str::to_string),
             release_cache: HashMap::new(),
+            checking_release_keys: HashSet::new(),
             download_progress: None,
             mod_busy_label: None,
             is_creating_shortcut: false,
@@ -429,6 +433,29 @@ impl AppState {
             }
         })
         .detach();
+
+        // Periodically refresh release info for the currently selected mod so
+        // available updates appear without requiring a view switch.
+        if !is_nexus_mods_build() {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(MOD_RELEASE_POLL_INTERVAL)
+                        .await;
+                    let alive = this.update(cx, |state, cx| {
+                        if state.manifests_state == ManifestsLoadState::Fetched
+                            && state.mod_busy_label.is_none()
+                        {
+                            state.refresh_selected_mod_releases(cx);
+                        }
+                    });
+                    if alive.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
 
         state
     }
@@ -906,6 +933,10 @@ impl AppState {
             }
         };
 
+        if !self.checking_release_keys.insert(mod_cache_key.clone()) {
+            return;
+        }
+
         let launcher_release = self
             .catalog
             .launchers
@@ -940,15 +971,24 @@ impl AppState {
             };
 
             let _ = this.update(cx, |state, cx| {
+                state.checking_release_keys.remove(&mod_cache_key);
+                let mut changed = false;
                 if let Some(r) = mod_rel {
-                    state.release_cache.insert(mod_cache_key, r);
+                    if state.release_cache.get(&mod_cache_key) != Some(&r) {
+                        state.release_cache.insert(mod_cache_key, r);
+                        changed = true;
+                    }
                 }
                 if let Some((lid, r)) = launcher_rel {
-                    state
-                        .release_cache
-                        .insert(launcher_release_cache_key(&lid), r);
+                    let key = launcher_release_cache_key(&lid);
+                    if state.release_cache.get(&key) != Some(&r) {
+                        state.release_cache.insert(key, r);
+                        changed = true;
+                    }
                 }
-                cx.notify();
+                if changed {
+                    cx.notify();
+                }
             });
         })
         .detach();
