@@ -46,7 +46,7 @@ pub enum ActiveModal {
     Info {
         icon_path: String,
         title: String,
-        plain_body: String,
+        markdown_body: String,
     },
 }
 
@@ -298,11 +298,11 @@ pub fn render_modals(
                 is_saving: state.is_saving_profile,
                 has_changes,
             })
-        } else if let Some((icon_path, title, html)) = &state.active_info_modal {
+        } else if let Some((icon_path, title, content)) = &state.active_info_modal {
             ActiveModal::Info {
                 icon_path: icon_path.unwrap_or("icons/info-circle.svg").to_string(),
                 title: title.clone(),
-                plain_body: strip_html_tags(html),
+                markdown_body: content.clone(),
             }
         } else {
             ActiveModal::None
@@ -888,12 +888,13 @@ pub fn render_modals_view(
         ActiveModal::Info {
             icon_path,
             title,
-            plain_body,
+            markdown_body,
         } => {
             let body = div()
+                .w_full()
                 .text_sm()
                 .text_color(theme::nier_dark())
-                .child(plain_body.clone())
+                .child(ui::render_markdown(markdown_body.clone()))
                 .into_any_element();
             let footer = modal_button(
                 "info-modal-ok",
@@ -911,7 +912,7 @@ pub fn render_modals_view(
                 Some(icon_path.as_str()),
                 title,
                 None,
-                620.0,
+                680.0,
                 body,
                 Some(footer),
                 Some(ModalAction::CloseInfoModal),
@@ -1182,21 +1183,4 @@ fn modal_button(
     }
 
     btn.child(label.to_string())
-}
-
-fn strip_html_tags(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut in_tag = false;
-    for ch in input.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    out.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
 }
