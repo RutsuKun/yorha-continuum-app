@@ -16,7 +16,7 @@
  *
  * Options:
  *   --arch=<arm64|x64|all>   Target architecture(s) (default: host arch)
- *   --electron-migration     Enable legacy Electron background uninstaller feature
+ *   --no-electron-migration  Disable legacy Electron runtime migration feature (enabled by default)
  *   --skip-build             Reuse existing cargo release binaries instead of rebuilding
  *   --dry-run                Print resolved config and planned steps without building
  *   --help, -h               Show this help message
@@ -52,7 +52,7 @@ Channels:
 
 Options:
   --arch=<arm64|x64|all>   Target architecture(s) (default: current host arch)
-  --electron-migration     Enable legacy Electron background uninstaller feature
+  --no-electron-migration  Disable legacy Electron runtime migration feature (enabled by default)
   --skip-build             Reuse existing cargo release binaries
   --dry-run                Print resolved build plan and exit
   --help, -h               Show this help message
@@ -65,7 +65,7 @@ Output:
 function parseCliArgs(argv) {
   let channel = null;
   let archArg = null;
-  let enableElectronMigration = process.env.ENABLE_ELECTRON_MIGRATION === "1";
+  let enableElectronMigration = process.env.ENABLE_ELECTRON_MIGRATION !== "0";
   let skipBuild = false;
   let dryRun = false;
 
@@ -76,6 +76,8 @@ function parseCliArgs(argv) {
       process.exit(0);
     } else if (arg === "--electron-migration") {
       enableElectronMigration = true;
+    } else if (arg === "--no-electron-migration") {
+      enableElectronMigration = false;
     } else if (arg === "--skip-build") {
       skipBuild = true;
     } else if (arg === "--dry-run") {
@@ -330,8 +332,8 @@ function cargoBuild({ channel, version, enableElectronMigration, rustTarget, ski
     "--target",
     rustTarget,
   ];
-  if (enableElectronMigration) {
-    cargoArgs.push("--features", "electron-migration");
+  if (!enableElectronMigration) {
+    cargoArgs.push("--no-default-features");
   }
 
   console.log(`Building yorha-continuum for ${rustTarget} (channel=${channel}, version=${version})...`);

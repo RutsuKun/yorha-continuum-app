@@ -8,7 +8,7 @@ Exact Rust + GPUI rewrite of the Electron NAO-App launcher with clean backend/br
 - `crates/backend` — All native backend services (`src/main/` equivalent):
   - `platform.rs`, `config_store.rs` (preserves & migrates `%APPDATA%\yorha-continuum-app` and legacy `nao-app`), `logging.rs`
   - `single_instance.rs` (single-instance lock + `--launch-mod` IPC handoff)
-  - `electron_migration.rs` (detects & silently uninstalls legacy Electron installations in background)
+  - `electron_migration.rs` (detects & uninstalls legacy Electron installations at runtime via startup modal)
   - `discord_ipc.rs` / `discord_presence.rs` (native Windows named pipe & Unix socket RPC)
   - `desktop_shortcut.rs` (Windows `.lnk`, macOS `.app`)
   - `nexus_bundle.rs` (offline Nexus Mods bundled manifest & file installer)
@@ -32,11 +32,11 @@ cargo run
 # Run in development mode with live UI hot-reloading (hot-ui)
 cargo run -p yc-app --features hot-ui
 
-# Build release binary (Electron uninstaller migration & hot-ui disabled by default)
+# Build release binary (electron-migration enabled by default; hot-ui disabled by default)
 cargo build --release
 
-# Build with Electron migration/uninstaller enabled
-cargo build --release --features electron-migration
+# Build without Electron migration feature
+cargo build --release --no-default-features
 
 # Build unified release for current OS (Windows / macOS / Linux)
 # Outputs directly to releases/<channel>/<version>/
@@ -49,11 +49,11 @@ npm run release:nexus
 node scripts/release.mjs stable
 node scripts/release.mjs beta --arch=arm64
 node scripts/release.mjs stable --arch=all
-node scripts/release.mjs stable --electron-migration
+node scripts/release.mjs stable --no-electron-migration
 ```
 
 ## Seamless Migration from Electron
 
-1. **Windows**: `scripts/release.mjs` outputs both `latest.yml` (for existing `electron-updater` users) and `manifest.json` (for future `gpui-updater` atomic in-place updates). When an existing Electron user updates, `electron-updater` runs the new user-wide NSIS installer silently (`/S`), which installs into `%LOCALAPPDATA%\Programs\YoRHa Continuum`, uninstalls the previous Electron version in the background, preserves `%APPDATA%\yorha-continuum-app`, and launches the new GPUI app. Future updates happen silently in-place via `gpui-updater` without any installer wizard or UAC prompt.
+1. **Windows**: `scripts/release.mjs` outputs both `latest.yml` (for existing `electron-updater` users) and `manifest.json` (for future `gpui-updater` atomic in-place updates). When an existing Electron user updates, `electron-updater` runs the new user-wide NSIS installer silently (`/S`), which installs into `%LOCALAPPDATA%\Programs\YoRHa Continuum`, preserves `%APPDATA%\yorha-continuum-app`, and launches the new GPUI app. At startup, the app detects any installed legacy Electron versions and displays a modal allowing the user to uninstall them. Future updates happen silently in-place via `gpui-updater` without any installer wizard or UAC prompt.
 2. **macOS**: `scripts/release.mjs` preserves `CFBundleIdentifier`, `SUFeedURL`, and `SUPublicEDKey`, embeds `Sparkle.framework`, builds the `.dmg`, and generates Sparkle 2 appcasts (`appcast-arm64.xml` / `appcast.xml`) in `releases/<channel>/<version>/`. Existing macOS Electron users receive the GPUI build seamlessly through Sparkle 2.
 

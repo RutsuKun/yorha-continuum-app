@@ -18,6 +18,14 @@ pub struct WineCandidateItem {
 }
 
 #[derive(Clone, Debug, HotValue)]
+pub struct LegacyElectronItem {
+    pub display_name: String,
+    pub version: Option<String>,
+    pub install_location: Option<String>,
+    pub is_per_machine: bool,
+}
+
+#[derive(Clone, Debug, HotValue)]
 pub struct ProfileModalProps {
     pub display_name: String,
     pub username: Option<String>,
@@ -42,6 +50,11 @@ pub enum ActiveModal {
     WineSelect {
         candidates: Vec<WineCandidateItem>,
     },
+    LegacyElectron {
+        installations: Vec<LegacyElectronItem>,
+        is_uninstalling: bool,
+        error: Option<String>,
+    },
     Profile(ProfileModalProps),
     Info {
         icon_path: String,
@@ -61,6 +74,8 @@ pub struct ModalsProps {
 pub enum ModalAction {
     SelectWine(Option<String>),
     CloseWineModal,
+    UninstallLegacyElectron,
+    CloseLegacyElectronModal,
     UseDiscordProfile,
     PickProfileAvatar,
     RemoveProfileAvatar,
@@ -102,6 +117,22 @@ pub fn render_modals(
                 })
                 .collect();
             ActiveModal::WineSelect { candidates }
+        } else if state.show_legacy_electron_modal && !state.legacy_electron_installs.is_empty() {
+            let installations = state
+                .legacy_electron_installs
+                .iter()
+                .map(|inst| LegacyElectronItem {
+                    display_name: inst.display_name.clone(),
+                    version: inst.display_version.clone(),
+                    install_location: inst.install_location.clone(),
+                    is_per_machine: inst.is_per_machine,
+                })
+                .collect();
+            ActiveModal::LegacyElectron {
+                installations,
+                is_uninstalling: state.is_uninstalling_legacy_electron,
+                error: state.legacy_electron_error.clone(),
+            }
         } else if state.show_profile_modal {
             let username = state
                 .auth_user
@@ -312,6 +343,9 @@ pub fn render_modals(
         let close_on_backdrop_click = match &modal {
             ActiveModal::None | ActiveModal::Initialization { .. } => false,
             ActiveModal::WineSelect { .. } | ActiveModal::Info { .. } => true,
+            ActiveModal::LegacyElectron {
+                is_uninstalling, ..
+            } => !*is_uninstalling,
             ActiveModal::Profile(prof) => !prof.is_saving,
         };
         (
@@ -341,6 +375,22 @@ pub fn render_modals(
                 s.show_wine_modal = false;
                 s.hovered_mod_btn_id = None;
                 cx.notify();
+            });
+        }
+        ModalAction::UninstallLegacyElectron => {
+            se.update(cx, |s, cx| {
+                s.hovered_mod_btn_id = None;
+                s.uninstall_legacy_electron_versions(cx);
+            });
+        }
+        ModalAction::CloseLegacyElectronModal => {
+            se.update(cx, |s, cx| {
+                if !s.is_uninstalling_legacy_electron {
+                    s.show_legacy_electron_modal = false;
+                    s.legacy_electron_error = None;
+                    s.hovered_mod_btn_id = None;
+                    cx.notify();
+                }
             });
         }
         ModalAction::UseDiscordProfile => {
@@ -578,6 +628,170 @@ pub fn render_modals_view(
                 list.into_any_element(),
                 Some(footer),
                 Some(ModalAction::CloseWineModal),
+                props.close_on_backdrop_click,
+                on_action,
+            )
+            .into_any_element()
+        }
+
+        ActiveModal::LegacyElectron {
+            installations,
+            is_uninstalling,
+            error,
+        } => {
+            let t = i18n::tr();
+            let mut body = div().w_full().flex().flex_col().gap_3();
+
+            let mut list = div().w_full().flex().flex_col().gap_2();
+            for (idx, inst) in installations.iter().enumerate() {
+                let scope_label = if inst.is_per_machine {
+                    t.modal_legacy_electron_scope_system
+                } else {
+                    t.modal_legacy_electron_scope_user
+                };
+
+                let mut header_row = div()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        svg()
+                            .path("icons/package.svg")
+                            .size(px(16.0))
+                            .flex_shrink_0()
+                            .text_color(theme::nier_dark()),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::BOLD)
+                            .text_sm()
+                            .child(inst.display_name.clone()),
+                    );
+
+                if let Some(ver) = &inst.version {
+                    header_row = header_row.child(ui::nier_chip(
+                        format!("v{ver}"),
+                        theme::nier_dark(),
+                        theme::nier_light(),
+                    ));
+                }
+
+                header_row = header_row.child(ui::nier_chip(
+                    scope_label,
+                    rgba(0x4e4b4226).into(),
+                    theme::nier_dark(),
+                ));
+
+                let mut card = div()
+                    .id(SharedString::from(format!("legacy-electron-{idx}")))
+                    .w_full()
+                    .min_w_0()
+                    .p_3()
+                    .rounded(px(10.0))
+                    .border_1()
+                    .border_color(rgba(0x4e4b4233))
+                    .bg(rgba(0x4e4b420d))
+                    .text_color(theme::nier_dark())
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(header_row);
+
+                if let Some(loc) = &inst.install_location {
+                    card = card.child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .text_xs()
+                            .text_color(rgba(0x4e4b42b3))
+                            .child(loc.clone()),
+                    );
+                }
+
+                list = list.child(card);
+            }
+            body = body.child(list);
+
+            if *is_uninstalling {
+                body = body.child(
+                    div()
+                        .w_full()
+                        .px_3()
+                        .py_2()
+                        .rounded(px(8.0))
+                        .bg(rgba(0x4e4b421a))
+                        .text_xs()
+                        .text_color(theme::nier_dark())
+                        .child(t.modal_legacy_electron_uninstalling_hint),
+                );
+            }
+
+            if let Some(err) = error {
+                body = body.child(
+                    div()
+                        .w_full()
+                        .px_3()
+                        .py_2()
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(rgba(0x991b1b66))
+                        .bg(rgba(0x991b1b1a))
+                        .text_xs()
+                        .text_color(rgba(0x7f1d1dff))
+                        .child(err.clone()),
+                );
+            }
+
+            let uninstall_label = if *is_uninstalling {
+                t.modal_legacy_electron_uninstalling
+            } else {
+                t.modal_legacy_electron_uninstall
+            };
+
+            let footer = div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(modal_button(
+                    "legacy-electron-later",
+                    None,
+                    t.modal_legacy_electron_later,
+                    false,
+                    *is_uninstalling,
+                    is_hovered(&props.hovered_btn, "legacy-electron-later"),
+                    ModalAction::CloseLegacyElectronModal,
+                    on_action.clone(),
+                ))
+                .child(modal_button(
+                    "legacy-electron-uninstall",
+                    Some("icons/trash-outline.svg"),
+                    uninstall_label,
+                    true,
+                    *is_uninstalling,
+                    is_hovered(&props.hovered_btn, "legacy-electron-uninstall"),
+                    ModalAction::UninstallLegacyElectron,
+                    on_action.clone(),
+                ))
+                .into_any_element();
+
+            let close_action = if *is_uninstalling {
+                None
+            } else {
+                Some(ModalAction::CloseLegacyElectronModal)
+            };
+
+            hot_modal_shell(
+                Some("icons/alert-triangle.svg"),
+                t.modal_legacy_electron_title,
+                Some(t.modal_legacy_electron_subtitle),
+                540.0,
+                body.into_any_element(),
+                Some(footer),
+                close_action,
                 props.close_on_backdrop_click,
                 on_action,
             )

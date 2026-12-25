@@ -1,12 +1,11 @@
 ; YoRHa: Continuum (GPUI Rust) — User-Wide NSIS Installer
 ; - Installs strictly per-user into $LOCALAPPDATA\Programs\${PRODUCT_NAME} (no UAC required)
-; - Detects previous Electron installations (HKCU & HKLM) and uninstalls them silently in background
 ; - Preserves %APPDATA%\yorha-continuum-app (config.json, plugins, logs) for seamless migration
+; - Legacy Electron installations are detected and uninstalled at runtime from the app UI
 ; - Supports /S silent mode for automatic one-hop migration from existing electron-updater users
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
-!include "x64.nsh"
 
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "YoRHa Continuum"
@@ -80,59 +79,8 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "InternalName" "${APP_ID}"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "OriginalFilename" "${OUT_FILE_NAME}"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "Comments" "${PRODUCT_NAME} Setup"
 
-!ifdef ENABLE_ELECTRON_MIGRATION
-; Helper macro to silently uninstall a legacy Electron entry in background
-!macro UninstallLegacyElectronKey ROOT_KEY SUB_KEY
-  ReadRegStr $0 ${ROOT_KEY} "Software\Microsoft\Windows\CurrentVersion\Uninstall\${SUB_KEY}" "UninstallString"
-  StrCmp $0 "" +3
-    DetailPrint "Removing previous Electron installation (${SUB_KEY})..."
-    ; Run silently (/S); Electron NSIS preserves AppData (deleteAppDataOnUninstall=false)
-    ExecWait '$0 /S'
-!macroend
-
-Function UninstallPreviousElectronVersions
-  ; 1. Per-user (HKCU) Electron installs
-!if "${CHANNEL}" == "beta"
-  !insertmacro UninstallLegacyElectronKey HKCU "c7acf8ae-b536-589b-8c27-ce6b6284adec"
-!else
-  !insertmacro UninstallLegacyElectronKey HKCU "949ead76-d273-57e3-bbd1-629062e8e363"
-  !insertmacro UninstallLegacyElectronKey HKCU "51165917-b100-5d8b-a932-91a7dbb8b85c"
-  !insertmacro UninstallLegacyElectronKey HKCU "NieR Automata Online"
-!endif
-
-  ; 2. Per-machine (HKLM) Electron installs (64-bit & 32-bit views)
-  ${If} ${RunningX64}
-    SetRegView 64
-  ${EndIf}
-!if "${CHANNEL}" == "beta"
-  !insertmacro UninstallLegacyElectronKey HKLM "c7acf8ae-b536-589b-8c27-ce6b6284adec"
-!else
-  !insertmacro UninstallLegacyElectronKey HKLM "949ead76-d273-57e3-bbd1-629062e8e363"
-  !insertmacro UninstallLegacyElectronKey HKLM "51165917-b100-5d8b-a932-91a7dbb8b85c"
-  !insertmacro UninstallLegacyElectronKey HKLM "NieR Automata Online"
-!endif
-
-  ${If} ${RunningX64}
-    SetRegView 32
-!if "${CHANNEL}" == "beta"
-    !insertmacro UninstallLegacyElectronKey HKLM "c7acf8ae-b536-589b-8c27-ce6b6284adec"
-!else
-    !insertmacro UninstallLegacyElectronKey HKLM "949ead76-d273-57e3-bbd1-629062e8e363"
-    !insertmacro UninstallLegacyElectronKey HKLM "51165917-b100-5d8b-a932-91a7dbb8b85c"
-    !insertmacro UninstallLegacyElectronKey HKLM "NieR Automata Online"
-!endif
-    SetRegView 64
-  ${EndIf}
-FunctionEnd
-!endif
-
 Section "Install"
   SetShellVarContext current
-
-!ifdef ENABLE_ELECTRON_MIGRATION
-  ; Uninstall any previous Electron version silently in background
-  Call UninstallPreviousElectronVersions
-!endif
 
   SetOutPath "$INSTDIR"
   File "${EXE_PATH}"

@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const MOD_RELEASE_POLL_INTERVAL: Duration = Duration::from_secs(60);
-use yc_bridge::{BackendBridge, BackendEvent, ToastKind, TroubleshootingReport};
+use yc_bridge::{
+    BackendBridge, BackendEvent, LegacyElectronInstallation, ToastKind, TroubleshootingReport,
+};
 use yc_shared::{
     build_mod_launcher_args, current_release_profile, is_nexus_mods_build, AppConfig, AuthFlow,
     AuthUser, DiscordUserWithRoles, DownloadProgress, EnvironmentInfo, LeaderboardPage,
@@ -117,6 +119,12 @@ pub struct AppState {
     pub wine_candidates: Vec<WineRuntimeInfo>,
     pub show_wine_modal: bool,
 
+    // Legacy Electron migration modal
+    pub legacy_electron_installs: Vec<LegacyElectronInstallation>,
+    pub show_legacy_electron_modal: bool,
+    pub is_uninstalling_legacy_electron: bool,
+    pub legacy_electron_error: Option<String>,
+
     // Auth & Discord
     pub auth_user: Option<AuthUser>,
     pub access_token: Option<String>,
@@ -207,6 +215,10 @@ impl AppState {
             wine_app_data_path: None,
             wine_candidates: Vec::new(),
             show_wine_modal: false,
+            legacy_electron_installs: Vec::new(),
+            show_legacy_electron_modal: false,
+            is_uninstalling_legacy_electron: false,
+            legacy_electron_error: None,
             auth_user: None,
             access_token: bridge.current_access_token(),
             synced_user_id: bridge.synced_user_id(),
@@ -364,6 +376,25 @@ impl AppState {
                 state.initialization_message = None;
                 cx.notify();
             });
+
+            // Detect legacy Electron installations in background (after locale is initialized)
+            let b_legacy = bridge.clone();
+            let this_legacy = this.clone();
+            cx.spawn(async move |cx| {
+                let installs = cx
+                    .background_executor()
+                    .spawn(async move { b_legacy.detect_legacy_electron_installations() })
+                    .await;
+                if !installs.is_empty() {
+                    let _ = this_legacy.update(cx, |state, cx| {
+                        state.legacy_electron_installs = installs;
+                        state.show_legacy_electron_modal = true;
+                        state.legacy_electron_error = None;
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
 
             // Seed catalog immediately from disk cache or embedded build default
             // so installed mods can be viewed and launched right away even offline.
@@ -637,6 +668,52 @@ impl AppState {
             return;
         }
         let _ = self.bridge.save_config(&self.config);
+    }
+
+    pub fn uninstall_legacy_electron_versions(&mut self, cx: &mut Context<Self>) {
+        if self.is_uninstalling_legacy_electron || self.legacy_electron_installs.is_empty() {
+            return;
+        }
+
+        let installs = self.legacy_electron_installs.clone();
+        let bridge = self.bridge.clone();
+        self.is_uninstalling_legacy_electron = true;
+        self.legacy_electron_error = None;
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { bridge.uninstall_legacy_electron_installations(&installs) })
+                .await;
+
+            let _ = this.update(cx, |state, cx| {
+                state.is_uninstalling_legacy_electron = false;
+                state.legacy_electron_installs = res.remaining;
+                if state.legacy_electron_installs.is_empty() {
+                    state.show_legacy_electron_modal = false;
+                    state.legacy_electron_error = None;
+                    state.push_toast(
+                        ToastKind::Success,
+                        crate::i18n::tr().modal_legacy_electron_success.to_string(),
+                        cx,
+                    );
+                } else {
+                    let err_msg = if res.errors.is_empty() {
+                        crate::i18n::tr().modal_legacy_electron_failed.to_string()
+                    } else {
+                        format!(
+                            "{}\n{}",
+                            crate::i18n::tr().modal_legacy_electron_failed,
+                            res.errors.join("\n")
+                        )
+                    };
+                    state.legacy_electron_error = Some(err_msg);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn set_language(&mut self, language_code: String, cx: &mut Context<Self>) {

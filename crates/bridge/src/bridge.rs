@@ -14,7 +14,10 @@ use yc_backend::diagnostics::{
     save_diagnostics_report_txt, ClearCacheResult, TroubleshootingReport,
 };
 use yc_backend::discord_presence::DiscordPresenceService;
-use yc_backend::electron_migration::uninstall_previous_electron_in_background;
+use yc_backend::electron_migration::{
+    detect_legacy_electron_installations, uninstall_legacy_electron_installations,
+    LegacyElectronInstallation, LegacyElectronUninstallResult,
+};
 use yc_backend::game::{
     detect_game_path_for_wine_runtime, detect_steam_game_path, detect_wine_app_data_path,
     detect_wine_candidates, detect_wine_runtime, is_game_opened, run_game,
@@ -101,12 +104,11 @@ impl BackendBridge {
         self.inner.runtime.handle().clone()
     }
 
-    /// Starts backend services: logging, legacy Electron background cleanup,
+    /// Starts backend services: logging, Windows uninstall registry sync,
     /// Discord RPC IPC, and game process monitor.
     pub fn bootstrap(&self) {
         initialize_logging();
         sync_windows_uninstall_registry_in_background();
-        uninstall_previous_electron_in_background();
 
         // Load saved auth session if any
         if let Some(session) = self.inner.http.load_auth_session() {
@@ -181,6 +183,17 @@ impl BackendBridge {
 
     pub fn environment_info(&self) -> EnvironmentInfo {
         get_environment_info()
+    }
+
+    pub fn detect_legacy_electron_installations(&self) -> Vec<LegacyElectronInstallation> {
+        detect_legacy_electron_installations()
+    }
+
+    pub fn uninstall_legacy_electron_installations(
+        &self,
+        installations: &[LegacyElectronInstallation],
+    ) -> LegacyElectronUninstallResult {
+        uninstall_legacy_electron_installations(installations)
     }
 
     pub fn initialize_and_load_config(&self) -> Result<InitConfigResult> {
