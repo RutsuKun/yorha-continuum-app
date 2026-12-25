@@ -63,7 +63,6 @@ fn embed_windows_resources() {
     let icon_path = manifest_dir
         .join("..")
         .join("..")
-        .join("..")
         .join("build")
         .join(icon_dir)
         .join("win")

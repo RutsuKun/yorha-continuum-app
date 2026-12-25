@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -6,8 +5,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const parentRoot = path.resolve(projectRoot, "..");
+import { getChangelogForVersion } from "./changelog.mjs";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const releaseProfilesPath = path.join(rootDir, "release-profiles.json");
+const packageJsonPath = path.join(rootDir, "package.json");
 
 const NEXUS_V3_API_BASE = (
   process.env.NEXUSMODS_API_BASE?.trim() || "https://api.nexusmods.com/v3"
@@ -24,36 +26,9 @@ const PLATFORM_LABELS = {
 };
 const VALID_CATEGORIES = new Set(["main", "optional", "miscellaneous"]);
 
-function resolveExistingPath(...relativeCandidates) {
-  for (const rel of relativeCandidates) {
-    const inProject = path.join(projectRoot, rel);
-    if (existsSync(inProject)) return inProject;
-    if (parentRoot !== projectRoot) {
-      const inParent = path.join(parentRoot, rel);
-      if (existsSync(inParent)) return inParent;
-    }
-  }
-  return null;
-}
-
-function readAppVersion() {
-  const cargoPath = path.join(projectRoot, "Cargo.toml");
-  if (existsSync(cargoPath)) {
-    const cargoToml = readFileSync(cargoPath, "utf8");
-    const wsSection = cargoToml.split("[workspace.package]")[1] || "";
-    const match = wsSection.match(/^\s*version\s*=\s*"([^"]+)"/m);
-    if (match) return match[1];
-  }
-  const packageJsonPath = path.join(projectRoot, "package.json");
-  if (existsSync(packageJsonPath)) {
-    return readJson(packageJsonPath).version;
-  }
-  return "3.0.0";
-}
-
 function printUsage() {
   console.log(`
-Nexus Mods CI Tool for YoRHa: Continuum (GPUI)
+Nexus Mods CI Tool for YoRHa: Continuum
 
 Usage:
   node scripts/nexus-ci.mjs <command> [options]
@@ -61,13 +36,13 @@ Usage:
 Commands:
   status                 Show current Nexus Mods file entries for win, mac-x64, mac-arm64, and linux
   audit                  Inspect packaged binaries (SHA-256 for VirusTotal, code signatures, PE metadata)
-  pack                   Package the Nexus release artifact into an archive
+  pack                   Package the Nexus release artifact into an archive (zips win-unpacked on win)
   init                   Create a brand-new file entry on Nexus Mods (POST /v3/mod-files)
   upload                 Upload a new version to an existing file entry (POST /v3/mod-files/{id}/versions)
 
 Common Options:
   --platform <target>          win | mac-x64 | mac-arm64 | linux (defaults to current OS/arch)
-  --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> Cargo.toml version)
+  --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> package.json version)
   --format <zip|7z>            Archive format to create when packing (default: zip; uses 7-Zip when available)
   --file <path>                Explicit file/archive/directory to upload (auto-detected if omitted)
   --name <displayName>         Display name on Nexus Mods
@@ -141,26 +116,20 @@ function readJson(filePath) {
 }
 
 function getNexusProfile() {
-  const releaseProfilesPath = resolveExistingPath("release-profiles.json");
-  if (!releaseProfilesPath) {
-    throw new Error(
-      `release-profiles.json not found in ${projectRoot} (or ${parentRoot}).`
-    );
-  }
   const profiles = readJson(releaseProfilesPath);
   const nexusProfile = profiles.find((p) => p.distribution === "nexus" || p.channel === "nexus");
   if (!nexusProfile?.nexusMods) {
     throw new Error("Could not find a Nexus Mods release profile in release-profiles.json");
   }
-  return { profiles, nexusProfile, releaseProfilesPath };
+  return { profiles, nexusProfile };
 }
 
-function resolveNexusVersion(options, nexusProfile, appVersion) {
+function resolveNexusVersion(options, nexusProfile, packageVersion) {
   return (
     (typeof options.version === "string" ? options.version.trim() : "") ||
     process.env.NEXUS_APP_VERSION?.trim() ||
     nexusProfile.nexusMods.version?.trim() ||
-    appVersion
+    packageVersion
   );
 }
 
@@ -300,33 +269,15 @@ async function zipPathToArchive(sourcePath, outputArchivePath) {
   return outputArchivePath;
 }
 
-async function findWindowsStageDir(releaseDir, nexusProfile, version) {
-  const prefix = nexusProfile.artifactPrefix;
-  const preferred = [
-    path.join(releaseDir, `${prefix}_win_${version}_x64`),
-    path.join(releaseDir, `${prefix}_win_${version}_arm64`),
-    path.join(releaseDir, "win-unpacked"),
-  ];
-  for (const candidate of preferred) {
-    if (existsSync(candidate) && statSync(candidate).isDirectory()) {
-      return candidate;
-    }
-  }
-  const entries = await fs.readdir(releaseDir, { withFileTypes: true });
-  const fallback = entries.find((e) => e.isDirectory() && e.name.includes("_win_"));
-  return fallback ? path.join(releaseDir, fallback.name) : null;
-}
-
 async function resolveAndPackArtifact(
   platform,
   version,
-  nexusProfile,
   explicitFile,
   outZipPath,
   skipPackIfExists = false,
   format = "zip"
 ) {
-  const releaseDir = path.join(projectRoot, "releases", "nexus", version);
+  const releaseDir = path.join(rootDir, "releases", "nexus", version);
   const defaultZipName = `yorha-network_${platform}_${version}.${format}`;
   const targetZip = outZipPath ? path.resolve(outZipPath) : path.join(releaseDir, defaultZipName);
 
@@ -360,29 +311,18 @@ async function resolveAndPackArtifact(
     return targetZip;
   }
 
-  const entries = await fs.readdir(releaseDir);
-
   if (platform === "win") {
-    const existingWinZip = entries.find((e) => e.endsWith(".zip") && e.includes("_win_"));
-    if (skipPackIfExists && existingWinZip) {
-      const zipPath = path.join(releaseDir, existingWinZip);
-      console.log(`[Nexus CI] Reusing existing archive: ${zipPath}`);
-      return zipPath;
+    const winUnpackedDir = path.join(releaseDir, "win-unpacked");
+    if (!existsSync(winUnpackedDir)) {
+      throw new Error(
+        `Windows unpacked directory not found: ${winUnpackedDir}. Run "npm run release:nexus" first or pass --file.`
+      );
     }
 
-    const winStageDir = await findWindowsStageDir(releaseDir, nexusProfile, version);
-    if (winStageDir) {
-      return zipPathToArchive(winStageDir, targetZip);
-    }
-
-    if (existingWinZip && format === "zip") {
-      return path.join(releaseDir, existingWinZip);
-    }
-
-    throw new Error(
-      `Windows unpacked directory not found in ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
-    );
+    return zipPathToArchive(winUnpackedDir, targetZip);
   }
+
+  const entries = await fs.readdir(releaseDir);
 
   if (platform === "mac-x64" || platform === "mac-arm64") {
     const arch = platform === "mac-arm64" ? "arm64" : "x64";
@@ -417,16 +357,10 @@ async function resolveAndPackArtifact(
     if (appImage) {
       return zipPathToArchive(path.join(releaseDir, appImage), targetZip);
     }
-    const tarGz = entries.find((e) => e.endsWith(".tar.gz") && e.includes("linux"));
-    if (tarGz) {
-      return zipPathToArchive(path.join(releaseDir, tarGz), targetZip);
-    }
     if (existingZip) {
       return path.join(releaseDir, existingZip);
     }
-    throw new Error(
-      `No Linux .AppImage, .tar.gz, or .zip artifact found in ${releaseDir}. Pass --file explicitly.`
-    );
+    throw new Error(`No Linux .zip or .AppImage artifact found in ${releaseDir}. Pass --file explicitly.`);
   }
 
   throw new Error(`Cannot locate artifact for platform ${platform}`);
@@ -577,7 +511,7 @@ async function handleStatus(appVersion) {
   const files = payload?.data?.modFiles ?? [];
 
   console.log(`Mod: ${nexusProfile.nexusMods.gameDomain} #${modId} (modUid=${modUid})`);
-  console.log(`Core workspace version    : ${appVersion}`);
+  console.log(`Core package.json version : ${appVersion}`);
   console.log(
     `Configured Nexus version  : ${process.env.NEXUS_APP_VERSION?.trim() || nexusProfile.nexusMods.version?.trim() || appVersion}\n`
   );
@@ -613,7 +547,6 @@ async function handlePack(options, appVersion) {
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
-    nexusProfile,
     typeof options.file === "string" ? options.file : undefined,
     typeof options.out === "string" ? options.out : undefined,
     false,
@@ -673,16 +606,12 @@ async function handleAudit(options, appVersion) {
   const platform = requirePlatform(options);
   const { nexusProfile } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
-  const releaseDir = path.join(projectRoot, "releases", "nexus", version);
+  const releaseDir = path.join(rootDir, "releases", "nexus", version);
+  const targetDir = platform === "win" ? path.join(releaseDir, "win-unpacked") : releaseDir;
 
-  if (!existsSync(releaseDir)) {
-    throw new Error(`Release directory not found: ${releaseDir}. Run "npm run release:nexus" first.`);
+  if (!existsSync(targetDir)) {
+    throw new Error(`Release directory not found: ${targetDir}. Run "npm run release:nexus" first.`);
   }
-
-  const targetDir =
-    platform === "win"
-      ? (await findWindowsStageDir(releaseDir, nexusProfile, version)) ?? releaseDir
-      : releaseDir;
 
   const allFiles = await collectFilesRecursive(targetDir);
   const binaryFiles = allFiles.filter((f) => /\.(exe|dll|node|bat|cmd|ps1|vbs|msi)$/i.test(f));
@@ -728,35 +657,7 @@ async function handleAudit(options, appVersion) {
   }
 }
 
-function extractChangelogForVersion(changelogText, version) {
-  const normalized = changelogText.replace(/\r\n/g, "\n");
-  const cleanVersion = version.trim().replace(/^v/, "");
-  const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const headerRegex = new RegExp(`^##[ \\t]*\\[?v?${escapedVersion}\\]?(?:[ \\t]+[^\\r\\n]*)?$`, "m");
-  const match = normalized.match(headerRegex);
-  if (!match || match.index === undefined) return null;
-
-  const startIndex = match.index + match[0].length;
-  const remaining = normalized.slice(startIndex);
-  const nextHeader = remaining.match(/^#{1,2}[ \t]+/m);
-  const raw =
-    nextHeader && nextHeader.index !== undefined
-      ? remaining.slice(0, nextHeader.index)
-      : remaining;
-  return raw.trim();
-}
-
 async function lookupChangelogMarkdown(version) {
-  const changelogPath = resolveExistingPath("CHANGELOG.md");
-  if (!changelogPath) return null;
-
-  let content;
-  try {
-    content = await fs.readFile(changelogPath, "utf8");
-  } catch {
-    return null;
-  }
-
   const candidates = [version];
   const baseSemverMatch = version.match(/^(\d+\.\d+\.\d+)\.\d+$/);
   if (baseSemverMatch) {
@@ -764,8 +665,14 @@ async function lookupChangelogMarkdown(version) {
   }
 
   for (const candidate of candidates) {
-    const markdown = extractChangelogForVersion(content, candidate);
-    if (markdown) return markdown;
+    try {
+      const entry = await getChangelogForVersion(rootDir, candidate);
+      if (entry?.markdown?.trim()) {
+        return entry.markdown.trim();
+      }
+    } catch {
+      // Try next candidate version
+    }
   }
 
   return null;
@@ -815,7 +722,7 @@ async function resolveDescription(options, version, platformLabel) {
 async function handleInit(options, appVersion) {
   const platform = requirePlatform(options);
   const category = requireCategory(options);
-  const { profiles, nexusProfile, releaseProfilesPath } = getNexusProfile();
+  const { profiles, nexusProfile } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
   const modUid = nexusProfile.nexusMods.modUid;
 
@@ -840,7 +747,6 @@ async function handleInit(options, appVersion) {
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
-    nexusProfile,
     typeof options.file === "string" ? options.file : undefined,
     undefined,
     false,
@@ -905,7 +811,7 @@ async function handleInit(options, appVersion) {
     };
     await fs.writeFile(releaseProfilesPath, `${JSON.stringify(profiles, null, 2)}\n`, "utf8");
     console.log(
-      `[Nexus CI] Saved nexusMods.fileGroupIds.${platform} = ${numericFileId} (game_scoped_id) to ${releaseProfilesPath}`
+      `[Nexus CI] Saved nexusMods.fileGroupIds.${platform} = ${numericFileId} (game_scoped_id) to release-profiles.json`
     );
   } else {
     console.log(
@@ -966,7 +872,6 @@ async function handleUpload(options, appVersion) {
   const archivePath = await resolveAndPackArtifact(
     platform,
     version,
-    nexusProfile,
     typeof options.file === "string" ? options.file : undefined,
     undefined,
     Boolean(options["skip-pack"]),
@@ -1049,7 +954,8 @@ async function handleUpload(options, appVersion) {
 
 async function main() {
   const { command, options } = parseArgs(process.argv.slice(2));
-  const appVersion = readAppVersion();
+  const packageJson = readJson(packageJsonPath);
+  const appVersion = packageJson.version;
 
   if (!command || command === "--help" || command === "-h" || command === "help") {
     printUsage();

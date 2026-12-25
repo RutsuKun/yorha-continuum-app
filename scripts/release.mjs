@@ -9,7 +9,7 @@
  *   <projectRoot>/releases/<channel>/<version>/
  *
  * Usage:
- *   node packaging/release.mjs [channel] [options]
+ *   node scripts/release.mjs [channel] [options]
  *
  * Channels:
  *   stable (default) | beta | dev | nexus
@@ -45,7 +45,7 @@ const NEXUS_BUNDLED_MOD_IDS = ["nams-launcher", "nao-pvp"];
 // ─── CLI Parsing ──────────────────────────────────────────────────────────────
 
 function printHelp() {
-  console.log(`Usage: node packaging/release.mjs [channel] [options]
+  console.log(`Usage: node scripts/release.mjs [channel] [options]
 
 Channels:
   stable (default) | beta | dev | nexus
@@ -539,13 +539,14 @@ async function resolveLatestCompatibleSparkle(installedVersion) {
 }
 
 async function ensureSparkleVendor() {
-  // Reuse existing vendored Sparkle if present in project or parent repo, otherwise cache in projectRoot/packaging/.sparkle-vendor
+  // Reuse existing vendored Sparkle if present in project or parent repo, otherwise cache in projectRoot/scripts/.sparkle-vendor
   const existing = resolveExistingPath(
+    "scripts/.sparkle-vendor",
     "packaging/.sparkle-vendor",
     "packaging/macos/.sparkle-vendor",
     "native/sparkle/vendor",
   );
-  const vendorDir = existing || path.join(projectRoot, "packaging", ".sparkle-vendor");
+  const vendorDir = existing || path.join(projectRoot, "scripts", ".sparkle-vendor");
   const frameworkDir = path.join(vendorDir, "Sparkle.framework");
   const generateAppcast = path.join(vendorDir, "bin", "generate_appcast");
   const generateKeys = path.join(vendorDir, "bin", "generate_keys");
@@ -866,7 +867,7 @@ async function buildWindows({
       if (enableElectronMigration) {
         nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
       }
-      nsisArgs.push(path.join(__dirname, "windows", "installer.nsi"));
+      nsisArgs.push(path.join(projectRoot, "build", "installer.nsi"));
 
       console.log(`Building NSIS installer with ${makensis}...`);
       runCmd(makensis, nsisArgs);

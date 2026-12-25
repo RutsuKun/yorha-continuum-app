@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub const RELEASE_PROFILES_JSON: &str = include_str!("../../../../release-profiles.json");
+pub const RELEASE_PROFILES_JSON: &str = include_str!("../../../release-profiles.json");
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

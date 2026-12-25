@@ -1,177 +1,59 @@
-# NAO Launcher (Electron)
+# YoRHa: Continuum — GPUI Rust Launcher
 
-## Requirements
+Exact Rust + GPUI rewrite of the Electron NAO-App launcher with clean backend/bridge/frontend separation, user-wide installation, background migration from Electron, and automatic updates via `gpui-updater` + Sparkle 2.
 
-- Node.js 20+
-- npm
+## Workspace Architecture (Mirrors Electron `main` / `preload` / `renderer`)
 
-## Development
+- `crates/shared` — Shared DTOs, `release-profiles.json` loader, `AppConfig`, manifests, updater types, launcher argument builders (`src/types/` equivalent).
+- `crates/backend` — All native backend services (`src/main/` equivalent):
+  - `platform.rs`, `config_store.rs` (preserves & migrates `%APPDATA%\yorha-continuum-app` and legacy `nao-app`), `logging.rs`
+  - `single_instance.rs` (single-instance lock + `--launch-mod` IPC handoff)
+  - `electron_migration.rs` (detects & silently uninstalls legacy Electron installations in background)
+  - `discord_ipc.rs` / `discord_presence.rs` (native Windows named pipe & Unix socket RPC)
+  - `desktop_shortcut.rs` (Windows `.lnk`, macOS `.app`)
+  - `nexus_bundle.rs` (offline Nexus Mods bundled manifest & file installer)
+  - `updater.rs` (`gpui-updater-core`, `gpui-updater-sparkle`, Nexus GraphQL, Linux store feeds)
+  - `game/` (Steam `libraryfolders.vdf` discovery, Proton/NotProton/CrossOver/Wine detection & verification, process monitor for `nams.exe`, detached launcher)
+  - `http_api.rs` (manifests, atomic file downloads with progress, safe zip extraction, GraphQL ranked API, Logto OAuth2 PKCE loopback flow & My Account API)
+- `crates/bridge` — Typed command & event bridge (`src/preload/` equivalent): decouples UI from backend via `BackendBridge` and `BackendEvent` channel.
+- `crates/frontend` — GPUI native desktop app (`src/renderer/` equivalent):
+  - `theme.rs` & `assets.rs` (exact NieR palette `#4e4b42` / `#cdc8b0`, channel top-nav colors, embedded `ITCBenguiatStd` fonts, `bg.png`, `app-icon.svg`)
+  - `components/` (reusable `ui`, `top_navigation`, `browse`, `library`, `mod_view`, `pvp`, `settings`, `modals`)
+  - `screens/` (`splash` & `main_screen`)
+- `build/` — App icons (`icons/`, `icons-beta/`, `icons-dev/`, `nams-icons/`) and user-wide Windows NSIS installer (`installer.nsi`).
+- `scripts/` — Unified cross-platform release builder (`release.mjs`) for Windows, macOS, and Linux, Nexus Mods CI (`nexus-ci.mjs`), and Sparkle key helper (`generate-sparkle-keys.mjs`).
 
-- `npm run dev`
-
-## Build
-
-- `npm run dist:win` for a Windows NSIS installer
-- `npm run dist:mac` for macOS x64 and arm64 DMGs with Sparkle
-- `npm run dist` for all configured Electron Builder targets
-
-## Parallel release channels
-
-Release-channel packages have their own application identifier, installer identity, Electron data
-directory, game-data directory, and update feed. Consequently, they install and run beside the
-stable application without replacing it or sharing its state.
-
-The beta release branches are `release/beta/win`, `release/beta/mac`, and `release/beta/linux`.
-Build their corresponding platform package with:
-
-```sh
-npm run dist:beta:win
-npm run dist:beta:mac
-npm run dist:beta:linux
-```
-
-Beta update artifacts must be uploaded to `https://launcher-updates.yasupa.de/beta/<platform>/`. To introduce a
-future channel, create matching `release/<channel>/<platform>` branches and run:
+## Development & Building
 
 ```sh
-npm run dist:release -- <channel> <win|mac|linux>
+# Run in development mode
+cargo run
+
+# Run in development mode with live UI hot-reloading (hot-ui)
+cargo run -p yc-app --features hot-ui
+
+# Build release binary (Electron uninstaller migration & hot-ui disabled by default)
+cargo build --release
+
+# Build with Electron migration/uninstaller enabled
+cargo build --release --features electron-migration
+
+# Build unified release for current OS (Windows / macOS / Linux)
+# Outputs directly to releases/<channel>/<version>/
+npm run release:stable
+npm run release:beta
+npm run release:dev
+npm run release:nexus
+
+# Or invoke the unified Node script directly with options:
+node scripts/release.mjs stable
+node scripts/release.mjs beta --arch=arm64
+node scripts/release.mjs stable --arch=all
+node scripts/release.mjs stable --electron-migration
 ```
 
-## macOS Sparkle release tutorial
+## Seamless Migration from Electron
 
-This app uses Sparkle for macOS updates and `electron-updater` for Windows updates. The macOS build publishes two DMGs:
+1. **Windows**: `scripts/release.mjs` outputs both `latest.yml` (for existing `electron-updater` users) and `manifest.json` (for future `gpui-updater` atomic in-place updates). When an existing Electron user updates, `electron-updater` runs the new user-wide NSIS installer silently (`/S`), which installs into `%LOCALAPPDATA%\Programs\YoRHa Continuum`, uninstalls the previous Electron version in the background, preserves `%APPDATA%\yorha-continuum-app`, and launches the new GPUI app. Future updates happen silently in-place via `gpui-updater` without any installer wizard or UAC prompt.
+2. **macOS**: `scripts/release.mjs` preserves `CFBundleIdentifier`, `SUFeedURL`, and `SUPublicEDKey`, embeds `Sparkle.framework`, builds the `.dmg`, and generates Sparkle 2 appcasts (`appcast-arm64.xml` / `appcast.xml`) in `releases/<channel>/<version>/`. Existing macOS Electron users receive the GPUI build seamlessly through Sparkle 2.
 
-- `YoRHa Continuum-<version>.dmg` for Intel Macs (`x64`)
-- `YoRHa Continuum-<version>-arm64.dmg` for Apple silicon Macs (`arm64`)
-
-Sparkle does not allow two update archives with the same bundle version in a single appcast. Because the Intel and Apple silicon DMGs share the same app version, this project publishes one appcast per architecture:
-
-- `appcast.xml` for Intel Macs (`x64`)
-- `appcast-arm64.xml` for Apple silicon Macs (`arm64`)
-
-### 1. Prepare the release machine
-
-Use macOS with Xcode command line tools installed. Install dependencies first:
-
-```sh
-npm install
-```
-
-Prepare Sparkle locally. This downloads the pinned Sparkle distribution into `native/sparkle/vendor`, which is ignored by git:
-
-```sh
-npm run prepare:sparkle
-```
-
-### 2. Create or read the Sparkle signing key
-
-Run this once on the release Mac:
-
-```sh
-npm run sparkle:keys
-```
-
-Sparkle stores the private EdDSA key in your macOS Keychain. Keep that private key safe. The command prints a public key like this:
-
-```xml
-<key>SUPublicEDKey</key>
-<string>YOUR_PUBLIC_KEY_HERE</string>
-```
-
-You do not need to export this value. During macOS packaging, the build reads the public EdDSA key directly from the Keychain and writes it into the app bundle.
-
-### 3. Build both macOS architectures and appcasts
-
-Make sure `package.json` has the release version you want, then build:
-
-```sh
-npm run dist:mac
-```
-
-The `mac.target` config already includes both `x64` and `arm64`, so this single command builds both DMGs and both Sparkle appcasts. During packaging, the build script:
-
-- downloads/prepares Sparkle if needed
-- builds the universal native `sparkle.node` bridge
-- copies `Sparkle.framework` into the app bundle
-- writes the architecture-specific `SUFeedURL` and `SUPublicEDKey` into `Info.plist`
-- runs Sparkle's `generate_appcast` once per architecture after the DMGs are written
-
-Expected outputs in `releases/<channel>/<version>`:
-
-```text
-YoRHa Continuum-<version>.dmg
-YoRHa Continuum-<version>-arm64.dmg
-appcast.xml
-appcast-arm64.xml
-latest-mac.yml
-```
-
-`latest-mac.yml` is still generated by electron-builder, but Sparkle uses the appcast XML files for macOS updates.
-
-### 4. Regenerate the Sparkle appcasts manually
-
-`npm run dist:mac` already generates the Sparkle feeds. Use this command only if you change release notes or replace DMGs after the build:
-
-```sh
-npm run sparkle:appcast
-```
-
-This runs Sparkle's `generate_appcast` tool once per architecture. It signs the macOS update entries with the private key in your Keychain and writes:
-
-```text
-releases/<channel>/<version>/appcast.xml
-releases/<channel>/<version>/appcast-arm64.xml
-```
-
-If you add HTML or Markdown release notes files beside the DMGs before appcast generation runs, Sparkle can include them in the matching appcast. Use the same base name as the DMG, for example `YoRHa Continuum-<version>.html` or `YoRHa Continuum-<version>-arm64.html`.
-
-### 5. Upload the macOS update files
-
-Upload these files to the update folder configured in the app:
-
-```text
-https://launcher-updates.yasupa.de/stable/mac/
-```
-
-Required macOS files:
-
-```text
-appcast.xml
-appcast-arm64.xml
-YoRHa Continuum-<version>.dmg
-YoRHa Continuum-<version>-arm64.dmg
-```
-
-Keep `latest-mac.yml` if you still want it for compatibility or diagnostics, but Sparkle does not use it.
-
-### 6. Quick verification
-
-Check that the packaged app has the Sparkle keys:
-
-```sh
-/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' -c 'Print :SUPublicEDKey' "app-dist/mac/YoRHa Continuum.app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' -c 'Print :SUPublicEDKey' "app-dist/mac-arm64/YoRHa Continuum.app/Contents/Info.plist"
-```
-
-The Intel app should print a feed URL ending in `appcast.xml`; the Apple silicon app should print a feed URL ending in `appcast-arm64.xml`.
-
-Check that Sparkle and the native bridge are universal:
-
-```sh
-lipo -info "app-dist/mac-arm64/YoRHa Continuum.app/Contents/Frameworks/Sparkle.framework/Sparkle"
-find "app-dist/mac-arm64/YoRHa Continuum.app/Contents/Resources" -path '*sparkle.node' -exec lipo -info {} \;
-```
-
-Check the app signature:
-
-```sh
-codesign --verify --deep --strict --verbose=2 "app-dist/mac-arm64/YoRHa Continuum.app"
-```
-
-### Troubleshooting
-
-- `Sparkle public EdDSA key was not found in the macOS Keychain`: run `npm run sparkle:keys` once on the release Mac, then rebuild.
-- `Duplicate updates are not supported`: do not run Sparkle's `generate_appcast` directly against `app-dist`; use `npm run sparkle:appcast`, which separates the Intel and Apple silicon feeds.
-- `appcast.xml` or `appcast-arm64.xml` is missing on the server: that architecture cannot receive Sparkle updates until its appcast is uploaded.
-- Appcast generation prompts for Keychain access: allow it, because Sparkle needs the private key to sign update entries.
-- Building on a fresh Mac: run `npm install`, then `npm run prepare:sparkle`, then repeat the release steps above.

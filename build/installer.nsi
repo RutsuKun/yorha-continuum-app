@@ -27,10 +27,10 @@
   !define APP_NAME "${PRODUCT_NAME}"
 !endif
 !ifndef EXE_PATH
-  !define EXE_PATH "..\..\target\release\yorha-continuum.exe"
+  !define EXE_PATH "..\target\release\yorha-continuum.exe"
 !endif
 !ifndef ICON_PATH
-  !define ICON_PATH "..\..\..\build\icons\win\icon.ico"
+  !define ICON_PATH "icons\win\icon.ico"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "yorha-continuum_win_${APP_VERSION}_setup.exe"
@@ -139,7 +139,7 @@ Section "Install"
 
   ; Copy icon resources if bundled alongside
   SetOutPath "$INSTDIR\resources\nams-icons\win"
-  File /nonfatal "..\..\..\build\nams-icons\win\icon.ico"
+  File /nonfatal "nams-icons\win\icon.ico"
 
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
