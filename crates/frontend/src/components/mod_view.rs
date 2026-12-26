@@ -143,14 +143,15 @@ pub fn render_mod_view(
         return render_pvp_stats(state_entity, window, cx);
     }
     if sub == "videos" {
+        let locale = i18n::current_locale().code();
         let videos: Vec<VideoItem> = manifest
             .assets()
             .videos
             .iter()
             .map(|v| VideoItem {
                 kind: v.kind.clone(),
-                name: v.name.clone(),
-                description: v.description.clone(),
+                name: v.localized_name(locale).to_string(),
+                description: v.localized_description(locale).map(|s| s.to_string()),
                 watch_url: youtube_watch_url(&v.url),
                 thumbnail_url: youtube_thumbnail_url(&v.url),
             })

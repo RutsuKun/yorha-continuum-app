@@ -57,11 +57,27 @@ fn non_empty(value: Option<&str>) -> Option<&str> {
     value.filter(|s| !s.trim().is_empty())
 }
 
+fn resolve_translation_field<'a, F>(
+    translations: &'a HashMap<String, ManifestTextTranslation>,
+    locale: &str,
+    extract: F,
+) -> Option<&'a str>
+where
+    F: Fn(&'a ManifestTextTranslation) -> Option<&'a str>,
+{
+    find_translation(translations, locale)
+        .and_then(|t| non_empty(extract(t)))
+        .or_else(|| {
+            find_translation(translations, "en").and_then(|t| non_empty(extract(t)))
+        })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModManifestAssetVideo {
     #[serde(rename = "type")]
     pub kind: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
@@ -72,15 +88,13 @@ pub struct ModManifestAssetVideo {
 
 impl ModManifestAssetVideo {
     pub fn localized_name(&self, locale: &str) -> &str {
-        find_translation(&self.translations, locale)
-            .and_then(|t| non_empty(t.name.as_deref()))
+        resolve_translation_field(&self.translations, locale, |t| t.name.as_deref())
             .unwrap_or(&self.name)
     }
 
     pub fn localized_description(&self, locale: &str) -> Option<&str> {
-        find_translation(&self.translations, locale)
-            .and_then(|t| non_empty(t.description.as_deref()))
-            .or(self.description.as_deref())
+        resolve_translation_field(&self.translations, locale, |t| t.description.as_deref())
+            .or_else(|| non_empty(self.description.as_deref()))
     }
 }
 
@@ -101,6 +115,7 @@ pub enum ModManifestLink {
     Link {
         #[serde(default, deserialize_with = "deserialize_null_default")]
         icon: String,
+        #[serde(default, deserialize_with = "deserialize_null_default")]
         name: String,
         link: String,
         #[serde(default, deserialize_with = "deserialize_null_default")]
@@ -109,7 +124,9 @@ pub enum ModManifestLink {
     Modal {
         #[serde(default, deserialize_with = "deserialize_null_default")]
         icon: String,
+        #[serde(default, deserialize_with = "deserialize_null_default")]
         name: String,
+        #[serde(default, deserialize_with = "deserialize_null_default")]
         modal: String,
         #[serde(default, deserialize_with = "deserialize_null_default")]
         translations: HashMap<String, ManifestTextTranslation>,
@@ -124,8 +141,7 @@ impl ModManifestLink {
             }
             | Self::Modal {
                 name, translations, ..
-            } => find_translation(translations, locale)
-                .and_then(|t| non_empty(t.name.as_deref()))
+            } => resolve_translation_field(translations, locale, |t| t.name.as_deref())
                 .unwrap_or(name),
         }
     }
@@ -138,8 +154,7 @@ impl ModManifestLink {
                 translations,
                 ..
             } => Some(
-                find_translation(translations, locale)
-                    .and_then(|t| non_empty(t.modal.as_deref()))
+                resolve_translation_field(translations, locale, |t| t.modal.as_deref())
                     .unwrap_or(modal),
             ),
         }
@@ -150,6 +165,7 @@ impl ModManifestLink {
 #[serde(rename_all = "camelCase")]
 pub struct ModManifestVariation {
     pub id: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub description: String,
@@ -170,14 +186,12 @@ pub struct ModManifestVariation {
 
 impl ModManifestVariation {
     pub fn localized_name(&self, locale: &str) -> &str {
-        find_translation(&self.translations, locale)
-            .and_then(|t| non_empty(t.name.as_deref()))
+        resolve_translation_field(&self.translations, locale, |t| t.name.as_deref())
             .unwrap_or(&self.name)
     }
 
     pub fn localized_description(&self, locale: &str) -> &str {
-        find_translation(&self.translations, locale)
-            .and_then(|t| non_empty(t.description.as_deref()))
+        resolve_translation_field(&self.translations, locale, |t| t.description.as_deref())
             .unwrap_or(&self.description)
     }
 }
@@ -197,6 +211,7 @@ pub struct ModManifest {
     pub id: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub hidden: bool,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub description: String,
@@ -219,6 +234,7 @@ pub struct NamsModManifest {
     pub id: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub hidden: bool,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub description: String,
@@ -274,38 +290,36 @@ impl PlayableModManifest {
     }
 
     pub fn name(&self) -> &str {
-        match self {
-            Self::Classic(m) => &m.name,
-            Self::Nams(m) => &m.name,
-        }
+        self.localized_name("en")
     }
 
     pub fn localized_name(&self, locale: &str) -> &str {
         match self {
-            Self::Classic(m) => find_translation(&m.translations, locale)
-                .and_then(|t| non_empty(t.name.as_deref()))
-                .unwrap_or(&m.name),
-            Self::Nams(m) => find_translation(&m.translations, locale)
-                .and_then(|t| non_empty(t.name.as_deref()))
-                .unwrap_or(&m.name),
+            Self::Classic(m) => {
+                resolve_translation_field(&m.translations, locale, |t| t.name.as_deref())
+                    .unwrap_or(&m.name)
+            }
+            Self::Nams(m) => {
+                resolve_translation_field(&m.translations, locale, |t| t.name.as_deref())
+                    .unwrap_or(&m.name)
+            }
         }
     }
 
     pub fn description(&self) -> &str {
-        match self {
-            Self::Classic(m) => &m.description,
-            Self::Nams(m) => &m.description,
-        }
+        self.localized_description("en")
     }
 
     pub fn localized_description(&self, locale: &str) -> &str {
         match self {
-            Self::Classic(m) => find_translation(&m.translations, locale)
-                .and_then(|t| non_empty(t.description.as_deref()))
-                .unwrap_or(&m.description),
-            Self::Nams(m) => find_translation(&m.translations, locale)
-                .and_then(|t| non_empty(t.description.as_deref()))
-                .unwrap_or(&m.description),
+            Self::Classic(m) => {
+                resolve_translation_field(&m.translations, locale, |t| t.description.as_deref())
+                    .unwrap_or(&m.description)
+            }
+            Self::Nams(m) => {
+                resolve_translation_field(&m.translations, locale, |t| t.description.as_deref())
+                    .unwrap_or(&m.description)
+            }
         }
     }
 
@@ -496,5 +510,107 @@ mod tests {
             playable.default_variation().unwrap().localized_name("pl"),
             "Stabilna"
         );
+    }
+
+    #[test]
+    fn manifest_translations_prefer_en_over_legacy_base_and_support_missing_base_fields() {
+        let json = r#"{
+            "type": "mod",
+            "id": "nao-pvp",
+            "hidden": false,
+            "name": "Legacy Name",
+            "description": "Legacy description",
+            "file": "mp-client.dll",
+            "assets": {
+                "videos": [
+                    {
+                        "type": "youtube",
+                        "url": "https://www.youtube.com/embed/example",
+                        "translations": {
+                            "en": {
+                                "name": "Showcase",
+                                "description": "English video description"
+                            },
+                            "pl": {
+                                "name": "Prezentacja"
+                            }
+                        }
+                    }
+                ]
+            },
+            "translations": {
+                "en": {
+                    "name": "Duels & Battle Royale",
+                    "description": "English translated description"
+                },
+                "pl": {
+                    "name": "Pojedynki i Battle Royale"
+                }
+            },
+            "links": [
+                {
+                    "type": "modal",
+                    "icon": "info-square-rounded",
+                    "modal": "<span>Legacy HTML</span>",
+                    "translations": {
+                        "en": {
+                            "name": "About Mod",
+                            "modal": "**Markdown** modal"
+                        }
+                    }
+                }
+            ],
+            "variations": [
+                {
+                    "id": "nao-pvp",
+                    "default": true,
+                    "launcher": "nams-launcher",
+                    "translations": {
+                        "en": {
+                            "name": "Stable"
+                        }
+                    }
+                }
+            ]
+        }"#;
+        let raw: RawManifest = serde_json::from_str(json).expect("should deserialize");
+        let RawManifest::Mod(m) = raw else {
+            panic!("expected mod");
+        };
+        let playable = PlayableModManifest::Classic(m);
+        // `en` takes precedence over legacy base fields
+        assert_eq!(playable.name(), "Duels & Battle Royale");
+        assert_eq!(playable.description(), "English translated description");
+        assert_eq!(playable.localized_name("en"), "Duels & Battle Royale");
+        assert_eq!(playable.localized_name("en-US"), "Duels & Battle Royale");
+        // Missing field in target locale falls back to `en` before legacy base
+        assert_eq!(
+            playable.localized_description("pl"),
+            "English translated description"
+        );
+        // Unsupported locale falls back to `en` before legacy base
+        assert_eq!(playable.localized_name("fr"), "Duels & Battle Royale");
+        assert_eq!(
+            playable.links()[0].localized_name("fr"),
+            "About Mod"
+        );
+        assert_eq!(
+            playable.links()[0].localized_modal("en"),
+            Some("**Markdown** modal")
+        );
+        assert_eq!(
+            playable.links()[0].localized_modal("fr"),
+            Some("**Markdown** modal")
+        );
+        assert_eq!(
+            playable.default_variation().unwrap().localized_name("fr"),
+            "Stable"
+        );
+        assert_eq!(playable.assets().videos[0].localized_name("pl"), "Prezentacja");
+        assert_eq!(
+            playable.assets().videos[0].localized_description("pl"),
+            Some("English video description")
+        );
+        assert_eq!(playable.assets().videos[0].localized_name("fr"), "Showcase");
     }
 }
