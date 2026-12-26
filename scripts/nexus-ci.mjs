@@ -68,9 +68,9 @@ Commands:
 Common Options:
   --platform <target>          win | mac-x64 | mac-arm64 | linux (defaults to current OS/arch)
   --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> Cargo.toml version)
-  --artifact <type>            zip | installer (default: installer/.dmg on macOS, zip on Windows/Linux)
-  --installer                  Upload the platform installer (shorthand for --artifact installer)
-  --zip                        Upload the portable zip archive (shorthand for --artifact zip)
+  --artifact <type>            zip | installer (default: zip)
+  --installer                  Upload the raw platform installer (shorthand for --artifact installer)
+  --zip                        Upload the zip archive (shorthand for --artifact zip)
   --file <path>                Explicit file to upload (auto-detected if omitted)
   --name <displayName>         Display name on Nexus Mods
   --description <text>         File description (max 255 chars)
@@ -239,9 +239,8 @@ function requireArtifactType(options, platform) {
     return "zip";
   }
 
-  const defaultType = platform === "mac-x64" || platform === "mac-arm64" ? "installer" : "zip";
   const artifactType =
-    typeof options.artifact === "string" ? options.artifact.trim().toLowerCase() : defaultType;
+    typeof options.artifact === "string" ? options.artifact.trim().toLowerCase() : "zip";
   if (!VALID_ARTIFACT_TYPES.has(artifactType)) {
     throw new Error(`Invalid artifact type "${artifactType}". Expected: zip or installer`);
   }
@@ -314,7 +313,7 @@ async function resolveReleaseArtifact(
       }
 
       throw new Error(
-        `No macOS (${arch}) portable .zip found in ${releaseDir}. Run "npm run release:nexus" first, pass --installer to upload the .dmg installer, or pass --file.`
+        `No macOS (${arch}) .zip archive found in ${releaseDir}. Run "npm run release:nexus" first, pass --installer to upload the raw .dmg, or pass --file.`
       );
     }
 

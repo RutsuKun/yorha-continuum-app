@@ -1252,16 +1252,6 @@ ${sparklePlist}
       runCmd("ditto", [appBundle, portableAppDest]);
       console.log(`Portable .app written to: ${portableAppDest}`);
 
-      if (isNexus) {
-        const portableZipPath = path.join(
-          outDir,
-          `${profile.artifactPrefix}_macos_${version}_${arch}.zip`,
-        );
-        await fsp.rm(portableZipPath, { force: true });
-        runCmd("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", appBundle, portableZipPath]);
-        console.log(`Portable zip written to: ${portableZipPath}`);
-      }
-
       const dmgName = `${profile.artifactPrefix}_macos_${version}_${arch}.dmg`;
       const dmgPath = path.join(outDir, dmgName);
       await createMacDmg({
@@ -1274,6 +1264,20 @@ ${sparklePlist}
 
       if (signIdentity !== "-") {
         runCmd("codesign", ["--force", "--sign", signIdentity, "--timestamp", dmgPath]);
+      }
+
+      if (isNexus) {
+        const dmgZipPath = path.join(
+          outDir,
+          `${profile.artifactPrefix}_macos_${version}_${arch}.zip`,
+        );
+        await fsp.rm(dmgZipPath, { force: true });
+        if (commandExists("zip")) {
+          runCmd("zip", ["-j", "-q", dmgZipPath, dmgPath]);
+        } else {
+          runCmd("ditto", ["-c", "-k", "--keepParent", dmgPath, dmgZipPath]);
+        }
+        console.log(`DMG zip written to: ${dmgZipPath}`);
       }
 
       // Generate Sparkle 2 appcast directly into releases/<channel>/<version>/

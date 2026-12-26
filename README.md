@@ -62,7 +62,7 @@ node scripts/release.mjs stable --no-electron-migration
 The `nexus` channel builds **YoRHa: Network** (`yorha-network.exe` on Windows, `yorha-network` on macOS/Linux) with offline bundled mods (`resources/nexus-mods/`), creating both portable `.zip` archives and platform installers:
 
 - **Windows**: portable zip `releases/nexus/<version>/yorha-network-app_win_<version>_<arch>.zip` (with `yorha-network.exe` + `resources/nexus-mods/`), unpacked portable directory, and user-wide NSIS installer `releases/nexus/<version>/yorha-network-app_win_<version>_setup.exe`.
-- **macOS**: portable zip `releases/nexus/<version>/yorha-network-app_macos_<version>_<arch>.zip` and `releases/nexus/<version>/yorha-network-app_macos_<version>_<arch>.dmg`.
+- **macOS**: zip `releases/nexus/<version>/yorha-network-app_macos_<version>_<arch>.zip` containing the signed `.dmg`, plus `releases/nexus/<version>/yorha-network-app_macos_<version>_<arch>.dmg`.
 - **Linux**: portable zip `releases/nexus/<version>/yorha-network-app_linux_<version>_<arch>.zip` and `.AppImage` / `.deb` / `.tar.gz` in `releases/nexus/<version>/`.
 
 ### Nexus CI Commands (`scripts/nexus-ci.mjs`)
@@ -72,7 +72,7 @@ The `nexus` channel builds **YoRHa: Network** (`yorha-network.exe` on Windows, `
 | `npm run nexus:status` | Show current Nexus Mods file entries and versions for `win`, `mac-x64`, `mac-arm64`, and `linux` |
 | `npm run nexus:audit` | Inspect built binaries (SHA-256, VirusTotal links, Authenticode signatures, PE metadata) |
 | `npm run nexus:init -- --platform <target> --save` | Create a new file entry on Nexus Mods and save its `fileGroupIds` entry into `release-profiles.json` |
-| `npm run nexus:upload -- --platform <target>` | Upload portable `.zip` by default on Windows/Linux or `.dmg` on macOS (override with `--installer`, `--zip`, or `--artifact <zip|installer>`) and post changelog from `CHANGELOG.md` |
+| `npm run nexus:upload -- --platform <target>` | Upload `.zip` by default on all platforms (override with `--installer` / `--artifact installer` to upload the raw installer) and post changelog from `CHANGELOG.md` |
 
 Common options: `--platform <win|mac-x64|mac-arm64|linux>`, `--version <ver>`, `--artifact <zip|installer>`, `--installer`, `--zip`, `--file <path>`, `--api-key <key>`, `--dry-run`, `--no-changelog`, `--no-archive`, `--update-mod-version`.
 
