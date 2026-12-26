@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const DEFAULT_MANIFESTS_URL: &str = "http://releases.yasupa.de/manifests.json";
+const DEFAULT_MANIFESTS_URL: &str = "https://releases.yasupa.de/manifests.json";
 const OUTPUT_FILE_NAME: &str = "default_manifests.json";
 
 fn main() {

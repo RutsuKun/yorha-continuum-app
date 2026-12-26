@@ -39,7 +39,7 @@ const parentRoot = path.resolve(projectRoot, "..");
 const SPARKLE_COMPATIBLE_MAJOR = 2;
 const SPARKLE_FALLBACK_VERSION = "2.10.1";
 const SPARKLE_RELEASES_API = "https://api.github.com/repos/sparkle-project/Sparkle/releases?per_page=20";
-const NEXUS_MANIFESTS_URL = "http://releases.yasupa.de/manifests.json";
+const NEXUS_MANIFESTS_URL = "https://releases.yasupa.de/manifests.json";
 const NEXUS_BUNDLED_MOD_IDS = ["nams-launcher", "nao-pvp"];
 
 // ─── CLI Parsing ──────────────────────────────────────────────────────────────

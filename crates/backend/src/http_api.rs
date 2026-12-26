@@ -24,7 +24,7 @@ use yc_shared::{
     ProfileUpdateResult, RankedMode, RankedSeason, RawManifest, SearchUserPage,
 };
 
-pub const MANIFESTS_URL: &str = "http://releases.yasupa.de/manifests.json";
+pub const MANIFESTS_URL: &str = "https://releases.yasupa.de/manifests.json";
 pub const EMBEDDED_DEFAULT_MANIFESTS_JSON: &str =
     include_str!(concat!(env!("OUT_DIR"), "/default_manifests.json"));
 pub const LOGTO_CALLBACK_PORT: u16 = 5173;
@@ -1171,8 +1171,8 @@ mod tests {
             "type": "launcher",
             "id": "nams-launcher",
             "file": "nams.exe",
-            "release": "http://releases.yasupa.de/nams/release.json",
-            "url": "http://releases.yasupa.de/nams/nams.exe"
+            "release": "https://releases.yasupa.de/nams/release.json",
+            "url": "https://releases.yasupa.de/nams/nams.exe"
         },
         {
             "type": "nams-mod",
@@ -1221,7 +1221,7 @@ mod tests {
     #[test]
     fn user_facing_download_error_hides_urls_and_filenames() {
         let url_err = anyhow!(
-            "error sending request for url (http://releases.yasupa.de/secret/mod.zip?_t=123)"
+            "error sending request for url (https://releases.yasupa.de/secret/mod.zip?_t=123)"
         );
         let msg = user_facing_download_error(&url_err);
         assert!(!msg.contains("http"));
