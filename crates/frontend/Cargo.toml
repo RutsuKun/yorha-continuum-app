@@ -4,8 +4,15 @@ version.workspace = true
 edition.workspace = true
 
 [features]
-default = ["electron-migration"]
+default = ["electron-migration", "self-updater"]
 electron-migration = ["yc-bridge/electron-migration"]
+self-updater = [
+    "yc-backend/self-updater",
+    "yc-bridge/self-updater",
+    "dep:gpui-updater",
+    "dep:gpui-updater-core",
+    "dep:gpui-updater-sparkle",
+]
 hot-ui = ["hot-ui/dev"]
 
 [[bin]]
@@ -14,12 +21,12 @@ path = "src/main.rs"
 
 [dependencies]
 yc-shared.workspace = true
-yc-backend.workspace = true
-yc-bridge.workspace = true
+yc-backend = { workspace = true, default-features = false }
+yc-bridge = { workspace = true, default-features = false }
 gpui.workspace = true
 hot-ui.workspace = true
-gpui-updater.workspace = true
-gpui-updater-core.workspace = true
+gpui-updater = { workspace = true, optional = true }
+gpui-updater-core = { workspace = true, optional = true }
 tokio.workspace = true
 futures.workspace = true
 reqwest.workspace = true
@@ -30,7 +37,7 @@ anyhow.workspace = true
 chrono.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-gpui-updater-sparkle.workspace = true
+gpui-updater-sparkle = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle.workspace = true

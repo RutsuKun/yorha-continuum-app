@@ -24,38 +24,22 @@ pub fn create_desktop_shortcut(mod_id: &str, shortcut_name: &str) -> Result<Stri
 
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-
         let lnk_path = desktop_dir()?.join(format!("{safe_name}.lnk"));
         let icon_path = find_nams_icon_windows().unwrap_or_else(|| exe_path.clone());
-        let ps_script = format!(
-            "$ws = New-Object -ComObject WScript.Shell; \
-             $s = $ws.CreateShortcut('{}'); \
-             $s.TargetPath = '{}'; \
-             $s.Arguments = '--launch-mod={}'; \
-             $s.IconLocation = '{}'; \
-             $s.Save()",
-            lnk_path.display().to_string().replace('\'', "''"),
-            exe_path.display().to_string().replace('\'', "''"),
-            mod_id.replace('\'', "''"),
-            icon_path.display().to_string().replace('\'', "''"),
-        );
+        let working_dir = exe_path
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let arguments = format!("--launch-mod={mod_id}");
 
-        let status = std::process::Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                &ps_script,
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()?;
-        if !status.success() {
-            return Err(anyhow!("Failed to create Windows desktop shortcut"));
-        }
+        create_windows_shortcut_com(
+            &lnk_path,
+            &exe_path,
+            &arguments,
+            &working_dir,
+            &icon_path,
+            &safe_name,
+        )?;
         return Ok(lnk_path.to_string_lossy().to_string());
     }
 
@@ -138,6 +122,63 @@ pub fn delete_desktop_shortcut(_mod_id: &str, shortcut_name: &str) -> Result<Str
         let _ = safe_name;
         Ok(String::new())
     }
+}
+
+#[cfg(target_os = "windows")]
+fn create_windows_shortcut_com(
+    lnk_path: &std::path::Path,
+    target_path: &std::path::Path,
+    arguments: &str,
+    working_dir: &std::path::Path,
+    icon_path: &std::path::Path,
+    description: &str,
+) -> Result<()> {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+    struct ComApartment(bool);
+    impl Drop for ComApartment {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let _com = if hr.is_ok() {
+        ComApartment(true)
+    } else if hr == RPC_E_CHANGED_MODE {
+        ComApartment(false)
+    } else {
+        return Err(anyhow!("CoInitializeEx failed: {hr:?}"));
+    };
+
+    let link: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }
+        .map_err(|e| anyhow!("CoCreateInstance(ShellLink) failed: {e}"))?;
+    unsafe {
+        link.SetPath(&HSTRING::from(target_path.as_os_str()))
+            .map_err(|e| anyhow!("IShellLinkW::SetPath failed: {e}"))?;
+        link.SetArguments(&HSTRING::from(arguments))
+            .map_err(|e| anyhow!("IShellLinkW::SetArguments failed: {e}"))?;
+        link.SetWorkingDirectory(&HSTRING::from(working_dir.as_os_str()))
+            .map_err(|e| anyhow!("IShellLinkW::SetWorkingDirectory failed: {e}"))?;
+        link.SetIconLocation(&HSTRING::from(icon_path.as_os_str()), 0)
+            .map_err(|e| anyhow!("IShellLinkW::SetIconLocation failed: {e}"))?;
+        link.SetDescription(&HSTRING::from(description))
+            .map_err(|e| anyhow!("IShellLinkW::SetDescription failed: {e}"))?;
+    }
+    let persist: IPersistFile = link
+        .cast()
+        .map_err(|e| anyhow!("QueryInterface(IPersistFile) failed: {e}"))?;
+    unsafe { persist.Save(&HSTRING::from(lnk_path.as_os_str()), true) }
+        .map_err(|e| anyhow!("IPersistFile::Save failed: {e}"))?;
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]

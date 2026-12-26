@@ -4,12 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [features]
-default = ["electron-migration"]
+default = ["electron-migration", "self-updater"]
 electron-migration = []
+self-updater = ["dep:gpui-updater-core"]
 
 [dependencies]
 yc-shared.workspace = true
-gpui-updater-core.workspace = true
+gpui-updater-core = { workspace = true, optional = true }
 tokio.workspace = true
 futures.workspace = true
 serde.workspace = true
@@ -31,6 +32,7 @@ rand.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }

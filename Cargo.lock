@@ -7749,6 +7749,7 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
+ "windows 0.61.3",
  "yc-shared",
  "zip",
 ]

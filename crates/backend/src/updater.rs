@@ -7,7 +7,9 @@
 
 use crate::logging::log_backend;
 use crate::platform::{get_linux_package_type, is_packaged};
+#[cfg(feature = "self-updater")]
 use anyhow::Result;
+#[cfg(feature = "self-updater")]
 use gpui_updater_core::{AppcastSource, EngineConfig, StaticManifestSource, UpdateEngine, UpdateSource};
 use semver::Version;
 use serde_json::{json, Value};
@@ -58,6 +60,7 @@ impl BackendUpdater {
 
     /// Builds a `gpui-updater-core` `UpdateEngine` configured for the current release channel.
     /// Used on Windows and Linux (AppImage / user-wide native installs) for seamless in-place updates.
+    #[cfg(feature = "self-updater")]
     pub fn build_core_engine() -> Result<UpdateEngine<Box<dyn UpdateSource>>> {
         let profile = current_release_profile();
         let current_ver = parse_semver_lenient(&profile.effective_version())
@@ -110,41 +113,48 @@ impl BackendUpdater {
         }
 
         // 3. Standard Windows / Linux AppImage check via gpui-updater-core
-        let check_res = tokio::task::spawn_blocking(move || {
-            let engine = Self::build_core_engine()?;
-            engine.check().map_err(|e| anyhow::anyhow!(e))
-        })
-        .await;
+        #[cfg(feature = "self-updater")]
+        {
+            let check_res = tokio::task::spawn_blocking(move || {
+                let engine = Self::build_core_engine()?;
+                engine.check().map_err(|e| anyhow::anyhow!(e))
+            })
+            .await;
 
-        match check_res {
-            Ok(Ok(Some(release))) => {
-                let info = UpdateInfo {
-                    version: release.version.to_string(),
-                    notes: release.notes.clone(),
-                    mandatory: false,
-                    package_type: if cfg!(target_os = "linux") {
-                        Some(get_linux_package_type())
-                    } else {
-                        None
-                    },
-                    update_action: Some(UpdateAction::Auto),
-                    store_url: None,
-                    store_fallback_url: None,
-                    store_name: None,
-                };
-                UpdaterBackendEvent::Status(UpdateStatus::Available, Some(info), None)
+            match check_res {
+                Ok(Ok(Some(release))) => {
+                    let info = UpdateInfo {
+                        version: release.version.to_string(),
+                        notes: release.notes.clone(),
+                        mandatory: false,
+                        package_type: if cfg!(target_os = "linux") {
+                            Some(get_linux_package_type())
+                        } else {
+                            None
+                        },
+                        update_action: Some(UpdateAction::Auto),
+                        store_url: None,
+                        store_fallback_url: None,
+                        store_name: None,
+                    };
+                    UpdaterBackendEvent::Status(UpdateStatus::Available, Some(info), None)
+                }
+                Ok(Ok(None)) => UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None),
+                Ok(Err(e)) => {
+                    log_backend("WARN", "updater", &format!("Update check failed: {e}"));
+                    // If manifest.json is not yet deployed on the server, don't trap users on splash
+                    UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None)
+                }
+                Err(e) => UpdaterBackendEvent::Status(
+                    UpdateStatus::Error,
+                    None,
+                    Some(format!("Update task failed: {e}")),
+                ),
             }
-            Ok(Ok(None)) => UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None),
-            Ok(Err(e)) => {
-                log_backend("WARN", "updater", &format!("Update check failed: {e}"));
-                // If manifest.json is not yet deployed on the server, don't trap users on splash
-                UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None)
-            }
-            Err(e) => UpdaterBackendEvent::Status(
-                UpdateStatus::Error,
-                None,
-                Some(format!("Update task failed: {e}")),
-            ),
+        }
+        #[cfg(not(feature = "self-updater"))]
+        {
+            UpdaterBackendEvent::Status(UpdateStatus::NotAvailable, None, None)
         }
     }
 

@@ -15,15 +15,18 @@ use crate::http_client::ReqwestHttpClient;
 use crate::screens::main_screen::open_main_window;
 use crate::state::AppState;
 use gpui::{AppContext, Application};
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "self-updater"))]
 use gpui_updater::AppcastSource;
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), feature = "self-updater"))]
 use gpui_updater::StaticManifestSource;
+#[cfg(feature = "self-updater")]
 use gpui_updater::{EngineConfig, Updater};
 use yc_backend::platform::is_packaged;
 use yc_backend::single_instance::SingleInstanceGuard;
+#[cfg(feature = "self-updater")]
 use yc_backend::updater::{parse_semver_lenient, BackendUpdater};
 use yc_bridge::{BackendBridge, BackendEvent};
+#[cfg(feature = "self-updater")]
 use yc_shared::current_release_profile;
 
 fn main() {
@@ -79,60 +82,66 @@ fn main() {
             })
             .detach();
 
-            let profile = current_release_profile();
-            let current_ver = parse_semver_lenient(&profile.effective_version())
-                .unwrap_or_else(|| gpui_updater::Version::new(2, 3, 9));
-            let feed_url = BackendUpdater::gpui_updater_feed_url();
+            #[cfg(feature = "self-updater")]
+            let gpui_updater_entity = {
+                let profile = current_release_profile();
+                let current_ver = parse_semver_lenient(&profile.effective_version())
+                    .unwrap_or_else(|| gpui_updater::Version::new(2, 3, 9));
+                let feed_url = BackendUpdater::gpui_updater_feed_url();
 
-            // Build gpui-updater Entity:
-            // - macOS: SparkleDriver (Sparkle 2) when running from a .app bundle with Sparkle.framework,
-            //          falling back to AppcastSource.
-            // - Windows / Linux: StaticManifestSource for seamless user-wide atomic updates.
-            let gpui_updater_entity = if profile.is_nexus_build() {
-                None
-            } else {
-                Some(cx.new(|cx| {
-                    #[cfg(target_os = "macos")]
-                    {
-                        match gpui_updater_sparkle::SparkleDriver::load(
-                            gpui_updater_sparkle::SparkleOptions::new(),
-                        ) {
-                            Ok(Some(sparkle)) => return Updater::with_driver(sparkle, cx),
-                            Ok(None) => {}
-                            Err(err) => {
-                                yc_backend::logging::log_backend(
-                                    "WARN",
-                                    "updater",
-                                    &format!("SparkleDriver unavailable, falling back to AppcastSource: {err}"),
-                                );
-                            }
-                        }
-                        Updater::new(
-                            AppcastSource::new(&feed_url),
-                            EngineConfig::new(current_ver),
-                            cx,
-                        )
-                    }
-                    #[cfg(not(target_os = "macos"))]
-                    {
-                        let mut cfg = EngineConfig::new(current_ver);
-                        #[cfg(target_os = "windows")]
+                // Build gpui-updater Entity:
+                // - macOS: SparkleDriver (Sparkle 2) when running from a .app bundle with Sparkle.framework,
+                //          falling back to AppcastSource.
+                // - Windows / Linux: StaticManifestSource for seamless user-wide atomic updates.
+                if profile.is_nexus_build() {
+                    None
+                } else {
+                    Some(cx.new(|cx| {
+                        #[cfg(target_os = "macos")]
                         {
-                            // Unsigned Windows builds don't need Authenticode checks; disabling avoids
-                            // gpui-updater-core spawning a visible PowerShell console window during install.
-                            cfg = cfg.code_signing(gpui_updater_core::CodeSigning::Off);
-                        }
-                        if let Ok(pubkey) = std::env::var("YORHA_MINISIGN_PUBKEY") {
-                            if !pubkey.trim().is_empty() {
-                                cfg = cfg.minisign_public_key(pubkey);
+                            match gpui_updater_sparkle::SparkleDriver::load(
+                                gpui_updater_sparkle::SparkleOptions::new(),
+                            ) {
+                                Ok(Some(sparkle)) => return Updater::with_driver(sparkle, cx),
+                                Ok(None) => {}
+                                Err(err) => {
+                                    yc_backend::logging::log_backend(
+                                        "WARN",
+                                        "updater",
+                                        &format!("SparkleDriver unavailable, falling back to AppcastSource: {err}"),
+                                    );
+                                }
                             }
+                            Updater::new(
+                                AppcastSource::new(&feed_url),
+                                EngineConfig::new(current_ver),
+                                cx,
+                            )
                         }
-                        Updater::new(StaticManifestSource::new(&feed_url), cfg, cx)
-                    }
-                }))
+                        #[cfg(not(target_os = "macos"))]
+                        {
+                            let mut cfg = EngineConfig::new(current_ver);
+                            #[cfg(target_os = "windows")]
+                            {
+                                // Unsigned Windows builds don't need Authenticode checks; disabling avoids
+                                // gpui-updater-core spawning a visible PowerShell console window during install.
+                                cfg = cfg.code_signing(gpui_updater_core::CodeSigning::Off);
+                            }
+                            if let Ok(pubkey) = std::env::var("YORHA_MINISIGN_PUBKEY") {
+                                if !pubkey.trim().is_empty() {
+                                    cfg = cfg.minisign_public_key(pubkey);
+                                }
+                            }
+                            Updater::new(StaticManifestSource::new(&feed_url), cfg, cx)
+                        }
+                    }))
+                }
             };
 
+            #[cfg(feature = "self-updater")]
             let app_state = cx.new(|cx| AppState::new(bridge_for_app, gpui_updater_entity, cx));
+            #[cfg(not(feature = "self-updater"))]
+            let app_state = cx.new(|cx| AppState::new(bridge_for_app, cx));
 
             // Always open the main window immediately for instant startup.
             open_main_window(app_state.clone(), cx);

@@ -103,7 +103,10 @@ pub fn get_environment_info() -> EnvironmentInfo {
 
 /// Native Windows Registry helpers using `advapi32.dll` directly so we never spawn
 /// `reg.exe` (which triggers LOLBin heuristics in antivirus/sandbox tools).
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    target_os = "windows",
+    any(feature = "electron-migration", feature = "self-updater")
+))]
 pub(crate) mod win_reg {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
@@ -312,7 +315,7 @@ pub(crate) mod win_reg {
 /// up to date after silent in-place `gpui-updater` updates.
 /// Skipped in unpackaged dev mode and Nexus builds (which do not perform in-place updates).
 pub fn sync_windows_uninstall_registry_in_background() {
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "self-updater"))]
     {
         if !is_packaged() || current_release_profile().is_nexus_build() {
             return;
@@ -326,7 +329,7 @@ pub fn sync_windows_uninstall_registry_in_background() {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "self-updater"))]
 fn sync_windows_uninstall_registry() {
     use std::path::Path;
 
@@ -459,7 +462,7 @@ pub fn is_any_windows_process_running(targets_lowercase: &[&str]) -> bool {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "self-updater"))]
 fn dir_size_excluding_old_exe(dir: &std::path::Path) -> u64 {
     let mut total = 0u64;
     let Ok(entries) = std::fs::read_dir(dir) else {

@@ -362,7 +362,11 @@ pub fn render_settings_view(
             .child(env_tile(
                 "icons/terminal-2.svg",
                 t.settings_runtime,
-                "Rust + GPUI 0.2.2 + gpui-updater 0.4",
+                if cfg!(feature = "self-updater") {
+                    "Rust + GPUI 0.2.2 + gpui-updater 0.4"
+                } else {
+                    "Rust + GPUI 0.2.2"
+                },
             ))
             .child(env_tile("icons/git-branch.svg", t.settings_release_channel, &props.env.channel));
 

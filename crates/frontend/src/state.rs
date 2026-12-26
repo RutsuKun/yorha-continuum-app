@@ -1,4 +1,6 @@
-use gpui::{Context, Entity, FocusHandle, RenderImage, ScrollHandle};
+#[cfg(feature = "self-updater")]
+use gpui::Entity;
+use gpui::{Context, FocusHandle, RenderImage, ScrollHandle};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -100,6 +102,7 @@ pub struct PvpState {
 
 pub struct AppState {
     pub bridge: BackendBridge,
+    #[cfg(feature = "self-updater")]
     pub gpui_updater: Option<Entity<gpui_updater::Updater>>,
 
     // Core config & manifests
@@ -190,7 +193,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(
         bridge: BackendBridge,
-        gpui_updater: Option<Entity<gpui_updater::Updater>>,
+        #[cfg(feature = "self-updater")] gpui_updater: Option<Entity<gpui_updater::Updater>>,
         cx: &mut Context<Self>,
     ) -> Self {
         let app_data_path = bridge.app_data_path();
@@ -198,6 +201,7 @@ impl AppState {
 
         let state = Self {
             bridge: bridge.clone(),
+            #[cfg(feature = "self-updater")]
             gpui_updater: gpui_updater.clone(),
             config: AppConfig::default(),
             config_loaded: false,
@@ -271,6 +275,7 @@ impl AppState {
         };
 
         // Observe gpui-updater entity if active
+        #[cfg(feature = "self-updater")]
         if let Some(updater_entity) = gpui_updater {
             cx.observe(&updater_entity, |this, updater, cx| {
                 let u = updater.read(cx);
@@ -1420,25 +1425,29 @@ impl AppState {
     }
 
     pub fn trigger_update_check(&mut self, background: bool, cx: &mut Context<Self>) {
+        let _ = cx;
         if !background {
             self.manual_update_check = true;
         }
-        let profile = current_release_profile();
-        if !profile.is_nexus_build() {
-            if let Some(updater) = self.gpui_updater.clone() {
-                updater.update(cx, |u, cx| {
-                    #[cfg(target_os = "macos")]
-                    if background {
-                        if let Some(sparkle) =
-                            u.driver_mut::<gpui_updater_sparkle::SparkleDriver>()
-                        {
-                            sparkle.check_in_background();
-                            return;
+        #[cfg(feature = "self-updater")]
+        {
+            let profile = current_release_profile();
+            if !profile.is_nexus_build() {
+                if let Some(updater) = self.gpui_updater.clone() {
+                    updater.update(cx, |u, cx| {
+                        #[cfg(target_os = "macos")]
+                        if background {
+                            if let Some(sparkle) =
+                                u.driver_mut::<gpui_updater_sparkle::SparkleDriver>()
+                            {
+                                sparkle.check_in_background();
+                                return;
+                            }
                         }
-                    }
-                    u.check(cx);
-                });
-                return;
+                        u.check(cx);
+                    });
+                    return;
+                }
             }
         }
 
@@ -1449,57 +1458,71 @@ impl AppState {
     }
 
     pub fn trigger_update_download(&mut self, cx: &mut Context<Self>) {
-        if is_nexus_mods_build() {
-            return;
+        #[cfg(feature = "self-updater")]
+        {
+            if is_nexus_mods_build() {
+                return;
+            }
+            if let Some(updater) = self.gpui_updater.clone() {
+                updater.update(cx, |u, cx| {
+                    u.download_and_install(cx);
+                });
+            }
         }
-        if let Some(updater) = self.gpui_updater.clone() {
-            updater.update(cx, |u, cx| {
-                u.download_and_install(cx);
-            });
+        #[cfg(not(feature = "self-updater"))]
+        {
+            let _ = cx;
         }
     }
 
     pub fn trigger_update_install(&mut self, cx: &mut Context<Self>) {
-        if is_nexus_mods_build() {
-            return;
-        }
-        #[cfg(target_os = "windows")]
+        #[cfg(feature = "self-updater")]
         {
-            // GPUI's built-in Windows `restart()` spawns `powershell.exe` without
-            // `CREATE_NO_WINDOW`, briefly flashing a console window. Relaunch silently
-            // using `CREATE_NO_WINDOW` instead.
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            if let Ok(exe_path) = std::env::current_exe() {
-                let pid = std::process::id();
-                let exe_escaped = exe_path.to_string_lossy().replace('\'', "''");
-                let script = format!(
-                    "$p={pid}; while (Get-Process -Id $p -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 100 }}; Start-Process -FilePath '{exe_escaped}'"
-                );
-                if std::process::Command::new("powershell.exe")
-                    .args([
-                        "-NoLogo",
-                        "-NoProfile",
-                        "-NonInteractive",
-                        "-WindowStyle",
-                        "Hidden",
-                        "-Command",
-                        &script,
-                    ])
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .spawn()
-                    .is_ok()
-                {
-                    cx.quit();
-                    return;
+            if is_nexus_mods_build() {
+                return;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                // GPUI's built-in Windows `restart()` spawns `powershell.exe` without
+                // `CREATE_NO_WINDOW`, briefly flashing a console window. Relaunch silently
+                // using `CREATE_NO_WINDOW` instead.
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x08000000;
+                if let Ok(exe_path) = std::env::current_exe() {
+                    let pid = std::process::id();
+                    let exe_escaped = exe_path.to_string_lossy().replace('\'', "''");
+                    let script = format!(
+                        "$p={pid}; while (Get-Process -Id $p -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 100 }}; Start-Process -FilePath '{exe_escaped}'"
+                    );
+                    if std::process::Command::new("powershell.exe")
+                        .args([
+                            "-NoLogo",
+                            "-NoProfile",
+                            "-NonInteractive",
+                            "-WindowStyle",
+                            "Hidden",
+                            "-Command",
+                            &script,
+                        ])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn()
+                        .is_ok()
+                    {
+                        cx.quit();
+                        return;
+                    }
                 }
             }
-        }
 
-        if let Some(updater) = self.gpui_updater.clone() {
-            updater.update(cx, |u, cx| {
-                u.restart(cx);
-            });
+            if let Some(updater) = self.gpui_updater.clone() {
+                updater.update(cx, |u, cx| {
+                    u.restart(cx);
+                });
+            }
+        }
+        #[cfg(not(feature = "self-updater"))]
+        {
+            let _ = cx;
         }
     }
 

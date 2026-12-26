@@ -4,12 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [features]
-default = ["electron-migration"]
+default = ["electron-migration", "self-updater"]
 electron-migration = ["yc-backend/electron-migration"]
+self-updater = ["yc-backend/self-updater"]
 
 [dependencies]
 yc-shared.workspace = true
-yc-backend.workspace = true
+yc-backend = { workspace = true, default-features = false }
 tokio.workspace = true
 async-channel.workspace = true
 anyhow.workspace = true

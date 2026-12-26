@@ -365,25 +365,48 @@ function cargoBuild({ channel, version, enableElectronMigration, rustTarget, ski
     return targetBin;
   }
 
+  const isNexus = channel === "nexus";
   const cargoArgs = [
     "build",
     "--release",
+    "-p",
+    "yc-app",
     "--manifest-path",
     path.join(projectRoot, "Cargo.toml"),
     "--target",
     rustTarget,
   ];
-  if (!enableElectronMigration) {
+  if (isNexus) {
+    // Nexus Mods builds disable both legacy Electron migration and in-app self-updater
+    // at compile time so no updater/elevation/PowerShell code or strings are linked in.
     cargoArgs.push("--no-default-features");
+  } else if (!enableElectronMigration) {
+    cargoArgs.push("--no-default-features", "--features", "self-updater");
   }
 
-  console.log(`Building yorha-continuum for ${rustTarget} (channel=${channel}, version=${version})...`);
+  // Strip local filesystem / username paths from panic & crate metadata in release binaries.
+  const rustflagsParts = [];
+  if (process.env.RUSTFLAGS && process.env.RUSTFLAGS.trim()) {
+    rustflagsParts.push(process.env.RUSTFLAGS.trim());
+  }
+  const cargoHome = process.env.CARGO_HOME || path.join(os.homedir(), ".cargo");
+  rustflagsParts.push(`--remap-path-prefix=${projectRoot}=/src`);
+  rustflagsParts.push(`--remap-path-prefix=${cargoHome}=/cargo`);
+  rustflagsParts.push(`--remap-path-prefix=${os.homedir()}=/home`);
+  if (rustTarget.includes("windows-msvc")) {
+    rustflagsParts.push("-C", "link-arg=/DEBUG:NONE");
+  }
+
+  console.log(
+    `Building yorha-continuum for ${rustTarget} (channel=${channel}, version=${version}${isNexus ? ", features=none" : ""})...`,
+  );
   runCmd("cargo", cargoArgs, {
     env: {
       ...process.env,
       APP_RELEASE_CHANNEL: channel,
       APP_VERSION: version,
       YORHA_MANIFESTS_BUILD_TS: String(Date.now()),
+      RUSTFLAGS: rustflagsParts.join(" "),
     },
   });
 
@@ -391,6 +414,184 @@ function cargoBuild({ channel, version, enableElectronMigration, rustTarget, ski
     throw new Error(`Expected built binary not found at ${targetBin}`);
   }
   return targetBin;
+}
+
+// ─── Windows PE VersionInfo Stamping for Bundled DLLs ─────────────────────────
+
+function parseVersionQuadParts(versionStr) {
+  const clean = String(versionStr || "0.0.0.0")
+    .trim()
+    .replace(/^v/i, "")
+    .split(/[-+]/)[0];
+  const parts = clean.split(".").map((p) => {
+    const n = Number.parseInt(p, 10);
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, 0xffff) : 0;
+  });
+  while (parts.length < 4) parts.push(0);
+  return parts.slice(0, 4);
+}
+
+function padTo4(buf) {
+  const rem = buf.length % 4;
+  return rem === 0 ? buf : Buffer.concat([buf, Buffer.alloc(4 - rem)]);
+}
+
+function encodeUtf16Z(str) {
+  return Buffer.from(`${str}\0`, "utf16le");
+}
+
+function buildVersionBlock(key, wType, valueBuf, valueLengthOverride, children = []) {
+  const keyBuf = encodeUtf16Z(key);
+  const headerAndKey = Buffer.alloc(6 + keyBuf.length);
+  headerAndKey.writeUInt16LE(0, 0); // wLength placeholder
+  headerAndKey.writeUInt16LE(valueLengthOverride, 2);
+  headerAndKey.writeUInt16LE(wType, 4);
+  keyBuf.copy(headerAndKey, 6);
+
+  const parts = [padTo4(headerAndKey)];
+  if (valueBuf && valueBuf.length > 0) {
+    parts.push(children.length > 0 ? padTo4(valueBuf) : valueBuf);
+  }
+  for (let i = 0; i < children.length; i++) {
+    parts.push(i < children.length - 1 ? padTo4(children[i]) : children[i]);
+  }
+  const block = Buffer.concat(parts);
+  block.writeUInt16LE(block.length, 0);
+  return block;
+}
+
+function buildVsVersionInfoBuffer(meta) {
+  const [v1, v2, v3, v4] = parseVersionQuadParts(meta.fileVersion);
+  const fixedInfo = Buffer.alloc(52);
+  fixedInfo.writeUInt32LE(0xfeef04bd, 0); // dwSignature
+  fixedInfo.writeUInt32LE(0x00010000, 4); // dwStrucVersion
+  fixedInfo.writeUInt32LE(((v1 << 16) | v2) >>> 0, 8); // dwFileVersionMS
+  fixedInfo.writeUInt32LE(((v3 << 16) | v4) >>> 0, 12); // dwFileVersionLS
+  fixedInfo.writeUInt32LE(((v1 << 16) | v2) >>> 0, 16); // dwProductVersionMS
+  fixedInfo.writeUInt32LE(((v3 << 16) | v4) >>> 0, 20); // dwProductVersionLS
+  fixedInfo.writeUInt32LE(0x0000003f, 24); // dwFileFlagsMask
+  fixedInfo.writeUInt32LE(0x00000000, 28); // dwFileFlags
+  fixedInfo.writeUInt32LE(0x00040004, 32); // dwFileOS = VOS_NT_WINDOWS32
+  fixedInfo.writeUInt32LE(0x00000002, 36); // dwFileType = VFT_DLL
+  fixedInfo.writeUInt32LE(0x00000000, 40); // dwFileSubtype
+  fixedInfo.writeUInt32LE(0, 44); // dwFileDateMS
+  fixedInfo.writeUInt32LE(0, 48); // dwFileDateLS
+
+  const stringEntries = [
+    ["CompanyName", meta.companyName],
+    ["FileDescription", meta.fileDescription],
+    ["FileVersion", `${v1}.${v2}.${v3}.${v4}`],
+    ["InternalName", meta.internalName],
+    ["LegalCopyright", meta.legalCopyright],
+    ["OriginalFilename", meta.originalFilename],
+    ["ProductName", meta.productName],
+    ["ProductVersion", meta.productVersion],
+  ].map(([k, v]) => {
+    const valStr = String(v || "");
+    const valBuf = encodeUtf16Z(valStr);
+    // String.wValueLength is measured in WCHARs (UTF-16 code units), including NUL.
+    return buildVersionBlock(k, 1, valBuf, valBuf.length / 2);
+  });
+
+  const stringTable = buildVersionBlock("040904b0", 1, null, 0, stringEntries);
+  const stringFileInfo = buildVersionBlock("StringFileInfo", 1, null, 0, [stringTable]);
+
+  const transVal = Buffer.alloc(4);
+  transVal.writeUInt16LE(0x0409, 0); // US English
+  transVal.writeUInt16LE(0x04b0, 2); // Unicode (1200)
+  const varBlock = buildVersionBlock("Translation", 0, transVal, transVal.length);
+  const varFileInfo = buildVersionBlock("VarFileInfo", 1, null, 0, [varBlock]);
+
+  return buildVersionBlock("VS_VERSION_INFO", 0, fixedInfo, fixedInfo.length, [
+    stringFileInfo,
+    varFileInfo,
+  ]);
+}
+
+function injectPeVersionResourceWindows(dllPath, versionInfoBuf) {
+  const tmpFile = path.join(
+    os.tmpdir(),
+    `yorha-verinfo-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.bin`,
+  );
+  fs.writeFileSync(tmpFile, versionInfoBuf);
+  try {
+    const escDll = dllPath.replace(/'/g, "''");
+    const escBin = tmpFile.replace(/'/g, "''");
+    const psScript = `
+$code = @"
+using System;
+using System.Runtime.InteropServices;
+public static class PeResUpdater {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr BeginUpdateResourceW(string pFileName, [MarshalAs(UnmanagedType.Bool)] bool bDeleteExistingResources);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UpdateResourceW(IntPtr hUpdate, IntPtr lpType, IntPtr lpName, ushort wLanguage, byte[] lpData, uint cbData);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool EndUpdateResourceW(IntPtr hUpdate, [MarshalAs(UnmanagedType.Bool)] bool fDiscard);
+}
+"@
+Add-Type -TypeDefinition $code -Language CSharp
+$data = [System.IO.File]::ReadAllBytes('${escBin}')
+$h = [PeResUpdater]::BeginUpdateResourceW('${escDll}', $false)
+if ($h -eq [IntPtr]::Zero) { throw "BeginUpdateResourceW failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+try {
+    $ok = [PeResUpdater]::UpdateResourceW($h, [IntPtr]16, [IntPtr]1, 0x0409, $data, [uint32]$data.Length)
+    if (-not $ok) { throw "UpdateResourceW failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+    $ok = [PeResUpdater]::EndUpdateResourceW($h, $false)
+    if (-not $ok) { throw "EndUpdateResourceW failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+} catch {
+    [PeResUpdater]::EndUpdateResourceW($h, $true) | Out-Null
+    throw
+}
+`;
+    runCmd("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psScript]);
+  } finally {
+    fs.rmSync(tmpFile, { force: true });
+  }
+}
+
+function stampBundledDllMetadata(nexusModsDir) {
+  if (process.platform !== "win32") {
+    return;
+  }
+  const manifestPath = path.join(nexusModsDir, "bundled-manifest.json");
+  if (!fs.existsSync(manifestPath)) {
+    return;
+  }
+  const bundled = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const items = bundled?.items || {};
+
+  for (const [id, item] of Object.entries(items)) {
+    if (!item?.file || !item.file.toLowerCase().endsWith(".dll")) {
+      continue;
+    }
+    const dllPath = path.join(nexusModsDir, item.file);
+    if (!fs.existsSync(dllPath)) {
+      continue;
+    }
+    const version = String(item.release?.version || "1.0.0").trim();
+    const productName = String(item.name || item.id || id).trim();
+    const fileDescription = String(item.description || productName).trim();
+    const internalName = path.parse(item.file).name;
+
+    const verBuf = buildVsVersionInfoBuffer({
+      companyName: "YoRHa: Continuum",
+      fileDescription,
+      fileVersion: version,
+      internalName,
+      legalCopyright: "Copyright (C) YoRHa: Continuum",
+      originalFilename: item.file,
+      productName,
+      productVersion: version,
+    });
+
+    console.log(
+      `[Nexus Bundle] Stamping PE VersionInfo onto ${item.file} (Product="${productName}", Version=${version})...`,
+    );
+    injectPeVersionResourceWindows(dllPath, verBuf);
+  }
 }
 
 // ─── Self-Contained Nexus Mods Bundler ────────────────────────────────────────
@@ -457,6 +658,8 @@ async function prepareNexusMods() {
     items[manifestId] = {
       id: manifestId,
       type: manifest.type,
+      name: manifest.name ?? null,
+      description: manifest.description ?? null,
       file: fileName,
       variationId,
       release,
@@ -468,6 +671,7 @@ async function prepareNexusMods() {
     `${JSON.stringify({ generatedAt: new Date().toISOString(), items }, null, 2)}\n`,
     "utf8",
   );
+  stampBundledDllMetadata(outputDir);
   console.log(`[Nexus Bundle] Prepared ${Object.keys(items).length} bundled items in ${outputDir}`);
   return outputDir;
 }

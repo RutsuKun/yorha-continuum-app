@@ -63,3 +63,15 @@ opt-level = 3
 
 [profile.dev.package.flate2]
 opt-level = 3
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+incremental = false
+debug = 0
+strip = "symbols"
+panic = "abort"
+debug-assertions = false
+overflow-checks = false
+rpath = false
