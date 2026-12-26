@@ -1,0 +1,255 @@
+name: Release Windows (SignPath)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        default: stable
+        options:
+          - stable
+          - beta
+          - nexus
+      arch:
+        description: "Target architecture"
+        type: choice
+        default: x64
+        options:
+          - x64
+          - arm64
+      sign:
+        description: "Sign Windows binaries via SignPath Foundation"
+        type: boolean
+        default: true
+      publish_github_release:
+        description: "Publish artifacts to GitHub Release (manual dispatch only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build-and-sign-windows:
+    name: Build & Sign Windows (${{ inputs.channel || 'tag' }})
+    # SignPath Foundation requires GitHub-hosted runners for provenance verification.
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $isTag = "${{ github.ref_type }}" -eq "tag"
+          if ($isTag) {
+            $tag = "${{ github.ref_name }}"
+            $channel = if ($tag -match "-beta") { "beta" } else { "stable" }
+            $arch = "x64"
+            $sign = "true"
+            $publish = "true"
+          } else {
+            $channel = "${{ inputs.channel }}"
+            $arch = "${{ inputs.arch }}"
+            $sign = "${{ inputs.sign }}".ToLowerInvariant()
+            $publish = "${{ inputs.publish_github_release }}".ToLowerInvariant()
+          }
+
+          $cargoToml = Get-Content -Raw Cargo.toml
+          $wsMatch = [regex]::Match($cargoToml, '\[workspace\.package\][\s\S]*?^\s*version\s*=\s*"([^"]+)"', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+          $cargoVersion = if ($wsMatch.Success) { $wsMatch.Groups[1].Value } else { "3.0.0" }
+
+          $profiles = Get-Content -Raw release-profiles.json | ConvertFrom-Json
+          $profile = $profiles | Where-Object { $_.channel -eq $channel } | Select-Object -First 1
+          if (-not $profile) {
+            throw "Unknown release channel: $channel"
+          }
+
+          $isNexus = $profile.distribution -eq "nexus"
+          $version = if ($isNexus -and $profile.nexusMods.version) { $profile.nexusMods.version } else { $cargoVersion }
+          $exeName = if ($isNexus) { "yorha-network.exe" } else { "yorha-continuum.exe" }
+          $installerName = "$($profile.artifactPrefix)_win_${version}_setup.exe"
+          $outDir = "releases/$channel/$version"
+          $rustTarget = if ($arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+
+          "channel=$channel" >> $env:GITHUB_OUTPUT
+          "arch=$arch" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "exe_name=$exeName" >> $env:GITHUB_OUTPUT
+          "installer_name=$installerName" >> $env:GITHUB_OUTPUT
+          "out_dir=$outDir" >> $env:GITHUB_OUTPUT
+          "rust_target=$rustTarget" >> $env:GITHUB_OUTPUT
+          "sign=$sign" >> $env:GITHUB_OUTPUT
+          "publish=$publish" >> $env:GITHUB_OUTPUT
+
+          Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | OutDir=$outDir"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ steps.meta.outputs.rust_target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+
+      # ── Stage 1: Build unsigned executable ───────────────────────────────────
+      - name: Build unsigned executable (stage=build)
+        shell: pwsh
+        run: |
+          node scripts/release.mjs "${{ steps.meta.outputs.channel }}" --arch="${{ steps.meta.outputs.arch }}" --stage=build
+
+      - name: Upload unsigned executable artifact
+        if: steps.meta.outputs.sign == 'true'
+        id: upload-unsigned-exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.arch }}
+          path: ${{ steps.meta.outputs.out_dir }}/unsigned/${{ steps.meta.outputs.arch }}/${{ steps.meta.outputs.exe_name }}
+          retention-days: 1
+
+      - name: Sign executable via SignPath Foundation
+        if: steps.meta.outputs.sign == 'true'
+        id: sign-exe
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_EXE_ARTIFACT_CONFIG || 'default' }}
+          github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ./signed-exe
+
+      - name: Resolve executable path for packaging
+        id: exe-path
+        shell: pwsh
+        run: |
+          if ("${{ steps.meta.outputs.sign }}" -eq "true") {
+            $exe = Get-ChildItem -Path "./signed-exe" -Recurse -Filter "*.exe" -File | Select-Object -First 1
+            if (-not $exe) { throw "Signed executable not found in ./signed-exe" }
+            $path = $exe.FullName
+          } else {
+            $path = (Resolve-Path "${{ steps.meta.outputs.out_dir }}/unsigned/${{ steps.meta.outputs.arch }}/${{ steps.meta.outputs.exe_name }}").Path
+          }
+          "path=$path" >> $env:GITHUB_OUTPUT
+          Write-Host "Executable for packaging: $path"
+
+      # ── Stage 2: Package NSIS installer (& Nexus portable ZIP) ───────────────
+      - name: Package NSIS installer and bundles (stage=package)
+        shell: pwsh
+        run: |
+          node scripts/release.mjs "${{ steps.meta.outputs.channel }}" --arch="${{ steps.meta.outputs.arch }}" --stage=package --signed-exe="${{ steps.exe-path.outputs.path }}"
+
+      - name: Upload unsigned NSIS installer artifact
+        if: steps.meta.outputs.sign == 'true'
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.arch }}
+          path: ${{ steps.meta.outputs.out_dir }}/unsigned/${{ steps.meta.outputs.arch }}/${{ steps.meta.outputs.installer_name }}
+          retention-days: 1
+
+      - name: Sign NSIS installer via SignPath Foundation
+        if: steps.meta.outputs.sign == 'true'
+        id: sign-installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG || 'default' }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ./signed-installer
+
+      - name: Resolve installer path for finalization
+        id: installer-path
+        shell: pwsh
+        run: |
+          if ("${{ steps.meta.outputs.sign }}" -eq "true") {
+            $inst = Get-ChildItem -Path "./signed-installer" -Recurse -Filter "*.exe" -File | Select-Object -First 1
+            if (-not $inst) { throw "Signed installer not found in ./signed-installer" }
+            $path = $inst.FullName
+          } else {
+            $path = (Resolve-Path "${{ steps.meta.outputs.out_dir }}/unsigned/${{ steps.meta.outputs.arch }}/${{ steps.meta.outputs.installer_name }}").Path
+          }
+          "path=$path" >> $env:GITHUB_OUTPUT
+          Write-Host "Installer for finalization: $path"
+
+      # ── Stage 3: Finalize manifests (latest.yml, manifest.json) ──────────────
+      - name: Finalize release manifests and artifacts (stage=finalize)
+        shell: pwsh
+        run: |
+          node scripts/release.mjs "${{ steps.meta.outputs.channel }}" --arch="${{ steps.meta.outputs.arch }}" --stage=finalize --signed-exe="${{ steps.exe-path.outputs.path }}" --signed-installer="${{ steps.installer-path.outputs.path }}"
+
+      - name: Verify Authenticode signatures
+        if: steps.meta.outputs.sign == 'true'
+        shell: pwsh
+        run: |
+          $files = @(
+            "${{ steps.exe-path.outputs.path }}",
+            "${{ steps.meta.outputs.out_dir }}/${{ steps.meta.outputs.installer_name }}"
+          )
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f
+            Write-Host "$f -> Status=$($sig.Status), Subject=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") {
+              throw "Authenticode signature verification failed for ${f}: $($sig.Status) ($($sig.StatusMessage))"
+            }
+          }
+
+      - name: Audit Nexus Mods package
+        if: steps.meta.outputs.channel == 'nexus'
+        shell: pwsh
+        run: |
+          npm run nexus:audit -- --platform win
+
+      - name: Upload final release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}
+          path: |
+            ${{ steps.meta.outputs.out_dir }}/*.exe
+            ${{ steps.meta.outputs.out_dir }}/*.zip
+            ${{ steps.meta.outputs.out_dir }}/manifest.json
+            ${{ steps.meta.outputs.out_dir }}/latest.yml
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        if: steps.meta.outputs.publish == 'true' && github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
+          files: |
+            ${{ steps.meta.outputs.out_dir }}/*.exe
+            ${{ steps.meta.outputs.out_dir }}/*.zip
+            ${{ steps.meta.outputs.out_dir }}/manifest.json
+            ${{ steps.meta.outputs.out_dir }}/latest.yml
+          body: |
+            Windows binaries in this release are code-signed via **SignPath Foundation**.
+            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).

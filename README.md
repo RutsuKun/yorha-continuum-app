@@ -111,4 +111,32 @@ For a platform that does not yet have a `fileGroupIds` entry in `release-profile
 NEXUSMODS_API_KEY="your-nexus-api-key" npm run nexus:init -- --platform mac-arm64 --save
 ```
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+### Team Roles
+
+- **Authors / Committers:** Project maintainers with write access to the GitHub repository (`@RutsuKun` and designated contributors).
+- **Reviewers:** Project maintainers responsible for reviewing pull requests and release changes prior to merging into protected branches.
+- **Approvers:** Project maintainers (`@RutsuKun`) with multi-factor authentication (MFA) enabled on both GitHub and SignPath who approve signing requests for official releases.
+
+### Scope of Signed Artifacts
+
+Only Windows binaries and installers compiled directly from this repository's source code on GitHub-hosted Actions runners are signed with the SignPath Foundation certificate:
+
+- Main launcher executables (`yorha-continuum.exe`, `yorha-network.exe`)
+- Windows NSIS installers (`*_setup.exe`)
+
+Third-party or separately distributed mod binaries bundled in the offline Nexus Mods package (`resources/nexus-mods/*`) are **not** signed with this certificate.
+
+## Privacy Policy
+
+See [PRIVACY.md](PRIVACY.md) for details on network communications, optional authentication, and third-party services used by this application.
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** (GPL-3.0-or-later). See [LICENSE](LICENSE) for the full license text.
+
+
 

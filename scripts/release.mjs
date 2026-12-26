@@ -51,11 +51,15 @@ Channels:
   stable (default) | beta | dev | nexus
 
 Options:
-  --arch=<arm64|x64|all>   Target architecture(s) (default: current host arch)
-  --no-electron-migration  Disable legacy Electron runtime migration feature (enabled by default)
-  --skip-build             Reuse existing cargo release binaries
-  --dry-run                Print resolved build plan and exit
-  --help, -h               Show this help message
+  --arch=<arm64|x64|all>        Target architecture(s) (default: current host arch)
+  --stage=<all|build|package|finalize>
+                                Windows CI staging mode (default: all)
+  --signed-exe=<path>           Path to externally signed .exe (for package/finalize)
+  --signed-installer=<path>     Path to externally signed NSIS setup.exe (for finalize)
+  --no-electron-migration       Disable legacy Electron runtime migration feature (enabled by default)
+  --skip-build                  Reuse existing cargo release binaries
+  --dry-run                     Print resolved build plan and exit
+  --help, -h                    Show this help message
 
 Output:
   All artifacts are placed in: releases/<channel>/<version>/
@@ -65,6 +69,9 @@ Output:
 function parseCliArgs(argv) {
   let channel = null;
   let archArg = null;
+  let stage = "all";
+  let signedExe = null;
+  let signedInstaller = null;
   let enableElectronMigration = process.env.ENABLE_ELECTRON_MIGRATION !== "0";
   let skipBuild = false;
   let dryRun = false;
@@ -86,6 +93,18 @@ function parseCliArgs(argv) {
       archArg = arg.slice("--arch=".length).trim().toLowerCase();
     } else if (arg === "--arch" && argv[i + 1]) {
       archArg = argv[++i].trim().toLowerCase();
+    } else if (arg.startsWith("--stage=")) {
+      stage = arg.slice("--stage=".length).trim().toLowerCase();
+    } else if (arg === "--stage" && argv[i + 1]) {
+      stage = argv[++i].trim().toLowerCase();
+    } else if (arg.startsWith("--signed-exe=")) {
+      signedExe = arg.slice("--signed-exe=".length).trim();
+    } else if (arg === "--signed-exe" && argv[i + 1]) {
+      signedExe = argv[++i].trim();
+    } else if (arg.startsWith("--signed-installer=")) {
+      signedInstaller = arg.slice("--signed-installer=".length).trim();
+    } else if (arg === "--signed-installer" && argv[i + 1]) {
+      signedInstaller = argv[++i].trim();
     } else if (!arg.startsWith("-") && !channel) {
       channel = arg.trim().toLowerCase();
     } else {
@@ -93,9 +112,17 @@ function parseCliArgs(argv) {
     }
   }
 
+  const validStages = new Set(["all", "build", "package", "finalize"]);
+  if (!validStages.has(stage)) {
+    throw new Error(`Invalid --stage "${stage}". Expected one of: all, build, package, finalize`);
+  }
+
   return {
     channel: channel || process.env.APP_RELEASE_CHANNEL || "stable",
     archArg,
+    stage,
+    signedExe: signedExe ? path.resolve(signedExe) : null,
+    signedInstaller: signedInstaller ? path.resolve(signedInstaller) : null,
     enableElectronMigration,
     skipBuild,
     dryRun,
@@ -1035,105 +1062,172 @@ async function buildWindows({
   enableElectronMigration,
   skipBuild,
   changelog,
+  stage = "all",
+  signedExe = null,
+  signedInstaller = null,
 }) {
   const isNexus = profile.distribution === "nexus";
   const exeName = isNexus ? "yorha-network.exe" : "yorha-continuum.exe";
-  const nexusModsDir = isNexus ? await prepareNexusMods() : null;
+  const isStaged = stage !== "all";
+  if (isStaged && arches.length > 1) {
+    throw new Error(`Staged Windows builds (--stage=${stage}) support one architecture at a time.`);
+  }
+
+  const nexusModsDir =
+    isNexus && (stage === "all" || stage === "package") ? await prepareNexusMods() : null;
   const manifestAssets = [];
 
   for (const arch of arches) {
     const rustTarget = rustTargetFor("win32", arch);
-    const exeSrc = cargoBuild({
-      channel,
-      version,
-      enableElectronMigration,
-      rustTarget,
-      skipBuild,
-    });
-
-    const signedApp = signWindowsBinary(exeSrc, profile.productName);
-    if (!signedApp) {
-      console.warn(
-        "Warning: No Windows code-signing certificate configured (set WINDOWS_CERT_FILE, WINDOWS_CERT_SHA1, or WINDOWS_SIGN_COMMAND).",
-      );
-    }
-
-    if (isNexus) {
-      // Portable directory with bundled resources/nexus-mods/ and portable zip archive
-      const stageDir = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}`);
-      await fsp.rm(stageDir, { recursive: true, force: true });
-      await fsp.mkdir(path.join(stageDir, "resources"), { recursive: true });
-      await fsp.copyFile(exeSrc, path.join(stageDir, exeName));
-      const bgPngSrc = path.join(projectRoot, "crates", "frontend", "assets", "bg.png");
-      if (fs.existsSync(bgPngSrc)) {
-        await fsp.copyFile(bgPngSrc, path.join(stageDir, "resources", "bg.png"));
-      }
-      await fsp.cp(nexusModsDir, path.join(stageDir, "resources", "nexus-mods"), {
-        recursive: true,
-      });
-
-      const portableZipPath = path.join(
-        outDir,
-        `${profile.artifactPrefix}_win_${version}_${arch}.zip`,
-      );
-      console.log(`Creating portable zip: ${portableZipPath}...`);
-      createZipFromDirectory(stageDir, portableZipPath);
-    }
-
-    // 1. User-wide NSIS installer
     const installerName = `${profile.artifactPrefix}_win_${version}_setup.exe`;
-    const installerOut = path.join(outDir, installerName);
-    const makensis = findMakensis();
-    if (!makensis) {
-      if (isNexus) {
-        throw new Error(
-          "makensis.exe not found; NSIS installer is required for Nexus releases. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
+    const binAssetName = `${profile.artifactPrefix}_win_${version}_${arch}.exe`;
+    const unsignedArchDir = path.join(outDir, "unsigned", arch);
+
+    // ── Stage: build (compile unsigned .exe for external signing, e.g. SignPath) ──
+    if (stage === "build") {
+      const exeSrc = cargoBuild({
+        channel,
+        version,
+        enableElectronMigration,
+        rustTarget,
+        skipBuild,
+      });
+      await fsp.mkdir(unsignedArchDir, { recursive: true });
+      const unsignedExeOut = path.join(unsignedArchDir, exeName);
+      await fsp.copyFile(exeSrc, unsignedExeOut);
+      console.log(`[stage=build] Unsigned executable written to: ${unsignedExeOut}`);
+      continue;
+    }
+
+    // Resolve the executable to package/finalize
+    let exeSrc;
+    if (stage === "all") {
+      exeSrc = cargoBuild({
+        channel,
+        version,
+        enableElectronMigration,
+        rustTarget,
+        skipBuild,
+      });
+      const signedApp = signWindowsBinary(exeSrc, profile.productName);
+      if (!signedApp) {
+        console.warn(
+          "Warning: No Windows code-signing certificate configured (set WINDOWS_CERT_FILE, WINDOWS_CERT_SHA1, or WINDOWS_SIGN_COMMAND).",
         );
       }
-      console.warn(
-        "Warning: makensis.exe not found; skipping NSIS installer. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
-      );
     } else {
-      const iconPath = resolveExistingPath(
-        path.join("build", profile.iconDirectory, "win", "icon.ico"),
-      );
-      if (!iconPath) {
-        throw new Error(`Windows icon not found for build/${profile.iconDirectory}/win/icon.ico`);
+      if (!signedExe || !fs.existsSync(signedExe)) {
+        throw new Error(
+          `--stage=${stage} requires --signed-exe pointing to an existing signed executable.`,
+        );
       }
-      const quadParts = version
-        .split(/[-+]/)[0]
-        .split(".")
-        .map((n) => Number.parseInt(n, 10) || 0);
-      while (quadParts.length < 4) quadParts.push(0);
-      const versionQuad = quadParts.slice(0, 4).join(".");
+      exeSrc = signedExe;
+      console.log(`[stage=${stage}] Using signed executable: ${exeSrc}`);
+    }
 
-      const nsisArgs = [
-        `/DPRODUCT_NAME=${profile.productName}`,
-        `/DAPP_NAME=${profile.appName}`,
-        `/DCHANNEL=${channel}`,
-        `/DAPP_ID=${profile.appId}`,
-        `/DAPP_VERSION=${version}`,
-        `/DAPP_VERSION_QUAD=${versionQuad}`,
-        `/DEXE_PATH=${exeSrc}`,
-        `/DEXE_NAME=${exeName}`,
-        `/DICON_PATH=${iconPath}`,
-        `/DOUT_FILE=${installerOut}`,
-        `/DOUT_FILE_NAME=${installerName}`,
-      ];
-      if (isNexus && nexusModsDir) {
-        nsisArgs.push(`/DNEXUS_MODS_DIR=${nexusModsDir}`);
-      }
-      if (enableElectronMigration) {
-        nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
-      }
-      nsisArgs.push(path.join(projectRoot, "build", "installer.nsi"));
+    // ── Stage: all | package (portable zip + NSIS installer) ──
+    let installerOut = path.join(outDir, installerName);
+    if (stage === "all" || stage === "package") {
+      if (isNexus) {
+        // Portable directory with bundled resources/nexus-mods/ and portable zip archive
+        const stageDir = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}`);
+        await fsp.rm(stageDir, { recursive: true, force: true });
+        await fsp.mkdir(path.join(stageDir, "resources"), { recursive: true });
+        await fsp.copyFile(exeSrc, path.join(stageDir, exeName));
+        const bgPngSrc = path.join(projectRoot, "crates", "frontend", "assets", "bg.png");
+        if (fs.existsSync(bgPngSrc)) {
+          await fsp.copyFile(bgPngSrc, path.join(stageDir, "resources", "bg.png"));
+        }
+        await fsp.cp(nexusModsDir, path.join(stageDir, "resources", "nexus-mods"), {
+          recursive: true,
+        });
 
-      console.log(`Building NSIS installer with ${makensis}...`);
-      runCmd(makensis, nsisArgs);
-
-      if (fs.existsSync(installerOut)) {
-        signWindowsBinary(installerOut, `${profile.productName} Installer`);
+        const portableZipPath = path.join(
+          outDir,
+          `${profile.artifactPrefix}_win_${version}_${arch}.zip`,
+        );
+        console.log(`Creating portable zip: ${portableZipPath}...`);
+        createZipFromDirectory(stageDir, portableZipPath);
       }
+
+      // 1. User-wide NSIS installer
+      if (stage === "package") {
+        await fsp.mkdir(unsignedArchDir, { recursive: true });
+        installerOut = path.join(unsignedArchDir, installerName);
+      }
+      const makensis = findMakensis();
+      if (!makensis) {
+        if (isNexus || stage === "package") {
+          throw new Error(
+            "makensis.exe not found; NSIS installer is required. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
+          );
+        }
+        console.warn(
+          "Warning: makensis.exe not found; skipping NSIS installer. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
+        );
+      } else {
+        const iconPath = resolveExistingPath(
+          path.join("build", profile.iconDirectory, "win", "icon.ico"),
+        );
+        if (!iconPath) {
+          throw new Error(`Windows icon not found for build/${profile.iconDirectory}/win/icon.ico`);
+        }
+        const quadParts = version
+          .split(/[-+]/)[0]
+          .split(".")
+          .map((n) => Number.parseInt(n, 10) || 0);
+        while (quadParts.length < 4) quadParts.push(0);
+        const versionQuad = quadParts.slice(0, 4).join(".");
+
+        const nsisArgs = [
+          `/DPRODUCT_NAME=${profile.productName}`,
+          `/DAPP_NAME=${profile.appName}`,
+          `/DCHANNEL=${channel}`,
+          `/DAPP_ID=${profile.appId}`,
+          `/DAPP_VERSION=${version}`,
+          `/DAPP_VERSION_QUAD=${versionQuad}`,
+          `/DEXE_PATH=${exeSrc}`,
+          `/DEXE_NAME=${exeName}`,
+          `/DICON_PATH=${iconPath}`,
+          `/DOUT_FILE=${installerOut}`,
+          `/DOUT_FILE_NAME=${installerName}`,
+        ];
+        if (isNexus && nexusModsDir) {
+          nsisArgs.push(`/DNEXUS_MODS_DIR=${nexusModsDir}`);
+        }
+        if (enableElectronMigration) {
+          nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
+        }
+        nsisArgs.push(path.join(projectRoot, "build", "installer.nsi"));
+
+        console.log(`Building NSIS installer with ${makensis}...`);
+        runCmd(makensis, nsisArgs);
+
+        if (stage === "all" && fs.existsSync(installerOut)) {
+          signWindowsBinary(installerOut, `${profile.productName} Installer`);
+        }
+        if (stage === "package") {
+          console.log(`[stage=package] Unsigned NSIS installer written to: ${installerOut}`);
+        }
+      }
+
+      if (stage === "package") {
+        continue;
+      }
+    }
+
+    // ── Stage: finalize (place signed installer & emit updater manifests) ──
+    if (stage === "finalize") {
+      if (!signedInstaller || !fs.existsSync(signedInstaller)) {
+        throw new Error(
+          "--stage=finalize requires --signed-installer pointing to an existing signed NSIS installer.",
+        );
+      }
+      installerOut = path.join(outDir, installerName);
+      if (path.resolve(signedInstaller) !== path.resolve(installerOut)) {
+        await fsp.copyFile(signedInstaller, installerOut);
+      }
+      console.log(`[stage=finalize] Signed installer placed at: ${installerOut}`);
     }
 
     if (isNexus) {
@@ -1163,9 +1257,10 @@ async function buildWindows({
     }
 
     // 3. Standalone binary for gpui-updater-core `manifest.json`
-    const binAssetName = `${profile.artifactPrefix}_win_${version}_${arch}.exe`;
     const binAssetPath = path.join(outDir, binAssetName);
-    fs.copyFileSync(exeSrc, binAssetPath);
+    if (path.resolve(exeSrc) !== path.resolve(binAssetPath)) {
+      fs.copyFileSync(exeSrc, binAssetPath);
+    }
     const { sha256, size } = sha256File(binAssetPath);
     const baseUrl = profile.updateUrl.replace("{platform}", "win").replace(/\/$/, "");
     manifestAssets.push({
@@ -1179,7 +1274,11 @@ async function buildWindows({
     });
   }
 
-  if (!isNexus && manifestAssets.length > 0) {
+  if (stage === "finalize") {
+    await fsp.rm(path.join(outDir, "unsigned"), { recursive: true, force: true });
+  }
+
+  if (!isNexus && (stage === "all" || stage === "finalize") && manifestAssets.length > 0) {
     const manifest = {
       schema_version: 1,
       app_id: profile.appId,
@@ -1754,8 +1853,16 @@ Description: ${profile.appName}
 // ─── Main Entry Point ─────────────────────────────────────────────────────────
 
 async function main() {
-  const { channel, archArg, enableElectronMigration: requestedElectronMigration, skipBuild, dryRun } =
-    parseCliArgs(process.argv.slice(2));
+  const {
+    channel,
+    archArg,
+    stage,
+    signedExe,
+    signedInstaller,
+    enableElectronMigration: requestedElectronMigration,
+    skipBuild,
+    dryRun,
+  } = parseCliArgs(process.argv.slice(2));
   const profile = loadReleaseProfile(channel);
   const isNexus = profile.distribution === "nexus";
   // Nexus builds are standalone and never migrate legacy Electron installations;
@@ -1774,6 +1881,9 @@ async function main() {
   console.log(`  Channel:            ${channel}${isNexus ? " (nexus)" : ""}`);
   console.log(`  Version:            ${version}`);
   console.log(`  Architectures:      ${arches.join(", ")}`);
+  if (process.platform === "win32") {
+    console.log(`  Stage:              ${stage}`);
+  }
   console.log(`  Electron migration: ${enableElectronMigration}`);
   console.log(`  Output directory:   ${outDir}`);
 
@@ -1794,6 +1904,9 @@ async function main() {
     enableElectronMigration,
     skipBuild,
     changelog,
+    stage,
+    signedExe,
+    signedInstaller,
   };
 
   if (process.platform === "win32") {
