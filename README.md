@@ -72,9 +72,9 @@ The `nexus` channel builds **YoRHa: Network** (`yorha-network.exe` on Windows, `
 | `npm run nexus:status` | Show current Nexus Mods file entries and versions for `win`, `mac-x64`, `mac-arm64`, and `linux` |
 | `npm run nexus:audit` | Inspect built binaries (SHA-256, VirusTotal links, Authenticode signatures, PE metadata) |
 | `npm run nexus:init -- --platform <target> --save` | Create a new file entry on Nexus Mods and save its `fileGroupIds` entry into `release-profiles.json` |
-| `npm run nexus:upload -- --platform <target>` | Upload the portable `.zip` by default (or platform installer with `--installer` / `--artifact installer`) as a new version (and post changelog from `CHANGELOG.md`) |
+| `npm run nexus:upload -- --platform <target>` | Upload portable `.zip` by default on Windows/Linux or `.dmg` on macOS (override with `--installer`, `--zip`, or `--artifact <zip|installer>`) and post changelog from `CHANGELOG.md` |
 
-Common options: `--platform <win|mac-x64|mac-arm64|linux>`, `--version <ver>`, `--artifact <zip|installer>`, `--installer`, `--file <path>`, `--api-key <key>`, `--dry-run`, `--no-changelog`, `--no-archive`, `--update-mod-version`.
+Common options: `--platform <win|mac-x64|mac-arm64|linux>`, `--version <ver>`, `--artifact <zip|installer>`, `--installer`, `--zip`, `--file <path>`, `--api-key <key>`, `--dry-run`, `--no-changelog`, `--no-archive`, `--update-mod-version`.
 
 ### Example: Releasing to Nexus Mods
 

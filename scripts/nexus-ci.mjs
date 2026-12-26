@@ -68,8 +68,9 @@ Commands:
 Common Options:
   --platform <target>          win | mac-x64 | mac-arm64 | linux (defaults to current OS/arch)
   --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> Cargo.toml version)
-  --artifact <type>            zip | installer (default: zip)
-  --installer                  Upload the platform installer instead of the portable zip (shorthand for --artifact installer)
+  --artifact <type>            zip | installer (default: installer/.dmg on macOS, zip on Windows/Linux)
+  --installer                  Upload the platform installer (shorthand for --artifact installer)
+  --zip                        Upload the portable zip archive (shorthand for --artifact zip)
   --file <path>                Explicit file to upload (auto-detected if omitted)
   --name <displayName>         Display name on Nexus Mods
   --description <text>         File description (max 255 chars)
@@ -209,8 +210,15 @@ function requireCategory(options) {
   return category;
 }
 
-function requireArtifactType(options) {
-  if (options.installer === true || options.installer === "true") {
+function requireArtifactType(options, platform) {
+  const hasInstallerFlag = options.installer === true || options.installer === "true";
+  const hasZipFlag = options.zip === true || options.zip === "true";
+
+  if (hasInstallerFlag && hasZipFlag) {
+    throw new Error("Conflicting options: --installer cannot be combined with --zip");
+  }
+
+  if (hasInstallerFlag) {
     if (
       typeof options.artifact === "string" &&
       options.artifact.trim().toLowerCase() !== "installer"
@@ -222,8 +230,18 @@ function requireArtifactType(options) {
     return "installer";
   }
 
+  if (hasZipFlag) {
+    if (typeof options.artifact === "string" && options.artifact.trim().toLowerCase() !== "zip") {
+      throw new Error(
+        `Conflicting options: --zip cannot be combined with --artifact ${options.artifact}`
+      );
+    }
+    return "zip";
+  }
+
+  const defaultType = platform === "mac-x64" || platform === "mac-arm64" ? "installer" : "zip";
   const artifactType =
-    typeof options.artifact === "string" ? options.artifact.trim().toLowerCase() : "zip";
+    typeof options.artifact === "string" ? options.artifact.trim().toLowerCase() : defaultType;
   if (!VALID_ARTIFACT_TYPES.has(artifactType)) {
     throw new Error(`Invalid artifact type "${artifactType}". Expected: zip or installer`);
   }
@@ -734,7 +752,7 @@ async function resolveDescription(options, version, platformLabel, artifactType 
 async function handleInit(options, appVersion) {
   const platform = requirePlatform(options);
   const category = requireCategory(options);
-  const artifactType = requireArtifactType(options);
+  const artifactType = requireArtifactType(options, platform);
   const { profiles, nexusProfile, releaseProfilesPath } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
   const modUid = nexusProfile.nexusMods.modUid;
@@ -852,7 +870,7 @@ async function resolveChangelogText(options, version) {
 async function handleUpload(options, appVersion) {
   const platform = requirePlatform(options);
   const category = requireCategory(options);
-  const artifactType = requireArtifactType(options);
+  const artifactType = requireArtifactType(options, platform);
   const { nexusProfile } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
   const modUid = nexusProfile.nexusMods.modUid;
