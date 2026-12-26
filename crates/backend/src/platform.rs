@@ -101,13 +101,220 @@ pub fn get_environment_info() -> EnvironmentInfo {
     }
 }
 
-/// Keeps the HKCU Windows Uninstall registry entry (`DisplayVersion`, `EstimatedSize`,
-/// `HelpLink`, `URLInfoAbout`) up to date after silent in-place `gpui-updater` updates.
-/// Only updates an existing entry whose `InstallLocation` matches the running executable.
+/// Native Windows Registry helpers using `advapi32.dll` directly so we never spawn
+/// `reg.exe` (which triggers LOLBin heuristics in antivirus/sandbox tools).
+#[cfg(target_os = "windows")]
+pub(crate) mod win_reg {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+
+    pub const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as isize;
+    pub const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as isize;
+
+    pub const KEY_READ: u32 = 0x0002_0019;
+    pub const KEY_SET_VALUE: u32 = 0x0000_0002;
+    pub const KEY_WOW64_64KEY: u32 = 0x0000_0100;
+    pub const KEY_WOW64_32KEY: u32 = 0x0000_0200;
+
+    const REG_SZ: u32 = 1;
+    const REG_EXPAND_SZ: u32 = 2;
+    const REG_DWORD: u32 = 4;
+    const ERROR_SUCCESS: i32 = 0;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegOpenKeyExW(
+            hkey: isize,
+            lp_sub_key: *const u16,
+            ul_options: u32,
+            sam_desired: u32,
+            phk_result: *mut isize,
+        ) -> i32;
+
+        fn RegQueryValueExW(
+            hkey: isize,
+            lp_value_name: *const u16,
+            lp_reserved: *const u32,
+            lp_type: *mut u32,
+            lp_data: *mut u8,
+            lpcb_data: *mut u32,
+        ) -> i32;
+
+        fn RegSetValueExW(
+            hkey: isize,
+            lp_value_name: *const u16,
+            reserved: u32,
+            dw_type: u32,
+            lp_data: *const u8,
+            cb_data: u32,
+        ) -> i32;
+
+        fn RegCloseKey(hkey: isize) -> i32;
+    }
+
+    fn to_wide_null(s: &str) -> Vec<u16> {
+        OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    struct RegKeyHandle(isize);
+
+    impl RegKeyHandle {
+        fn open(root: isize, subkey: &str, sam: u32) -> Option<Self> {
+            let wide_subkey = to_wide_null(subkey);
+            let mut hkey: isize = 0;
+            let status = unsafe {
+                RegOpenKeyExW(root, wide_subkey.as_ptr(), 0, sam, &mut hkey)
+            };
+            if status == ERROR_SUCCESS && hkey != 0 {
+                Some(Self(hkey))
+            } else {
+                None
+            }
+        }
+    }
+
+    impl Drop for RegKeyHandle {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = RegCloseKey(self.0);
+            }
+        }
+    }
+
+    /// Reads a `REG_SZ` or `REG_EXPAND_SZ` string value from the Windows Registry.
+    pub fn read_reg_sz(
+        root: isize,
+        subkey: &str,
+        value_name: &str,
+        extra_flags: u32,
+    ) -> Option<String> {
+        let key = RegKeyHandle::open(root, subkey, KEY_READ | extra_flags)?;
+        let wide_name = to_wide_null(value_name);
+        let mut reg_type: u32 = 0;
+        let mut byte_len: u32 = 0;
+
+        let status = unsafe {
+            RegQueryValueExW(
+                key.0,
+                wide_name.as_ptr(),
+                std::ptr::null(),
+                &mut reg_type,
+                std::ptr::null_mut(),
+                &mut byte_len,
+            )
+        };
+        if status != ERROR_SUCCESS
+            || (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ)
+            || byte_len == 0
+        {
+            return None;
+        }
+
+        let mut buf = vec![0u8; byte_len as usize];
+        let status = unsafe {
+            RegQueryValueExW(
+                key.0,
+                wide_name.as_ptr(),
+                std::ptr::null(),
+                &mut reg_type,
+                buf.as_mut_ptr(),
+                &mut byte_len,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return None;
+        }
+
+        let u16_len = (byte_len as usize) / 2;
+        let mut units = Vec::with_capacity(u16_len);
+        for chunk in buf[..u16_len * 2].chunks_exact(2) {
+            units.push(u16::from_le_bytes([chunk[0], chunk[1]]));
+        }
+        while units.last() == Some(&0) {
+            units.pop();
+        }
+        Some(String::from_utf16_lossy(&units))
+    }
+
+    /// Reads a `REG_DWORD` value from the Windows Registry.
+    pub fn read_reg_dword(
+        root: isize,
+        subkey: &str,
+        value_name: &str,
+        extra_flags: u32,
+    ) -> Option<u32> {
+        let key = RegKeyHandle::open(root, subkey, KEY_READ | extra_flags)?;
+        let wide_name = to_wide_null(value_name);
+        let mut reg_type: u32 = 0;
+        let mut val: u32 = 0;
+        let mut byte_len: u32 = std::mem::size_of::<u32>() as u32;
+
+        let status = unsafe {
+            RegQueryValueExW(
+                key.0,
+                wide_name.as_ptr(),
+                std::ptr::null(),
+                &mut reg_type,
+                (&mut val as *mut u32).cast::<u8>(),
+                &mut byte_len,
+            )
+        };
+        if status == ERROR_SUCCESS && reg_type == REG_DWORD && byte_len == 4 {
+            Some(val)
+        } else {
+            None
+        }
+    }
+
+    /// Writes a `REG_SZ` string value to an existing Windows Registry key.
+    pub fn write_reg_sz(root: isize, subkey: &str, value_name: &str, value: &str) -> bool {
+        let Some(key) = RegKeyHandle::open(root, subkey, KEY_SET_VALUE) else {
+            return false;
+        };
+        let wide_name = to_wide_null(value_name);
+        let wide_val = to_wide_null(value);
+        let byte_len = (wide_val.len() * std::mem::size_of::<u16>()) as u32;
+
+        let status = unsafe {
+            RegSetValueExW(
+                key.0,
+                wide_name.as_ptr(),
+                0,
+                REG_SZ,
+                wide_val.as_ptr().cast::<u8>(),
+                byte_len,
+            )
+        };
+        status == ERROR_SUCCESS
+    }
+
+    /// Writes a `REG_DWORD` value to an existing Windows Registry key.
+    pub fn write_reg_dword(root: isize, subkey: &str, value_name: &str, value: u32) -> bool {
+        let Some(key) = RegKeyHandle::open(root, subkey, KEY_SET_VALUE) else {
+            return false;
+        };
+        let wide_name = to_wide_null(value_name);
+        let status = unsafe {
+            RegSetValueExW(
+                key.0,
+                wide_name.as_ptr(),
+                0,
+                REG_DWORD,
+                (&value as *const u32).cast::<u8>(),
+                std::mem::size_of::<u32>() as u32,
+            )
+        };
+        status == ERROR_SUCCESS
+    }
+}
+
+/// Keeps the HKCU Windows Uninstall registry entry (`DisplayVersion`, `EstimatedSize`)
+/// up to date after silent in-place `gpui-updater` updates.
+/// Skipped in unpackaged dev mode and Nexus builds (which do not perform in-place updates).
 pub fn sync_windows_uninstall_registry_in_background() {
     #[cfg(target_os = "windows")]
     {
-        if !is_packaged() {
+        if !is_packaged() || current_release_profile().is_nexus_build() {
             return;
         }
         std::thread::Builder::new()
@@ -121,11 +328,7 @@ pub fn sync_windows_uninstall_registry_in_background() {
 
 #[cfg(target_os = "windows")]
 fn sync_windows_uninstall_registry() {
-    use std::os::windows::process::CommandExt;
     use std::path::Path;
-    use std::process::Command;
-
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
 
     let Ok(exe_path) = std::env::current_exe() else {
         return;
@@ -135,24 +338,14 @@ fn sync_windows_uninstall_registry() {
     };
 
     let profile = current_release_profile();
-    let reg_key = format!(
-        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{}.gpui",
+    let subkey = format!(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{}.gpui",
         profile.app_id
     );
 
-    let Ok(out) = Command::new("reg")
-        .args(["query", &reg_key, "/v", "InstallLocation"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
+    let Some(install_loc) =
+        win_reg::read_reg_sz(win_reg::HKEY_CURRENT_USER, &subkey, "InstallLocation", 0)
     else {
-        return;
-    };
-    if !out.status.success() {
-        return;
-    }
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let Some(install_loc) = parse_reg_sz(&stdout, "InstallLocation") else {
         return;
     };
 
@@ -167,39 +360,29 @@ fn sync_windows_uninstall_registry() {
     }
 
     let version = profile.effective_version();
+    let existing_version =
+        win_reg::read_reg_sz(win_reg::HKEY_CURRENT_USER, &subkey, "DisplayVersion", 0);
+    if existing_version.as_deref() != Some(version.as_str()) {
+        let _ = win_reg::write_reg_sz(
+            win_reg::HKEY_CURRENT_USER,
+            &subkey,
+            "DisplayVersion",
+            &version,
+        );
+    }
+
     let size_bytes = dir_size_excluding_old_exe(Path::new(&install_loc));
     let size_kb = ((size_bytes + 1023) / 1024).max(1) as u32;
-
-    let _ = Command::new("reg")
-        .args(["add", &reg_key, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", &version, "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-
-    let size_str = size_kb.to_string();
-    let _ = Command::new("reg")
-        .args(["add", &reg_key, "/v", "EstimatedSize", "/t", "REG_DWORD", "/d", &size_str, "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-}
-
-#[cfg(target_os = "windows")]
-fn parse_reg_sz(stdout: &str, value_name: &str) -> Option<String> {
-    for line in stdout.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with(value_name) {
-            let parts: Vec<&str> = trimmed.splitn(3, "REG_").collect();
-            if parts.len() >= 2 {
-                let after_type = parts[1]
-                    .split_once(char::is_whitespace)
-                    .map(|(_, rest)| rest.trim())
-                    .unwrap_or("");
-                if !after_type.is_empty() {
-                    return Some(after_type.to_string());
-                }
-            }
-        }
+    let existing_size =
+        win_reg::read_reg_dword(win_reg::HKEY_CURRENT_USER, &subkey, "EstimatedSize", 0);
+    if existing_size != Some(size_kb) {
+        let _ = win_reg::write_reg_dword(
+            win_reg::HKEY_CURRENT_USER,
+            &subkey,
+            "EstimatedSize",
+            size_kb,
+        );
     }
-    None
 }
 
 #[cfg(target_os = "windows")]

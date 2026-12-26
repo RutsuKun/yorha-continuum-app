@@ -30,28 +30,50 @@ fn cache_key_hex(url: &str) -> String {
     hex
 }
 
-fn cache_path(url: &str) -> PathBuf {
-    cache_dir().join(format!("{}.img", cache_key_hex(url)))
+const IMAGE_CACHE_EXTENSIONS: &[&str] = &["png", "jpg", "webp", "gif", "img"];
+
+fn detect_image_ext(bytes: &[u8]) -> &'static str {
+    if bytes.len() >= 8 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else if bytes.len() >= 3 && bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        "webp"
+    } else if bytes.len() >= 6 && (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")) {
+        "gif"
+    } else {
+        "img"
+    }
 }
 
 /// Returns cached image bytes from disk if present and within `CACHE_TTL`.
 pub fn read_cached(url: &str) -> Option<Vec<u8>> {
-    let path = cache_path(url);
-    let meta = fs::metadata(&path).ok()?;
-    if meta.len() == 0 {
-        return None;
-    }
-    if let Ok(modified) = meta.modified() {
-        if let Ok(age) = SystemTime::now().duration_since(modified) {
-            if age > CACHE_TTL {
-                return None;
+    let dir = cache_dir();
+    let key = cache_key_hex(url);
+    for ext in IMAGE_CACHE_EXTENSIONS {
+        let path = dir.join(format!("{key}.{ext}"));
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() == 0 {
+            continue;
+        }
+        if let Ok(modified) = meta.modified() {
+            if let Ok(age) = SystemTime::now().duration_since(modified) {
+                if age > CACHE_TTL {
+                    continue;
+                }
             }
         }
+        if let Ok(bytes) = fs::read(&path) {
+            return Some(bytes);
+        }
     }
-    fs::read(&path).ok()
+    None
 }
 
-/// Atomically writes image bytes to the disk cache (`.tmp` -> `.img`).
+/// Atomically writes image bytes to the disk cache using the detected image extension
+/// (`.png`/`.jpg`/`.webp`/`.gif`) so cached images are never written as opaque `.tmp` files.
 pub fn write_cached(url: &str, bytes: &[u8]) {
     if bytes.is_empty() {
         return;
@@ -59,16 +81,17 @@ pub fn write_cached(url: &str, bytes: &[u8]) {
     let dir = cache_dir();
     let _ = fs::create_dir_all(dir);
     let key = cache_key_hex(url);
-    let final_path = dir.join(format!("{key}.img"));
-    let tmp_path = dir.join(format!("{key}.{}.tmp", std::process::id()));
+    let ext = detect_image_ext(bytes);
+    let final_path = dir.join(format!("{key}.{ext}"));
+    let staging_path = dir.join(format!("{key}.{}.{ext}", std::process::id()));
 
-    if fs::write(&tmp_path, bytes).is_ok() {
-        if fs::rename(&tmp_path, &final_path).is_err() {
+    if fs::write(&staging_path, bytes).is_ok() {
+        if fs::rename(&staging_path, &final_path).is_err() {
             let _ = fs::remove_file(&final_path);
-            let _ = fs::rename(&tmp_path, &final_path);
+            let _ = fs::rename(&staging_path, &final_path);
         }
     } else {
-        let _ = fs::remove_file(&tmp_path);
+        let _ = fs::remove_file(&staging_path);
     }
 }
 
@@ -116,7 +139,7 @@ pub fn write_cached_bgra(url: &str, variant: &str, width: u32, height: u32, bgra
     let _ = fs::create_dir_all(dir);
     let key = cache_key_hex(url);
     let final_path = dir.join(format!("{key}.{variant}.bgra"));
-    let tmp_path = dir.join(format!("{key}.{variant}.{}.tmp", std::process::id()));
+    let tmp_path = dir.join(format!("{key}.{variant}.{}.bgra", std::process::id()));
 
     let mut buf = Vec::with_capacity(12 + bgra.len());
     buf.extend_from_slice(BGRA_MAGIC);

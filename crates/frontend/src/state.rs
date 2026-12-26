@@ -377,24 +377,26 @@ impl AppState {
                 cx.notify();
             });
 
-            // Detect legacy Electron installations in background (after locale is initialized)
-            let b_legacy = bridge.clone();
-            let this_legacy = this.clone();
-            cx.spawn(async move |cx| {
-                let installs = cx
-                    .background_executor()
-                    .spawn(async move { b_legacy.detect_legacy_electron_installations() })
-                    .await;
-                if !installs.is_empty() {
-                    let _ = this_legacy.update(cx, |state, cx| {
-                        state.legacy_electron_installs = installs;
-                        state.show_legacy_electron_modal = true;
-                        state.legacy_electron_error = None;
-                        cx.notify();
-                    });
-                }
-            })
-            .detach();
+            // Detect legacy Electron installations in background (not used in Nexus builds)
+            if !is_nexus_mods_build() {
+                let b_legacy = bridge.clone();
+                let this_legacy = this.clone();
+                cx.spawn(async move |cx| {
+                    let installs = cx
+                        .background_executor()
+                        .spawn(async move { b_legacy.detect_legacy_electron_installations() })
+                        .await;
+                    if !installs.is_empty() {
+                        let _ = this_legacy.update(cx, |state, cx| {
+                            state.legacy_electron_installs = installs;
+                            state.show_legacy_electron_modal = true;
+                            state.legacy_electron_error = None;
+                            cx.notify();
+                        });
+                    }
+                })
+                .detach();
+            }
 
             // Seed catalog immediately from disk cache or embedded build default
             // so installed mods can be viewed and launched right away even offline.
@@ -1447,6 +1449,9 @@ impl AppState {
     }
 
     pub fn trigger_update_download(&mut self, cx: &mut Context<Self>) {
+        if is_nexus_mods_build() {
+            return;
+        }
         if let Some(updater) = self.gpui_updater.clone() {
             updater.update(cx, |u, cx| {
                 u.download_and_install(cx);
@@ -1455,6 +1460,9 @@ impl AppState {
     }
 
     pub fn trigger_update_install(&mut self, cx: &mut Context<Self>) {
+        if is_nexus_mods_build() {
+            return;
+        }
         #[cfg(target_os = "windows")]
         {
             // GPUI's built-in Windows `restart()` spawns `powershell.exe` without

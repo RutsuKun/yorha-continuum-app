@@ -1542,11 +1542,13 @@ Description: ${profile.appName}
 // ─── Main Entry Point ─────────────────────────────────────────────────────────
 
 async function main() {
-  const { channel, archArg, enableElectronMigration, skipBuild, dryRun } = parseCliArgs(
-    process.argv.slice(2),
-  );
+  const { channel, archArg, enableElectronMigration: requestedElectronMigration, skipBuild, dryRun } =
+    parseCliArgs(process.argv.slice(2));
   const profile = loadReleaseProfile(channel);
   const isNexus = profile.distribution === "nexus";
+  // Nexus builds are standalone and never migrate legacy Electron installations;
+  // disabling the feature strips legacy uninstaller/PowerShell/registry code and NSIS hooks.
+  const enableElectronMigration = isNexus ? false : requestedElectronMigration;
   const cargoVersion = readWorkspaceCargoVersion() || "3.0.0";
   const version = isNexus
     ? process.env.NEXUS_APP_VERSION?.trim() || profile.nexusMods?.version?.trim() || cargoVersion

@@ -106,19 +106,21 @@ pub struct ScreenState {
 /// Returns `None` on normal subsequent launches when directories and `config.json` already exist.
 pub fn pending_initialization_message() -> Option<&'static str> {
     let data_dir = app_data_dir();
+    let profile = current_release_profile();
 
     #[cfg(not(target_os = "windows"))]
     {
-        let profile = current_release_profile();
         let legacy_home_dir = home_dir().join(&profile.app_data_directory);
         if legacy_home_dir != data_dir && legacy_home_dir.exists() {
             return Some("Migration in progress");
         }
     }
 
-    let legacy_nao_dir = app_data_root().join(LEGACY_APP_FOLDER);
-    if legacy_nao_dir != data_dir && legacy_nao_dir.exists() {
-        return Some("Migration in progress");
+    if !profile.is_nexus_build() {
+        let legacy_nao_dir = app_data_root().join(LEGACY_APP_FOLDER);
+        if legacy_nao_dir != data_dir && legacy_nao_dir.exists() {
+            return Some("Migration in progress");
+        }
     }
 
     if !data_dir.exists() || !plugins_dir().exists() || !config_path().exists() {
@@ -153,16 +155,18 @@ pub fn ensure_initialized_and_migrate() -> Result<bool> {
         }
     }
 
-    // 2. All-OS legacy path: <appDataRoot>/nao-app
-    let legacy_nao_dir = app_data_root().join(LEGACY_APP_FOLDER);
-    if legacy_nao_dir != data_dir && legacy_nao_dir.exists() {
-        if migrate_legacy_dir(
-            &legacy_nao_dir,
-            LEGACY_CONFIG_FILE_NAME,
-            LEGACY_MODS_FOLDER,
-            &data_dir,
-        ) {
-            migrated = true;
+    // 2. All-OS legacy path: <appDataRoot>/nao-app (not used in standalone Nexus builds)
+    if !profile.is_nexus_build() {
+        let legacy_nao_dir = app_data_root().join(LEGACY_APP_FOLDER);
+        if legacy_nao_dir != data_dir && legacy_nao_dir.exists() {
+            if migrate_legacy_dir(
+                &legacy_nao_dir,
+                LEGACY_CONFIG_FILE_NAME,
+                LEGACY_MODS_FOLDER,
+                &data_dir,
+            ) {
+                migrated = true;
+            }
         }
     }
 

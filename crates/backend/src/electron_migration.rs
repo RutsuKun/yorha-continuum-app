@@ -67,6 +67,9 @@ fn uninstall_keys_for_channel(channel: &str) -> &'static [&'static str] {
 pub fn detect_legacy_electron_installations() -> Vec<LegacyElectronInstallation> {
     #[cfg(all(target_os = "windows", feature = "electron-migration"))]
     {
+        if yc_shared::is_nexus_mods_build() {
+            return Vec::new();
+        }
         detect_windows_legacy_installations()
     }
     #[cfg(not(all(target_os = "windows", feature = "electron-migration")))]
@@ -85,6 +88,13 @@ pub fn uninstall_legacy_electron_installations(
 ) -> LegacyElectronUninstallResult {
     #[cfg(all(target_os = "windows", feature = "electron-migration"))]
     {
+        if yc_shared::is_nexus_mods_build() {
+            return LegacyElectronUninstallResult {
+                removed_count: 0,
+                remaining: Vec::new(),
+                errors: Vec::new(),
+            };
+        }
         run_windows_legacy_uninstall(installations)
     }
     #[cfg(not(all(target_os = "windows", feature = "electron-migration")))]
@@ -103,10 +113,9 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
 fn detect_windows_legacy_installations() -> Vec<LegacyElectronInstallation> {
+    use crate::platform::win_reg;
     use std::collections::HashSet;
-    use std::os::windows::process::CommandExt;
     use std::path::Path;
-    use std::process::Command;
 
     let current_exe = std::env::current_exe().ok();
     let current_dir = current_exe
@@ -120,35 +129,33 @@ fn detect_windows_legacy_installations() -> Vec<LegacyElectronInstallation> {
         return Vec::new();
     }
 
-    let queries: &[(&str, Option<&str>)] = &[
-        ("HKCU", None),
-        ("HKLM", Some("/reg:64")),
-        ("HKLM", Some("/reg:32")),
+    let queries: &[(&str, isize, Option<&str>, u32)] = &[
+        ("HKCU", win_reg::HKEY_CURRENT_USER, None, 0),
+        (
+            "HKLM",
+            win_reg::HKEY_LOCAL_MACHINE,
+            Some("/reg:64"),
+            win_reg::KEY_WOW64_64KEY,
+        ),
+        (
+            "HKLM",
+            win_reg::HKEY_LOCAL_MACHINE,
+            Some("/reg:32"),
+            win_reg::KEY_WOW64_32KEY,
+        ),
     ];
 
     let mut found = Vec::new();
     let mut seen_paths: HashSet<String> = HashSet::new();
 
     for key in keys {
-        for &(root, view_flag) in queries {
-            let reg_path = format!(
-                "{root}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{key}"
-            );
+        for &(root_name, root_hkey, view_flag, view_bits) in queries {
+            let subkey = format!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{key}");
+            let reg_path = format!("{root_name}\\{subkey}");
 
-            let mut cmd = Command::new("reg");
-            cmd.args(["query", &reg_path]);
-            if let Some(flag) = view_flag {
-                cmd.arg(flag);
-            }
-            let output = cmd.creation_flags(CREATE_NO_WINDOW).output();
-
-            let Ok(out) = output else { continue };
-            if !out.status.success() {
-                continue;
-            }
-
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let Some(uninstall_cmd) = parse_reg_sz_value(&stdout, "UninstallString") else {
+            let Some(uninstall_cmd) =
+                win_reg::read_reg_sz(root_hkey, &subkey, "UninstallString", view_bits)
+            else {
                 continue;
             };
 
@@ -169,18 +176,20 @@ fn detect_windows_legacy_installations() -> Vec<LegacyElectronInstallation> {
                 continue;
             }
 
-            let display_name = parse_reg_sz_value(&stdout, "DisplayName")
+            let display_name = win_reg::read_reg_sz(root_hkey, &subkey, "DisplayName", view_bits)
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| fallback_display_name(key));
-            let display_version = parse_reg_sz_value(&stdout, "DisplayVersion")
-                .filter(|s| !s.trim().is_empty());
-            let install_location = parse_reg_sz_value(&stdout, "InstallLocation")
-                .filter(|s| !s.trim().is_empty())
-                .or_else(|| {
-                    Path::new(&uninstaller_exe)
-                        .parent()
-                        .map(|p| p.to_string_lossy().to_string())
-                });
+            let display_version =
+                win_reg::read_reg_sz(root_hkey, &subkey, "DisplayVersion", view_bits)
+                    .filter(|s| !s.trim().is_empty());
+            let install_location =
+                win_reg::read_reg_sz(root_hkey, &subkey, "InstallLocation", view_bits)
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| {
+                        Path::new(&uninstaller_exe)
+                            .parent()
+                            .map(|p| p.to_string_lossy().to_string())
+                    });
 
             found.push(LegacyElectronInstallation {
                 registry_key: (*key).to_string(),
@@ -190,7 +199,7 @@ fn detect_windows_legacy_installations() -> Vec<LegacyElectronInstallation> {
                 display_version,
                 install_location,
                 uninstaller_path: uninstaller_exe,
-                is_per_machine: root == "HKLM",
+                is_per_machine: root_name == "HKLM",
             });
         }
     }
@@ -326,18 +335,23 @@ fn run_elevated_uninstaller(exe_path: &str) -> std::io::Result<std::process::Exi
 
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
 fn registry_uninstall_key_exists(reg_path: &str, view_flag: Option<&str>) -> bool {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
+    use crate::platform::win_reg;
 
-    let mut cmd = Command::new("reg");
-    cmd.args(["query", reg_path, "/v", "UninstallString"]);
-    if let Some(flag) = view_flag {
-        cmd.arg(flag);
-    }
-    cmd.creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    let (root_hkey, subkey) = if let Some(rest) = reg_path.strip_prefix("HKCU\\") {
+        (win_reg::HKEY_CURRENT_USER, rest)
+    } else if let Some(rest) = reg_path.strip_prefix("HKLM\\") {
+        (win_reg::HKEY_LOCAL_MACHINE, rest)
+    } else {
+        return false;
+    };
+
+    let view_bits = match view_flag {
+        Some("/reg:64") => win_reg::KEY_WOW64_64KEY,
+        Some("/reg:32") => win_reg::KEY_WOW64_32KEY,
+        _ => 0,
+    };
+
+    win_reg::read_reg_sz(root_hkey, subkey, "UninstallString", view_bits).is_some()
 }
 
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
@@ -347,32 +361,6 @@ fn fallback_display_name(key: &str) -> String {
         "c7acf8ae-b536-589b-8c27-ce6b6284adec" => "YoRHa Continuum Beta".to_string(),
         _ => "YoRHa Continuum".to_string(),
     }
-}
-
-#[cfg(all(target_os = "windows", feature = "electron-migration"))]
-fn parse_reg_sz_value(stdout: &str, value_name: &str) -> Option<String> {
-    for line in stdout.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with(value_name) {
-            // Ensure exact value-name match followed by whitespace
-            let after_name = &trimmed[value_name.len()..];
-            if !after_name.starts_with(char::is_whitespace) {
-                continue;
-            }
-            // Format: UninstallString    REG_SZ    "C:\...\Uninstall.exe"
-            let parts: Vec<&str> = trimmed.splitn(3, "REG_").collect();
-            if parts.len() >= 2 {
-                let after_type = parts[1]
-                    .split_once(char::is_whitespace)
-                    .map(|(_, rest)| rest.trim())
-                    .unwrap_or("");
-                if !after_type.is_empty() {
-                    return Some(after_type.to_string());
-                }
-            }
-        }
-    }
-    None
 }
 
 #[cfg(all(target_os = "windows", feature = "electron-migration"))]
