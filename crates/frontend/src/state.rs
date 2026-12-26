@@ -1868,8 +1868,9 @@ impl AppState {
                     {
                         cached
                     } else {
+                        let fetch_url = upgrade_remote_http_to_https(&url_for_fetch);
                         let fetched = bridge.runtime_handle().block_on(async {
-                            let resp = reqwest::get(&url_for_fetch).await.ok()?;
+                            let resp = reqwest::get(&fetch_url).await.ok()?;
                             if !resp.status().is_success() {
                                 return None;
                             }
@@ -1929,8 +1930,9 @@ impl AppState {
                     {
                         cached
                     } else {
+                        let fetch_url = upgrade_remote_http_to_https(&url_for_fetch);
                         let fetched = bridge.runtime_handle().block_on(async {
-                            let resp = reqwest::get(&url_for_fetch).await.ok()?;
+                            let resp = reqwest::get(&fetch_url).await.ok()?;
                             if !resp.status().is_success() {
                                 return None;
                             }
@@ -2085,4 +2087,13 @@ impl AppState {
             &args,
         ))
     }
+}
+
+fn upgrade_remote_http_to_https(url: &str) -> String {
+    if let Some(rest) = url.strip_prefix("http://") {
+        if !rest.starts_with("localhost") && !rest.starts_with("127.0.0.1") {
+            return format!("https://{rest}");
+        }
+    }
+    url.to_string()
 }

@@ -46,7 +46,10 @@ fn main() {
 
     match fetch_manifests_json(&base_url) {
         Ok(raw) => {
-            fs::write(&out_path, raw).expect("failed to write default_manifests.json");
+            let normalized = raw
+                .replace("http://releases.yasupa.de/", "https://releases.yasupa.de/")
+                .replace("http://launcher-updates.yasupa.de/", "https://launcher-updates.yasupa.de/");
+            fs::write(&out_path, normalized).expect("failed to write default_manifests.json");
         }
         Err(fetch_err) => {
             // 3. Reuse previously fetched OUT_DIR copy if valid and non-empty.

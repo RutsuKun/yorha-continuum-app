@@ -60,10 +60,12 @@ impl HttpClient for ReqwestHttpClient {
         };
         let runtime = self.runtime.clone();
         let raw_uri = req.uri().to_string();
-        let uri = if let Some(rest) = raw_uri.strip_prefix("http://releases.yasupa.de/") {
-            format!("https://releases.yasupa.de/{rest}")
-        } else if let Some(rest) = raw_uri.strip_prefix("http://launcher-updates.yasupa.de/") {
-            format!("https://launcher-updates.yasupa.de/{rest}")
+        let uri = if let Some(rest) = raw_uri.strip_prefix("http://") {
+            if rest.starts_with("localhost") || rest.starts_with("127.0.0.1") {
+                raw_uri
+            } else {
+                format!("https://{rest}")
+            }
         } else {
             raw_uri
         };

@@ -78,7 +78,10 @@ pub fn with_fresh_release_url(raw_url: &str) -> String {
 }
 
 pub fn parse_manifests_json(raw_json: &str) -> Result<ManifestCatalog> {
-    let raw_list: Vec<RawManifest> = serde_json::from_str(raw_json)?;
+    let normalized = raw_json
+        .replace("http://releases.yasupa.de/", "https://releases.yasupa.de/")
+        .replace("http://launcher-updates.yasupa.de/", "https://launcher-updates.yasupa.de/");
+    let raw_list: Vec<RawManifest> = serde_json::from_str(&normalized)?;
     let mut mods = Vec::new();
     let mut launchers = Vec::new();
     for item in raw_list {
