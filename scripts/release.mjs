@@ -267,6 +267,47 @@ function commandExists(cmd) {
   return res.status === 0;
 }
 
+function createZipFromDirectory(sourceDir, outputZipPath) {
+  if (fs.existsSync(outputZipPath)) {
+    fs.rmSync(outputZipPath, { force: true });
+  }
+  fs.mkdirSync(path.dirname(outputZipPath), { recursive: true });
+
+  if (process.platform === "win32") {
+    const escapedSource = sourceDir.replace(/'/g, "''");
+    const escapedOutput = outputZipPath.replace(/'/g, "''");
+    const psScript = `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $root = (Get-Item -LiteralPath '${escapedSource}').FullName.TrimEnd('\\'); $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $rel = $_.FullName.Substring($root.Length + 1).Replace('\\', '/'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }`;
+    runCmd("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psScript]);
+    return;
+  }
+
+  if (commandExists("zip")) {
+    runCmd("zip", ["-r", "-q", outputZipPath, "."], { cwd: sourceDir });
+    return;
+  }
+
+  if (commandExists("python3")) {
+    runCmd("python3", [
+      "-c",
+      `import os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+    for root, _, files in os.walk(src):
+        for name in files:
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, src).replace(os.sep, "/")
+            zf.write(full, rel)`,
+      sourceDir,
+      outputZipPath,
+    ]);
+    return;
+  }
+
+  throw new Error(
+    `Unable to create zip archive ${outputZipPath}: neither "zip" nor "python3" was found in PATH.`,
+  );
+}
+
 function sha256File(filePath) {
   const buf = fs.readFileSync(filePath);
   return {
@@ -814,7 +855,7 @@ async function buildWindows({
     }
 
     if (isNexus) {
-      // Portable directory with bundled resources/nexus-mods/ (no zip archive)
+      // Portable directory with bundled resources/nexus-mods/ and portable zip archive
       const stageDir = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}`);
       await fsp.rm(stageDir, { recursive: true, force: true });
       await fsp.mkdir(path.join(stageDir, "resources"), { recursive: true });
@@ -822,6 +863,13 @@ async function buildWindows({
       await fsp.cp(nexusModsDir, path.join(stageDir, "resources", "nexus-mods"), {
         recursive: true,
       });
+
+      const portableZipPath = path.join(
+        outDir,
+        `${profile.artifactPrefix}_win_${version}_${arch}.zip`,
+      );
+      console.log(`Creating portable zip: ${portableZipPath}...`);
+      createZipFromDirectory(stageDir, portableZipPath);
     }
 
     // 1. User-wide NSIS installer
@@ -1204,6 +1252,16 @@ ${sparklePlist}
       runCmd("ditto", [appBundle, portableAppDest]);
       console.log(`Portable .app written to: ${portableAppDest}`);
 
+      if (isNexus) {
+        const portableZipPath = path.join(
+          outDir,
+          `${profile.artifactPrefix}_macos_${version}_${arch}.zip`,
+        );
+        await fsp.rm(portableZipPath, { force: true });
+        runCmd("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", appBundle, portableZipPath]);
+        console.log(`Portable zip written to: ${portableZipPath}`);
+      }
+
       const dmgName = `${profile.artifactPrefix}_macos_${version}_${arch}.dmg`;
       const dmgPath = path.join(outDir, dmgName);
       await createMacDmg({
@@ -1327,6 +1385,12 @@ StartupWMClass=${profile.appId}
       tarGzPath = path.join(outDir, `${bundleName}.tar.gz`);
       await fsp.rm(tarGzPath, { force: true });
       runCmd("tar", ["-czf", tarGzPath, "-C", stageRoot, bundleName]);
+
+      if (isNexus) {
+        const portableZipPath = path.join(outDir, `${bundleName}.zip`);
+        console.log(`Creating portable zip: ${portableZipPath}...`);
+        createZipFromDirectory(bundleDir, portableZipPath);
+      }
 
       // 2. Debian .deb package (when dpkg-deb is available)
       if (commandExists("dpkg-deb")) {

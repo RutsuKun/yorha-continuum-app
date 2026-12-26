@@ -23,6 +23,7 @@ const PLATFORM_LABELS = {
   linux: "Linux",
 };
 const VALID_CATEGORIES = new Set(["main", "optional", "miscellaneous"]);
+const VALID_ARTIFACT_TYPES = new Set(["zip", "installer"]);
 
 function resolveExistingPath(...relativeCandidates) {
   for (const rel of relativeCandidates) {
@@ -67,12 +68,14 @@ Commands:
 Common Options:
   --platform <target>          win | mac-x64 | mac-arm64 | linux (defaults to current OS/arch)
   --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> Cargo.toml version)
-  --file <path>                Explicit installer file to upload (auto-detected if omitted)
+  --artifact <type>            zip | installer (default: zip)
+  --installer                  Upload the platform installer instead of the portable zip (shorthand for --artifact installer)
+  --file <path>                Explicit file to upload (auto-detected if omitted)
   --name <displayName>         Display name on Nexus Mods
   --description <text>         File description (max 255 chars)
   --category <cat>             main | optional | miscellaneous (default: main)
   --api-key <key>              Nexus Mods API key (or set NEXUSMODS_API_KEY env var)
-  --dry-run                    Validate & resolve installer without uploading to Nexus Mods
+  --dry-run                    Validate & resolve artifact without uploading to Nexus Mods
 
 init Options:
   --save                       Write the created file ID into release-profiles.json
@@ -89,6 +92,7 @@ Examples:
   NEXUSMODS_API_KEY=xxx npm run nexus:init -- --platform mac-arm64 --save
   NEXUSMODS_API_KEY=xxx npm run nexus:init -- --platform mac-x64 --save
   NEXUSMODS_API_KEY=xxx npm run nexus:upload -- --platform win
+  NEXUSMODS_API_KEY=xxx npm run nexus:upload -- --platform win --installer
 `.trim());
 }
 
@@ -205,14 +209,41 @@ function requireCategory(options) {
   return category;
 }
 
-async function resolveReleaseArtifact(platform, version, nexusProfile, explicitFile) {
+function requireArtifactType(options) {
+  if (options.installer === true || options.installer === "true") {
+    if (
+      typeof options.artifact === "string" &&
+      options.artifact.trim().toLowerCase() !== "installer"
+    ) {
+      throw new Error(
+        `Conflicting options: --installer cannot be combined with --artifact ${options.artifact}`
+      );
+    }
+    return "installer";
+  }
+
+  const artifactType =
+    typeof options.artifact === "string" ? options.artifact.trim().toLowerCase() : "zip";
+  if (!VALID_ARTIFACT_TYPES.has(artifactType)) {
+    throw new Error(`Invalid artifact type "${artifactType}". Expected: zip or installer`);
+  }
+  return artifactType;
+}
+
+async function resolveReleaseArtifact(
+  platform,
+  version,
+  nexusProfile,
+  explicitFile,
+  artifactType = "zip"
+) {
   if (explicitFile) {
     const resolved = path.resolve(explicitFile);
     if (!existsSync(resolved)) {
       throw new Error(`Specified file does not exist: ${resolved}`);
     }
     if (statSync(resolved).isDirectory()) {
-      throw new Error(`Expected an installer file to upload, but got a directory: ${resolved}`);
+      throw new Error(`Expected a file to upload, but got a directory: ${resolved}`);
     }
     return resolved;
   }
@@ -225,6 +256,68 @@ async function resolveReleaseArtifact(platform, version, nexusProfile, explicitF
   }
 
   const entries = await fs.readdir(releaseDir);
+
+  if (artifactType === "zip") {
+    if (platform === "win") {
+      const expectedZip = `${nexusProfile.artifactPrefix}_win_${version}_x64.zip`;
+      if (entries.includes(expectedZip)) {
+        return path.join(releaseDir, expectedZip);
+      }
+
+      const winZip = entries.find(
+        (e) => e.toLowerCase().endsWith(".zip") && e.toLowerCase().includes("win")
+      );
+      if (winZip) {
+        return path.join(releaseDir, winZip);
+      }
+
+      const anyZip = entries.find((e) => e.toLowerCase().endsWith(".zip"));
+      if (anyZip) {
+        return path.join(releaseDir, anyZip);
+      }
+
+      throw new Error(
+        `Windows portable zip (*.zip) not found in ${releaseDir}. Run "npm run release:nexus" first, pass --installer to upload the NSIS installer, or pass --file.`
+      );
+    }
+
+    if (platform === "mac-x64" || platform === "mac-arm64") {
+      const arch = platform === "mac-arm64" ? "arm64" : "x64";
+      const expectedZip = `${nexusProfile.artifactPrefix}_macos_${version}_${arch}.zip`;
+      if (entries.includes(expectedZip)) {
+        return path.join(releaseDir, expectedZip);
+      }
+
+      const macZip = entries.find(
+        (e) => e.toLowerCase().endsWith(".zip") && e.toLowerCase().includes(arch)
+      );
+      if (macZip) {
+        return path.join(releaseDir, macZip);
+      }
+
+      throw new Error(
+        `No macOS (${arch}) portable .zip found in ${releaseDir}. Run "npm run release:nexus" first, pass --installer to upload the .dmg installer, or pass --file.`
+      );
+    }
+
+    if (platform === "linux") {
+      const linuxZip = entries.find(
+        (e) => e.toLowerCase().endsWith(".zip") && e.toLowerCase().includes("linux")
+      );
+      if (linuxZip) {
+        return path.join(releaseDir, linuxZip);
+      }
+
+      const anyZip = entries.find((e) => e.toLowerCase().endsWith(".zip"));
+      if (anyZip) {
+        return path.join(releaseDir, anyZip);
+      }
+
+      throw new Error(
+        `No Linux portable .zip found in ${releaseDir}. Run "npm run release:nexus" first, pass --installer to upload the installer, or pass --file.`
+      );
+    }
+  }
 
   if (platform === "win") {
     const expectedInstaller = `${nexusProfile.artifactPrefix}_win_${version}_setup.exe`;
@@ -618,7 +711,7 @@ function formatDescriptionFromChangelog(markdown) {
   return `${plain.slice(0, MAX_DESCRIPTION_LENGTH - 3).trimEnd()}...`;
 }
 
-async function resolveDescription(options, version, platformLabel) {
+async function resolveDescription(options, version, platformLabel, artifactType = "zip") {
   if (typeof options.description === "string") {
     return options.description.trim();
   }
@@ -631,12 +724,17 @@ async function resolveDescription(options, version, platformLabel) {
     }
   }
 
-  return `YoRHa: Network installer for ${platformLabel}. Run the installer to set up without modifying your NieR: Automata installation.`;
+  if (artifactType === "installer") {
+    return `YoRHa: Network installer for ${platformLabel}. Run the installer to set up without modifying your NieR: Automata installation.`;
+  }
+
+  return `YoRHa: Network portable app for ${platformLabel}. Extract and run without modifying your NieR: Automata installation.`;
 }
 
 async function handleInit(options, appVersion) {
   const platform = requirePlatform(options);
   const category = requireCategory(options);
+  const artifactType = requireArtifactType(options);
   const { profiles, nexusProfile, releaseProfilesPath } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
   const modUid = nexusProfile.nexusMods.modUid;
@@ -650,7 +748,7 @@ async function handleInit(options, appVersion) {
     typeof options.name === "string"
       ? options.name.trim()
       : `YoRHa Network (${label}) ${version}`;
-  const description = await resolveDescription(options, version, label);
+  const description = await resolveDescription(options, version, label, artifactType);
 
   if (description.length > MAX_DESCRIPTION_LENGTH) {
     throw new Error(
@@ -662,7 +760,8 @@ async function handleInit(options, appVersion) {
     platform,
     version,
     nexusProfile,
-    typeof options.file === "string" ? options.file : undefined
+    typeof options.file === "string" ? options.file : undefined,
+    artifactType
   );
 
   if (options["dry-run"]) {
@@ -673,6 +772,7 @@ async function handleInit(options, appVersion) {
           endpoint: `${NEXUS_V3_API_BASE}/mod-files`,
           mod_id: modUid,
           platform,
+          artifactType,
           artifactPath,
           name,
           version,
@@ -752,6 +852,7 @@ async function resolveChangelogText(options, version) {
 async function handleUpload(options, appVersion) {
   const platform = requirePlatform(options);
   const category = requireCategory(options);
+  const artifactType = requireArtifactType(options);
   const { nexusProfile } = getNexusProfile();
   const version = resolveNexusVersion(options, nexusProfile, appVersion);
   const modUid = nexusProfile.nexusMods.modUid;
@@ -771,7 +872,7 @@ async function handleUpload(options, appVersion) {
     typeof options.name === "string"
       ? options.name.trim()
       : `YoRHa Network (${label}) ${version}`;
-  const description = await resolveDescription(options, version, label);
+  const description = await resolveDescription(options, version, label, artifactType);
 
   if (description.length > MAX_DESCRIPTION_LENGTH) {
     throw new Error(
@@ -784,7 +885,8 @@ async function handleUpload(options, appVersion) {
     platform,
     version,
     nexusProfile,
-    typeof options.file === "string" ? options.file : undefined
+    typeof options.file === "string" ? options.file : undefined,
+    artifactType
   );
 
   const requestBody = {
@@ -806,6 +908,7 @@ async function handleUpload(options, appVersion) {
         {
           endpoint: `${NEXUS_V3_API_BASE}/mod-files/${fileId}/versions`,
           platform,
+          artifactType,
           artifactPath,
           body: requestBody,
           changelog: changelog ? { endpoint: `${NEXUS_V3_API_BASE}/mods/${modUid}/changelogs`, version, changelog } : null,
