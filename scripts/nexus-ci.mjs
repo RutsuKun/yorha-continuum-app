@@ -61,20 +61,18 @@ Usage:
 Commands:
   status                 Show current Nexus Mods file entries for win, mac-x64, mac-arm64, and linux
   audit                  Inspect packaged binaries (SHA-256 for VirusTotal, code signatures, PE metadata)
-  pack                   Package the Nexus release artifact into an archive
   init                   Create a brand-new file entry on Nexus Mods (POST /v3/mod-files)
   upload                 Upload a new version to an existing file entry (POST /v3/mod-files/{id}/versions)
 
 Common Options:
   --platform <target>          win | mac-x64 | mac-arm64 | linux (defaults to current OS/arch)
   --version <ver>              Nexus release version (defaults to NEXUS_APP_VERSION -> release-profiles.json nexusMods.version -> Cargo.toml version)
-  --format <zip|7z>            Archive format to create when packing (default: zip; uses 7-Zip when available)
-  --file <path>                Explicit file/archive/directory to upload (auto-detected if omitted)
+  --file <path>                Explicit installer file to upload (auto-detected if omitted)
   --name <displayName>         Display name on Nexus Mods
   --description <text>         File description (max 255 chars)
   --category <cat>             main | optional | miscellaneous (default: main)
   --api-key <key>              Nexus Mods API key (or set NEXUSMODS_API_KEY env var)
-  --dry-run                    Validate & prepare archive without uploading to Nexus Mods
+  --dry-run                    Validate & resolve installer without uploading to Nexus Mods
 
 init Options:
   --save                       Write the created file ID into release-profiles.json
@@ -84,12 +82,10 @@ upload Options:
   --changelog <text>           Explicit changelog text (defaults to CHANGELOG.md entry for version)
   --no-changelog               Skip posting a changelog entry
   --no-archive                 Do not archive the previous file version
-  --skip-pack                  Reuse existing .zip archive if already present (default: false)
   --update-mod-version         Also update the main mod page version (default: false)
 
 Examples:
   npm run nexus:status
-  npm run nexus:pack -- --platform win
   NEXUSMODS_API_KEY=xxx npm run nexus:init -- --platform mac-arm64 --save
   NEXUSMODS_API_KEY=xxx npm run nexus:init -- --platform mac-x64 --save
   NEXUSMODS_API_KEY=xxx npm run nexus:upload -- --platform win
@@ -209,223 +205,69 @@ function requireCategory(options) {
   return category;
 }
 
-function requireArchiveFormat(options) {
-  const format = typeof options.format === "string" ? options.format.trim().toLowerCase() : "zip";
-  if (format !== "zip" && format !== "7z") {
-    throw new Error(`Invalid archive format "${format}". Expected: zip or 7z`);
-  }
-  return format;
-}
-
-function find7ZipExecutable() {
-  const candidates =
-    process.platform === "win32"
-      ? [
-          "7z",
-          "C:\\Program Files\\7-Zip\\7z.exe",
-          "C:\\Program Files (x86)\\7-Zip\\7z.exe",
-        ]
-      : ["7z", "7zz", "7za"];
-
-  for (const candidate of candidates) {
-    if (path.isAbsolute(candidate) && !existsSync(candidate)) {
-      continue;
-    }
-    const probe = spawnSync(candidate, ["i"], { stdio: "ignore" });
-    if (probe.status === 0) {
-      return candidate;
-    }
-  }
-  return null;
-}
-
-async function zipPathToArchive(sourcePath, outputArchivePath) {
-  await fs.mkdir(path.dirname(outputArchivePath), { recursive: true });
-  await fs.rm(outputArchivePath, { force: true });
-
-  const stats = await fs.stat(sourcePath);
-  const isDirectory = stats.isDirectory();
-  const is7z = outputArchivePath.toLowerCase().endsWith(".7z");
-  const sevenZip = find7ZipExecutable();
-
-  console.log(
-    `[Nexus CI] Creating archive ${outputArchivePath} from ${sourcePath}${sevenZip ? " (using 7-Zip)" : ""}...`
-  );
-
-  if (sevenZip) {
-    const cwd = isDirectory ? sourcePath : path.dirname(sourcePath);
-    const target = isDirectory ? "." : path.basename(sourcePath);
-    const formatArgs = is7z ? ["-t7z", "-mx=5"] : ["-tzip", "-mx=5", "-mm=Deflate"];
-    const result = spawnSync(sevenZip, ["a", ...formatArgs, "-bso0", "-bsp1", outputArchivePath, target], {
-      cwd,
-      stdio: "inherit",
-    });
-    if (result.status !== 0) {
-      throw new Error(`7-Zip failed with exit code ${result.status}`);
-    }
-    return outputArchivePath;
-  }
-
-  if (is7z) {
-    throw new Error("Creating a .7z archive requires 7-Zip (7z) to be installed.");
-  }
-
-  if (process.platform === "win32") {
-    const escapedSource = sourcePath.replace(/'/g, "''");
-    const escapedOutput = outputArchivePath.replace(/'/g, "''");
-    const psScript = isDirectory
-      ? `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $root = (Get-Item -LiteralPath '${escapedSource}').FullName.TrimEnd('\\'); $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $rel = $_.FullName.Substring($root.Length + 1).Replace('\\', '/'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }`
-      : `Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $zip = [System.IO.Compression.ZipFile]::Open('${escapedOutput}', [System.IO.Compression.ZipArchiveMode]::Create); try { [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, '${escapedSource}', '${path.basename(sourcePath).replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } finally { $zip.Dispose() }`;
-
-    const result = spawnSync(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", psScript],
-      { stdio: "inherit" }
-    );
-    if (result.status !== 0) {
-      throw new Error(`PowerShell ZipFile failed with exit code ${result.status}`);
-    }
-    return outputArchivePath;
-  }
-
-  const zipArgs = isDirectory
-    ? ["-r", "-q", outputArchivePath, "."]
-    : ["-q", outputArchivePath, path.basename(sourcePath)];
-  const cwd = isDirectory ? sourcePath : path.dirname(sourcePath);
-
-  const result = spawnSync("zip", zipArgs, { cwd, stdio: "inherit" });
-  if (result.status !== 0) {
-    throw new Error(`zip failed with exit code ${result.status}`);
-  }
-  return outputArchivePath;
-}
-
-async function findWindowsStageDir(releaseDir, nexusProfile, version) {
-  const prefix = nexusProfile.artifactPrefix;
-  const preferred = [
-    path.join(releaseDir, `${prefix}_win_${version}_x64`),
-    path.join(releaseDir, `${prefix}_win_${version}_arm64`),
-    path.join(releaseDir, "win-unpacked"),
-  ];
-  for (const candidate of preferred) {
-    if (existsSync(candidate) && statSync(candidate).isDirectory()) {
-      return candidate;
-    }
-  }
-  const entries = await fs.readdir(releaseDir, { withFileTypes: true });
-  const fallback = entries.find((e) => e.isDirectory() && e.name.includes("_win_"));
-  return fallback ? path.join(releaseDir, fallback.name) : null;
-}
-
-async function resolveAndPackArtifact(
-  platform,
-  version,
-  nexusProfile,
-  explicitFile,
-  outZipPath,
-  skipPackIfExists = false,
-  format = "zip"
-) {
-  const releaseDir = path.join(projectRoot, "releases", "nexus", version);
-  const defaultZipName = `yorha-network_${platform}_${version}.${format}`;
-  const targetZip = outZipPath ? path.resolve(outZipPath) : path.join(releaseDir, defaultZipName);
-
+async function resolveReleaseArtifact(platform, version, nexusProfile, explicitFile) {
   if (explicitFile) {
     const resolved = path.resolve(explicitFile);
     if (!existsSync(resolved)) {
       throw new Error(`Specified file does not exist: ${resolved}`);
     }
-
-    const stats = statSync(resolved);
-    if (!stats.isDirectory() && /\.(zip|7z|rar)$/i.test(resolved)) {
-      return resolved;
+    if (statSync(resolved).isDirectory()) {
+      throw new Error(`Expected an installer file to upload, but got a directory: ${resolved}`);
     }
-
-    if (skipPackIfExists && existsSync(targetZip)) {
-      console.log(`[Nexus CI] Reusing existing archive: ${targetZip}`);
-      return targetZip;
-    }
-
-    return zipPathToArchive(resolved, targetZip);
+    return resolved;
   }
 
+  const releaseDir = path.join(projectRoot, "releases", "nexus", version);
   if (!existsSync(releaseDir)) {
     throw new Error(
       `Release directory not found: ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
     );
   }
 
-  if (skipPackIfExists && existsSync(targetZip)) {
-    console.log(`[Nexus CI] Reusing existing archive: ${targetZip}`);
-    return targetZip;
-  }
-
   const entries = await fs.readdir(releaseDir);
 
   if (platform === "win") {
-    const existingWinZip = entries.find((e) => e.endsWith(".zip") && e.includes("_win_"));
-    if (skipPackIfExists && existingWinZip) {
-      const zipPath = path.join(releaseDir, existingWinZip);
-      console.log(`[Nexus CI] Reusing existing archive: ${zipPath}`);
-      return zipPath;
+    const expectedInstaller = `${nexusProfile.artifactPrefix}_win_${version}_setup.exe`;
+    if (entries.includes(expectedInstaller)) {
+      return path.join(releaseDir, expectedInstaller);
     }
 
-    const winStageDir = await findWindowsStageDir(releaseDir, nexusProfile, version);
-    if (winStageDir) {
-      return zipPathToArchive(winStageDir, targetZip);
-    }
-
-    if (existingWinZip && format === "zip") {
-      return path.join(releaseDir, existingWinZip);
+    const setupExe = entries.find((e) => e.toLowerCase().endsWith("_setup.exe"));
+    if (setupExe) {
+      return path.join(releaseDir, setupExe);
     }
 
     throw new Error(
-      `Windows unpacked directory not found in ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
+      `Windows NSIS installer (*_setup.exe) not found in ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
     );
   }
 
   if (platform === "mac-x64" || platform === "mac-arm64") {
     const arch = platform === "mac-arm64" ? "arm64" : "x64";
-    const existingZip = entries.find(
-      (e) => e.endsWith(".zip") && e.includes("mac") && e.includes(arch)
-    );
-    if (skipPackIfExists && existingZip) {
-      const zipPath = path.join(releaseDir, existingZip);
-      console.log(`[Nexus CI] Reusing existing archive: ${zipPath}`);
-      return zipPath;
-    }
     const dmg = entries.find((e) => e.endsWith(".dmg") && e.includes(arch));
     if (dmg) {
-      return zipPathToArchive(path.join(releaseDir, dmg), targetZip);
-    }
-    if (existingZip) {
-      return path.join(releaseDir, existingZip);
+      return path.join(releaseDir, dmg);
     }
     throw new Error(
-      `No macOS (${arch}) .zip or .dmg artifact found in ${releaseDir}. Pass --file explicitly.`
+      `No macOS (${arch}) .dmg installer found in ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
     );
   }
 
   if (platform === "linux") {
-    const existingZip = entries.find((e) => e.endsWith(".zip") && e.includes("linux"));
-    if (skipPackIfExists && existingZip) {
-      const zipPath = path.join(releaseDir, existingZip);
-      console.log(`[Nexus CI] Reusing existing archive: ${zipPath}`);
-      return zipPath;
-    }
     const appImage = entries.find((e) => e.endsWith(".AppImage"));
     if (appImage) {
-      return zipPathToArchive(path.join(releaseDir, appImage), targetZip);
+      return path.join(releaseDir, appImage);
+    }
+    const deb = entries.find((e) => e.endsWith(".deb"));
+    if (deb) {
+      return path.join(releaseDir, deb);
     }
     const tarGz = entries.find((e) => e.endsWith(".tar.gz") && e.includes("linux"));
     if (tarGz) {
-      return zipPathToArchive(path.join(releaseDir, tarGz), targetZip);
-    }
-    if (existingZip) {
-      return path.join(releaseDir, existingZip);
+      return path.join(releaseDir, tarGz);
     }
     throw new Error(
-      `No Linux .AppImage, .tar.gz, or .zip artifact found in ${releaseDir}. Pass --file explicitly.`
+      `No Linux .AppImage, .deb, or .tar.gz artifact found in ${releaseDir}. Run "npm run release:nexus" first or pass --file.`
     );
   }
 
@@ -460,9 +302,9 @@ async function uploadPart(fileHandle, partUrl, partNumber, totalParts, partSize)
   return { partNumber, etag: etag.replace(/"/g, "") };
 }
 
-async function uploadArchiveToNexus(archivePath, api) {
-  const { size: fileSize } = statSync(archivePath);
-  const filename = path.basename(archivePath);
+async function uploadFileToNexus(filePath, api) {
+  const { size: fileSize } = statSync(filePath);
+  const filename = path.basename(filePath);
 
   console.log(`[Nexus CI] Creating multipart upload for ${filename} (${fileSize} bytes)...`);
   const createRes = await api("/uploads/multipart", {
@@ -485,7 +327,7 @@ async function uploadArchiveToNexus(archivePath, api) {
     `[Nexus CI] Upload session ${uploadId}: ${partUrls.length} part(s), ${partSize} bytes/part`
   );
 
-  const fileHandle = await fs.open(archivePath, "r");
+  const fileHandle = await fs.open(filePath, "r");
   const parts = [];
   try {
     for (let i = 0; i < partUrls.length; i += UPLOAD_CONCURRENCY) {
@@ -605,23 +447,6 @@ async function handleStatus(appVersion) {
   }
 }
 
-async function handlePack(options, appVersion) {
-  const platform = requirePlatform(options);
-  const format = requireArchiveFormat(options);
-  const { nexusProfile } = getNexusProfile();
-  const version = resolveNexusVersion(options, nexusProfile, appVersion);
-  const archivePath = await resolveAndPackArtifact(
-    platform,
-    version,
-    nexusProfile,
-    typeof options.file === "string" ? options.file : undefined,
-    typeof options.out === "string" ? options.out : undefined,
-    false,
-    format
-  );
-  console.log(`[Nexus CI] Packed archive ready: ${archivePath}`);
-}
-
 async function collectFilesRecursive(dir) {
   const results = [];
   const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -679,10 +504,7 @@ async function handleAudit(options, appVersion) {
     throw new Error(`Release directory not found: ${releaseDir}. Run "npm run release:nexus" first.`);
   }
 
-  const targetDir =
-    platform === "win"
-      ? (await findWindowsStageDir(releaseDir, nexusProfile, version)) ?? releaseDir
-      : releaseDir;
+  const targetDir = releaseDir;
 
   const allFiles = await collectFilesRecursive(targetDir);
   const binaryFiles = allFiles.filter((f) => /\.(exe|dll|node|bat|cmd|ps1|vbs|msi)$/i.test(f));
@@ -809,7 +631,7 @@ async function resolveDescription(options, version, platformLabel) {
     }
   }
 
-  return `YoRHa: Continuum for ${platformLabel}. Extract and run directly without modifying your NieR: Automata installation.`;
+  return `YoRHa: Network installer for ${platformLabel}. Run the installer to set up without modifying your NieR: Automata installation.`;
 }
 
 async function handleInit(options, appVersion) {
@@ -836,15 +658,11 @@ async function handleInit(options, appVersion) {
     );
   }
 
-  const format = requireArchiveFormat(options);
-  const archivePath = await resolveAndPackArtifact(
+  const artifactPath = await resolveReleaseArtifact(
     platform,
     version,
     nexusProfile,
-    typeof options.file === "string" ? options.file : undefined,
-    undefined,
-    false,
-    format
+    typeof options.file === "string" ? options.file : undefined
   );
 
   if (options["dry-run"]) {
@@ -855,7 +673,7 @@ async function handleInit(options, appVersion) {
           endpoint: `${NEXUS_V3_API_BASE}/mod-files`,
           mod_id: modUid,
           platform,
-          archivePath,
+          artifactPath,
           name,
           version,
           description,
@@ -870,7 +688,7 @@ async function handleInit(options, appVersion) {
 
   const apiKey = requireApiKey(options);
   const api = createApiClient(apiKey, appVersion);
-  const uploadId = await uploadArchiveToNexus(archivePath, api);
+  const uploadId = await uploadFileToNexus(artifactPath, api);
 
   console.log("[Nexus CI] Creating new mod file entry via POST /v3/mod-files...");
   const createRes = await api("/mod-files", {
@@ -962,15 +780,11 @@ async function handleUpload(options, appVersion) {
   }
 
   const changelog = await resolveChangelogText(options, version);
-  const format = requireArchiveFormat(options);
-  const archivePath = await resolveAndPackArtifact(
+  const artifactPath = await resolveReleaseArtifact(
     platform,
     version,
     nexusProfile,
-    typeof options.file === "string" ? options.file : undefined,
-    undefined,
-    Boolean(options["skip-pack"]),
-    format
+    typeof options.file === "string" ? options.file : undefined
   );
 
   const requestBody = {
@@ -992,7 +806,7 @@ async function handleUpload(options, appVersion) {
         {
           endpoint: `${NEXUS_V3_API_BASE}/mod-files/${fileId}/versions`,
           platform,
-          archivePath,
+          artifactPath,
           body: requestBody,
           changelog: changelog ? { endpoint: `${NEXUS_V3_API_BASE}/mods/${modUid}/changelogs`, version, changelog } : null,
         },
@@ -1005,7 +819,7 @@ async function handleUpload(options, appVersion) {
 
   const apiKey = requireApiKey(options);
   const api = createApiClient(apiKey, appVersion);
-  const uploadId = await uploadArchiveToNexus(archivePath, api);
+  const uploadId = await uploadFileToNexus(artifactPath, api);
 
   console.log(`[Nexus CI] Creating new file version via POST /v3/mod-files/${fileId}/versions...`);
   const versionRes = await api(`/mod-files/${fileId}/versions`, {
@@ -1062,9 +876,6 @@ async function main() {
       break;
     case "audit":
       await handleAudit(options, appVersion);
-      break;
-    case "pack":
-      await handlePack(options, appVersion);
       break;
     case "init":
       await handleInit(options, appVersion);

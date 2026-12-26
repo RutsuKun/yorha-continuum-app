@@ -792,6 +792,7 @@ async function buildWindows({
   changelog,
 }) {
   const isNexus = profile.distribution === "nexus";
+  const exeName = isNexus ? "yorha-network.exe" : "yorha-continuum.exe";
   const nexusModsDir = isNexus ? await prepareNexusMods() : null;
   const manifestAssets = [];
 
@@ -813,23 +814,14 @@ async function buildWindows({
     }
 
     if (isNexus) {
-      // Portable directory + zip with bundled resources/nexus-mods/
+      // Portable directory with bundled resources/nexus-mods/ (no zip archive)
       const stageDir = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}`);
       await fsp.rm(stageDir, { recursive: true, force: true });
       await fsp.mkdir(path.join(stageDir, "resources"), { recursive: true });
-      await fsp.copyFile(exeSrc, path.join(stageDir, `${profile.productName}.exe`));
+      await fsp.copyFile(exeSrc, path.join(stageDir, exeName));
       await fsp.cp(nexusModsDir, path.join(stageDir, "resources", "nexus-mods"), {
         recursive: true,
       });
-
-      const zipPath = path.join(outDir, `${profile.artifactPrefix}_win_${version}_${arch}.zip`);
-      await fsp.rm(zipPath, { force: true });
-      runCmd("powershell.exe", [
-        "-NoProfile",
-        "-Command",
-        `Compress-Archive -Path '${stageDir}\\*' -DestinationPath '${zipPath}' -Force`,
-      ]);
-      continue;
     }
 
     // 1. User-wide NSIS installer
@@ -837,6 +829,11 @@ async function buildWindows({
     const installerOut = path.join(outDir, installerName);
     const makensis = findMakensis();
     if (!makensis) {
+      if (isNexus) {
+        throw new Error(
+          "makensis.exe not found; NSIS installer is required for Nexus releases. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
+        );
+      }
       console.warn(
         "Warning: makensis.exe not found; skipping NSIS installer. Install NSIS (`winget install NSIS.NSIS`) or set MAKENSIS_PATH.",
       );
@@ -862,10 +859,14 @@ async function buildWindows({
         `/DAPP_VERSION=${version}`,
         `/DAPP_VERSION_QUAD=${versionQuad}`,
         `/DEXE_PATH=${exeSrc}`,
+        `/DEXE_NAME=${exeName}`,
         `/DICON_PATH=${iconPath}`,
         `/DOUT_FILE=${installerOut}`,
         `/DOUT_FILE_NAME=${installerName}`,
       ];
+      if (isNexus && nexusModsDir) {
+        nsisArgs.push(`/DNEXUS_MODS_DIR=${nexusModsDir}`);
+      }
       if (enableElectronMigration) {
         nsisArgs.push("/DENABLE_ELECTRON_MIGRATION");
       }
@@ -877,6 +878,10 @@ async function buildWindows({
       if (fs.existsSync(installerOut)) {
         signWindowsBinary(installerOut, `${profile.productName} Installer`);
       }
+    }
+
+    if (isNexus) {
+      continue;
     }
 
     // 2. electron-updater `latest.yml` bridge for existing Electron users
@@ -1076,6 +1081,7 @@ async function buildMacOS({
   changelog,
 }) {
   const isNexus = profile.distribution === "nexus";
+  const unixBinName = isNexus ? "yorha-network" : "yorha-continuum";
   const nexusModsDir = isNexus ? await prepareNexusMods() : null;
   const sparkle = isNexus ? null : await ensureSparkleVendor();
 
@@ -1132,7 +1138,7 @@ async function buildMacOS({
       await fsp.mkdir(frameworksDir, { recursive: true });
       await fsp.mkdir(resourcesDir, { recursive: true });
 
-      const binDest = path.join(macosDir, "yorha-continuum");
+      const binDest = path.join(macosDir, unixBinName);
       await fsp.copyFile(binSrc, binDest);
       await fsp.chmod(binDest, 0o755);
       spawnSync("install_name_tool", ["-add_rpath", "@executable_path/../Frameworks", binDest], {
@@ -1164,7 +1170,7 @@ async function buildMacOS({
   <key>CFBundleIdentifier</key><string>${profile.appId}</string>
   <key>CFBundleVersion</key><string>${version}</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleExecutable</key><string>yorha-continuum</string>
+  <key>CFBundleExecutable</key><string>${unixBinName}</string>
   <key>CFBundleIconFile</key><string>icon.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
@@ -1268,6 +1274,7 @@ async function buildLinux({
   changelog,
 }) {
   const isNexus = profile.distribution === "nexus";
+  const unixBinName = isNexus ? "yorha-network" : "yorha-continuum";
   const nexusModsDir = isNexus ? await prepareNexusMods() : null;
   const iconPng = resolveExistingPath(
     path.join("build", profile.iconDirectory, "png", "512x512.png"),
@@ -1289,7 +1296,7 @@ async function buildLinux({
 Type=Application
 Name=${profile.productName}
 Comment=${profile.appName}
-Exec=yorha-continuum %U
+Exec=${unixBinName} %U
 Icon=${profile.appId}
 Categories=Game;
 Terminal=false
@@ -1304,8 +1311,8 @@ StartupWMClass=${profile.appId}
       const bundleName = `${profile.artifactPrefix}_linux_${version}_${arch}`;
       const bundleDir = path.join(stageRoot, bundleName);
       await fsp.mkdir(bundleDir, { recursive: true });
-      await fsp.copyFile(binSrc, path.join(bundleDir, "yorha-continuum"));
-      await fsp.chmod(path.join(bundleDir, "yorha-continuum"), 0o755);
+      await fsp.copyFile(binSrc, path.join(bundleDir, unixBinName));
+      await fsp.chmod(path.join(bundleDir, unixBinName), 0o755);
       await fsp.writeFile(path.join(bundleDir, `${profile.appId}.desktop`), desktopEntry, "utf8");
       if (iconPng) {
         await fsp.copyFile(iconPng, path.join(bundleDir, `${profile.appId}.png`));
@@ -1341,8 +1348,8 @@ StartupWMClass=${profile.appId}
         await fsp.mkdir(debAppsDir, { recursive: true });
         await fsp.mkdir(debIconsDir, { recursive: true });
 
-        await fsp.copyFile(binSrc, path.join(debBinDir, "yorha-continuum"));
-        await fsp.chmod(path.join(debBinDir, "yorha-continuum"), 0o755);
+        await fsp.copyFile(binSrc, path.join(debBinDir, unixBinName));
+        await fsp.chmod(path.join(debBinDir, unixBinName), 0o755);
         await fsp.writeFile(
           path.join(debAppsDir, `${profile.appId}.desktop`),
           desktopEntry,
@@ -1377,11 +1384,11 @@ Description: ${profile.appName}
       if (commandExists("appimagetool")) {
         const appDir = path.join(stageRoot, "AppDir");
         await fsp.mkdir(path.join(appDir, "usr", "bin"), { recursive: true });
-        await fsp.copyFile(binSrc, path.join(appDir, "usr", "bin", "yorha-continuum"));
-        await fsp.chmod(path.join(appDir, "usr", "bin", "yorha-continuum"), 0o755);
+        await fsp.copyFile(binSrc, path.join(appDir, "usr", "bin", unixBinName));
+        await fsp.chmod(path.join(appDir, "usr", "bin", unixBinName), 0o755);
         await fsp.writeFile(
           path.join(appDir, "AppRun"),
-          `#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/yorha-continuum" "$@"\n`,
+          `#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/${unixBinName}" "$@"\n`,
           "utf8",
         );
         await fsp.chmod(path.join(appDir, "AppRun"), 0o755);

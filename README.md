@@ -57,3 +57,58 @@ node scripts/release.mjs stable --no-electron-migration
 1. **Windows**: `scripts/release.mjs` outputs both `latest.yml` (for existing `electron-updater` users) and `manifest.json` (for future `gpui-updater` atomic in-place updates). When an existing Electron user updates, `electron-updater` runs the new user-wide NSIS installer silently (`/S`), which installs into `%LOCALAPPDATA%\Programs\YoRHa Continuum`, preserves `%APPDATA%\yorha-continuum-app`, and launches the new GPUI app. At startup, the app detects any installed legacy Electron versions and displays a modal allowing the user to uninstall them. Future updates happen silently in-place via `gpui-updater` without any installer wizard or UAC prompt.
 2. **macOS**: `scripts/release.mjs` preserves `CFBundleIdentifier`, `SUFeedURL`, and `SUPublicEDKey`, embeds `Sparkle.framework`, builds the `.dmg`, and generates Sparkle 2 appcasts (`appcast-arm64.xml` / `appcast.xml`) in `releases/<channel>/<version>/`. Existing macOS Electron users receive the GPUI build seamlessly through Sparkle 2.
 
+## Nexus Mods Release & CI
+
+The `nexus` channel builds **YoRHa: Network** (`yorha-network.exe` on Windows, `yorha-network` on macOS/Linux) with offline bundled mods (`resources/nexus-mods/`) and packages platform installers directly without `.zip` archives:
+
+- **Windows**: user-wide NSIS installer `releases/nexus/<version>/yorha-network-app_win_<version>_setup.exe` (plus unpacked portable directory).
+- **macOS**: `releases/nexus/<version>/yorha-network-app_macos_<version>_<arch>.dmg`.
+- **Linux**: `.AppImage` / `.deb` / `.tar.gz` in `releases/nexus/<version>/`.
+
+### Nexus CI Commands (`scripts/nexus-ci.mjs`)
+
+| Command | Description |
+| --- | --- |
+| `npm run nexus:status` | Show current Nexus Mods file entries and versions for `win`, `mac-x64`, `mac-arm64`, and `linux` |
+| `npm run nexus:audit` | Inspect built binaries (SHA-256, VirusTotal links, Authenticode signatures, PE metadata) |
+| `npm run nexus:init -- --platform <target> --save` | Create a new file entry on Nexus Mods and save its `fileGroupIds` entry into `release-profiles.json` |
+| `npm run nexus:upload -- --platform <target>` | Upload the platform installer directly as a new version (and post changelog from `CHANGELOG.md`) |
+
+Common options: `--platform <win|mac-x64|mac-arm64|linux>`, `--version <ver>`, `--file <path>`, `--api-key <key>`, `--dry-run`, `--no-changelog`, `--no-archive`, `--update-mod-version`.
+
+### Example: Releasing to Nexus Mods
+
+1. Update the Nexus version in `release-profiles.json` (`nexusMods.version`) and add release notes to `CHANGELOG.md`.
+2. Build the Nexus release installer and audit it:
+
+```sh
+npm run release:nexus
+npm run nexus:audit -- --platform win
+```
+
+3. Verify the upload payload with a dry run (no API key required):
+
+```sh
+npm run nexus:upload -- --platform win --dry-run
+```
+
+4. Upload the installer to Nexus Mods:
+
+```powershell
+# PowerShell (Windows)
+$env:NEXUSMODS_API_KEY = "your-nexus-api-key"
+npm run nexus:upload -- --platform win --update-mod-version
+```
+
+```sh
+# bash / zsh (macOS / Linux)
+NEXUSMODS_API_KEY="your-nexus-api-key" npm run nexus:upload -- --platform mac-arm64
+```
+
+For a platform that does not yet have a `fileGroupIds` entry in `release-profiles.json`, initialize it once with `--save`:
+
+```sh
+NEXUSMODS_API_KEY="your-nexus-api-key" npm run nexus:init -- --platform mac-arm64 --save
+```
+
+

@@ -41,12 +41,37 @@ fn embed_windows_resources() {
         .ok()
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| default_channel.to_string());
-    let (icon_dir, product_name, file_description) = match channel.as_str() {
-        "beta" => ("icons-beta", "YoRHa Continuum Beta", "YoRHa: Continuum Beta"),
-        "dev" => ("icons-dev", "YoRHa Continuum Dev", "YoRHa: Continuum Dev"),
-        "nexus" => ("icons", "YoRHa Network", "YoRHa: Network"),
-        _ => ("icons", "YoRHa Continuum", "YoRHa: Continuum"),
-    };
+    let (icon_dir, product_name, file_description, internal_name, original_filename) =
+        match channel.as_str() {
+            "beta" => (
+                "icons-beta",
+                "YoRHa Continuum Beta",
+                "YoRHa: Continuum Beta",
+                "yorha-continuum",
+                "yorha-continuum.exe",
+            ),
+            "dev" => (
+                "icons-dev",
+                "YoRHa Continuum Dev",
+                "YoRHa: Continuum Dev",
+                "yorha-continuum",
+                "yorha-continuum.exe",
+            ),
+            "nexus" => (
+                "icons",
+                "YoRHa Network",
+                "YoRHa: Network",
+                "yorha-network",
+                "yorha-network.exe",
+            ),
+            _ => (
+                "icons",
+                "YoRHa Continuum",
+                "YoRHa: Continuum",
+                "yorha-continuum",
+                "yorha-continuum.exe",
+            ),
+        };
 
     let version = std::env::var("APP_VERSION")
         .ok()
@@ -106,9 +131,9 @@ BEGIN
             VALUE "Comments", "{desc_esc}"
             VALUE "FileDescription", "{desc_esc}"
             VALUE "FileVersion", "{fver_esc}"
-            VALUE "InternalName", "yorha-continuum"
+            VALUE "InternalName", "{internal_name}"
             VALUE "LegalCopyright", "Copyright (C) YoRHa: Continuum"
-            VALUE "OriginalFilename", "yorha-continuum.exe"
+            VALUE "OriginalFilename", "{original_filename}"
             VALUE "ProductName", "{prod_esc}"
             VALUE "ProductVersion", "{ver_esc}"
         END

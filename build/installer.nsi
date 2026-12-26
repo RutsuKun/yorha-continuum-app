@@ -28,6 +28,9 @@
 !ifndef EXE_PATH
   !define EXE_PATH "..\target\release\yorha-continuum.exe"
 !endif
+!ifndef EXE_NAME
+  !define EXE_NAME "yorha-continuum.exe"
+!endif
 !ifndef ICON_PATH
   !define ICON_PATH "icons\win\icon.ico"
 !endif
@@ -55,7 +58,7 @@ InstallDirRegKey HKCU "Software\${APP_ID}" "InstallDir"
 
 !define MUI_ICON "${ICON_PATH}"
 !define MUI_UNICON "${ICON_PATH}"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\yorha-continuum.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE_NAME}"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -83,19 +86,25 @@ Section "Install"
   SetShellVarContext current
 
   SetOutPath "$INSTDIR"
-  File "${EXE_PATH}"
+  File "/oname=${EXE_NAME}" "${EXE_PATH}"
 
   ; Copy icon resources if bundled alongside
   SetOutPath "$INSTDIR\resources\nams-icons\win"
   File /nonfatal "nams-icons\win\icon.ico"
+
+!ifdef NEXUS_MODS_DIR
+  ; Bundle offline Nexus Mods resources alongside the executable
+  SetOutPath "$INSTDIR\resources\nexus-mods"
+  File /r "${NEXUS_MODS_DIR}\*"
+!endif
 
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; Per-user shortcuts (Desktop & Start Menu)
   CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
-  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\yorha-continuum.exe" "" "$INSTDIR\yorha-continuum.exe" 0
-  CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\yorha-continuum.exe" "" "$INSTDIR\yorha-continuum.exe" 0
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
+  CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
 
   ; Per-user uninstall registry entry (HKCU)
   WriteRegStr HKCU "Software\${APP_ID}" "InstallDir" "$INSTDIR"
@@ -103,7 +112,7 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "YoRHa: Continuum"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\yorha-continuum.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
@@ -114,7 +123,7 @@ Section "Install"
 !ifdef ENABLE_ELECTRON_MIGRATION
   ; When triggered silently by electron-updater (/S), automatically launch the new GPUI app
   IfSilent 0 +2
-    Exec '"$INSTDIR\yorha-continuum.exe"'
+    Exec '"$INSTDIR\${EXE_NAME}"'
 !endif
 SectionEnd
 
@@ -123,7 +132,7 @@ Section "Uninstall"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
-  Delete "$INSTDIR\yorha-continuum.exe"
+  Delete "$INSTDIR\${EXE_NAME}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR\resources"
   RMDir "$INSTDIR"
