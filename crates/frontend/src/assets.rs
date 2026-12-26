@@ -5,8 +5,34 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 static NIER_FONT_FAMILY: OnceLock<String> = OnceLock::new();
 static UI_FONT_FAMILY: OnceLock<String> = OnceLock::new();
-static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> =
-    LazyLock::new(|| build_blurred_render_image(ASSET_BG_PNG));
+static BG_PNG_BYTES: LazyLock<Option<Vec<u8>>> = LazyLock::new(load_bg_png_from_disk);
+static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> = LazyLock::new(|| {
+    BG_PNG_BYTES
+        .as_deref()
+        .and_then(build_blurred_render_image)
+});
+
+fn load_bg_png_from_disk() -> Option<Vec<u8>> {
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("resources").join("bg.png"));
+            candidates.push(dir.join("../Resources").join("bg.png"));
+            candidates.push(dir.join("bg.png"));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("crates/frontend/assets/bg.png"));
+        candidates.push(cwd.join("assets/bg.png"));
+        candidates.push(cwd.join("resources/bg.png"));
+    }
+    for path in candidates {
+        if let Ok(bytes) = std::fs::read(&path) {
+            return Some(bytes);
+        }
+    }
+    None
+}
 
 pub const FONT_BENGUIAT_BOOK: &[u8] =
     include_bytes!("../assets/fonts/ITCBenguiatStdBookCn.otf");
@@ -17,7 +43,6 @@ pub const FONT_SELAWIK_SEMILIGHT: &[u8] = include_bytes!("../assets/fonts/selawk
 pub const FONT_SELAWIK_REGULAR: &[u8] = include_bytes!("../assets/fonts/selawk.ttf");
 pub const FONT_SELAWIK_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/selawksb.ttf");
 pub const FONT_SELAWIK_BOLD: &[u8] = include_bytes!("../assets/fonts/selawkb.ttf");
-pub const ASSET_BG_PNG: &[u8] = include_bytes!("../assets/bg.png");
 pub const ASSET_APP_ICON_SVG: &[u8] = include_bytes!("../assets/app-icon.svg");
 
 // Tabler icons matching the original React app (filled & outline, 24x24 viewBox)
@@ -168,7 +193,7 @@ pub struct EmbeddedAssets;
 impl AssetSource for EmbeddedAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         let data = match path {
-            "bg.png" => Some(Cow::Borrowed(ASSET_BG_PNG)),
+            "bg.png" => BG_PNG_BYTES.as_deref().map(Cow::Borrowed),
             "app-icon.svg" => Some(Cow::Borrowed(ASSET_APP_ICON_SVG)),
             "icons/layout-grid.svg" => Some(Cow::Borrowed(ICON_LAYOUT_GRID_FILLED)),
             "icons/books.svg" => Some(Cow::Borrowed(ICON_BOOKS)),
@@ -447,10 +472,8 @@ pub fn blurred_default_bg() -> Option<Arc<RenderImage>> {
 }
 
 /// Applies crisp, DPI-aware `ICON_BIG` and `ICON_SMALL` icons to a GPUI window on Windows.
-/// Passing an oversized 256x256 icon to `WM_SETICON` causes the Windows taskbar to decimate it
-/// with nearest-neighbor filtering, while `LoadImageW` upscales smaller frames with nearest-neighbor
-/// on fractional DPIs (e.g. 125% -> 40x40). Instead, we Lanczos3-resample the 256x256 PNG frame
-/// to the exact `SM_CXICON`/`SM_CXSMICON` pixel size for the window's DPI.
+/// Applies DPI-aware big & small window icons loaded directly from the embedded
+/// uncompressed BMP `RT_ICON` resource (ID 1).
 pub fn apply_window_icon(window: &gpui::Window) {
     #[cfg(target_os = "windows")]
     {
@@ -458,39 +481,9 @@ pub fn apply_window_icon(window: &gpui::Window) {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            CreateIconFromResourceEx, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON,
-            LR_DEFAULTCOLOR, LR_SHARED, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON,
+            LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, SM_CXICON,
+            SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON,
         };
-
-        const APP_ICON_256_PNG: &[u8] =
-            include_bytes!(concat!(env!("OUT_DIR"), "/app_icon_256.png"));
-
-        fn create_scaled_hicon(src: &image::DynamicImage, w: i32, h: i32) -> *mut core::ffi::c_void {
-            let resized = src.resize_exact(
-                w.max(1) as u32,
-                h.max(1) as u32,
-                image::imageops::FilterType::Lanczos3,
-            );
-            let mut png_buf = std::io::Cursor::new(Vec::new());
-            if resized
-                .write_to(&mut png_buf, image::ImageFormat::Png)
-                .is_err()
-            {
-                return core::ptr::null_mut();
-            }
-            let bytes = png_buf.into_inner();
-            unsafe {
-                CreateIconFromResourceEx(
-                    bytes.as_ptr(),
-                    bytes.len() as u32,
-                    1,
-                    0x0003_0000,
-                    w,
-                    h,
-                    LR_DEFAULTCOLOR,
-                )
-            }
-        }
 
         let Ok(handle) = HasWindowHandle::window_handle(window) else {
             return;
@@ -511,40 +504,26 @@ pub fn apply_window_icon(window: &gpui::Window) {
             let small_h = GetSystemMetricsForDpi(SM_CYSMICON, dpi).max(16);
 
             let hinstance = GetModuleHandleW(core::ptr::null());
-            let decoded = image::load_from_memory(APP_ICON_256_PNG).ok();
-
-            let mut big_icon = decoded
-                .as_ref()
-                .map(|img| create_scaled_hicon(img, big_w, big_h))
-                .unwrap_or(core::ptr::null_mut());
-            if big_icon.is_null() {
-                big_icon = LoadImageW(
-                    hinstance,
-                    1usize as *const u16,
-                    IMAGE_ICON,
-                    big_w,
-                    big_h,
-                    LR_SHARED,
-                );
-            }
+            let big_icon = LoadImageW(
+                hinstance,
+                1usize as *const u16,
+                IMAGE_ICON,
+                big_w,
+                big_h,
+                LR_SHARED,
+            );
             if !big_icon.is_null() {
                 SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, big_icon as isize);
             }
 
-            let mut small_icon = decoded
-                .as_ref()
-                .map(|img| create_scaled_hicon(img, small_w, small_h))
-                .unwrap_or(core::ptr::null_mut());
-            if small_icon.is_null() {
-                small_icon = LoadImageW(
-                    hinstance,
-                    1usize as *const u16,
-                    IMAGE_ICON,
-                    small_w,
-                    small_h,
-                    LR_SHARED,
-                );
-            }
+            let small_icon = LoadImageW(
+                hinstance,
+                1usize as *const u16,
+                IMAGE_ICON,
+                small_w,
+                small_h,
+                LR_SHARED,
+            );
             if !small_icon.is_null() {
                 SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, small_icon as isize);
             }

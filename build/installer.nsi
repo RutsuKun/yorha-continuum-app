@@ -88,7 +88,9 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "/oname=${EXE_NAME}" "${EXE_PATH}"
 
-  ; Copy icon resources if bundled alongside
+  ; Copy icon resources and background image if bundled alongside
+  SetOutPath "$INSTDIR\resources"
+  File /nonfatal "..\crates\frontend\assets\bg.png"
   SetOutPath "$INSTDIR\resources\nams-icons\win"
   File /nonfatal "nams-icons\win\icon.ico"
 

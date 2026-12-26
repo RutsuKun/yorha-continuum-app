@@ -1,3 +1,4 @@
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -5,12 +6,13 @@ use parking_lot::Mutex;
 #[cfg(not(target_os = "windows"))]
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+#[cfg(not(target_os = "windows"))]
 const MONITORED_PROCESSES: &[&str] = &["nams.exe"];
 
 pub fn is_game_opened() -> bool {
     #[cfg(target_os = "windows")]
     {
-        crate::platform::is_any_windows_process_running(MONITORED_PROCESSES)
+        false
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -53,6 +55,7 @@ pub struct GameStatusMonitor {
     running: Arc<AtomicBool>,
     is_open: Arc<AtomicBool>,
     start_time: Arc<Mutex<Option<i64>>>,
+    tracked_children: Arc<Mutex<Vec<Child>>>,
 }
 
 impl GameStatusMonitor {
@@ -61,7 +64,12 @@ impl GameStatusMonitor {
             running: Arc::new(AtomicBool::new(false)),
             is_open: Arc::new(AtomicBool::new(false)),
             start_time: Arc::new(Mutex::new(None)),
+            tracked_children: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    pub fn track_child(&self, child: Child) {
+        self.tracked_children.lock().push(child);
     }
 
     pub fn is_open(&self) -> bool {
@@ -82,12 +90,22 @@ impl GameStatusMonitor {
         let running = self.running.clone();
         let is_open = self.is_open.clone();
         let start_time = self.start_time.clone();
+        let tracked_children = self.tracked_children.clone();
 
         std::thread::Builder::new()
             .name("game-status-monitor".to_string())
             .spawn(move || {
                 while running.load(Ordering::SeqCst) {
-                    let currently_open = is_game_opened();
+                    let has_tracked_alive = {
+                        let mut children = tracked_children.lock();
+                        children.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+                        !children.is_empty()
+                    };
+                    #[cfg(target_os = "windows")]
+                    let currently_open = has_tracked_alive;
+                    #[cfg(not(target_os = "windows"))]
+                    let currently_open = has_tracked_alive || is_game_opened();
+
                     let prev = is_open.swap(currently_open, Ordering::SeqCst);
                     if currently_open != prev {
                         let ts = if currently_open {
@@ -103,7 +121,7 @@ impl GameStatusMonitor {
                         };
                         on_change(currently_open, ts);
                     }
-                    std::thread::sleep(Duration::from_secs(5));
+                    std::thread::sleep(Duration::from_secs(2));
                 }
             })
             .ok();

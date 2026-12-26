@@ -19,7 +19,7 @@ pub fn run_game(
     game_exe_path: &str,
     wine_path: Option<&str>,
     extra_launcher_args: &[String],
-) -> Result<()> {
+) -> Result<std::process::Child> {
     let launcher_path = Path::new(launcher_exe_path);
     let game_path = Path::new(game_exe_path);
     let launcher_dir = launcher_path
@@ -58,8 +58,8 @@ pub fn run_game(
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
-        cmd.spawn()?;
-        return Ok(());
+        let child = cmd.spawn()?;
+        return Ok(child);
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -178,8 +178,8 @@ pub fn run_game(
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        cmd.spawn()?;
-        Ok(())
+        let child = cmd.spawn()?;
+        Ok(child)
     }
 }
 

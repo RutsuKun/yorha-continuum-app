@@ -667,7 +667,15 @@ fn check_dir_writable(dir: &Path) -> bool {
 fn is_steam_running() -> bool {
     #[cfg(target_os = "windows")]
     {
-        crate::platform::is_any_windows_process_running(&["steam.exe"])
+        // Steam maintains its active PID in HKCU\Software\Valve\Steam\ActiveProcess\pid (0 when closed).
+        // Reading this avoids calling CreateToolhelp32Snapshot / Process32FirstW.
+        crate::platform::win_reg::read_reg_dword(
+            crate::platform::win_reg::HKEY_CURRENT_USER,
+            "Software\\Valve\\Steam\\ActiveProcess",
+            "pid",
+            0,
+        )
+        .is_some_and(|pid| pid > 0)
     }
 
     #[cfg(not(target_os = "windows"))]

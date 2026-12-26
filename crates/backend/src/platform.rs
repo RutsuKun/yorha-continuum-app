@@ -103,23 +103,26 @@ pub fn get_environment_info() -> EnvironmentInfo {
 
 /// Native Windows Registry helpers using `advapi32.dll` directly so we never spawn
 /// `reg.exe` (which triggers LOLBin heuristics in antivirus/sandbox tools).
-#[cfg(all(
-    target_os = "windows",
-    any(feature = "electron-migration", feature = "self-updater")
-))]
+#[cfg(target_os = "windows")]
 pub(crate) mod win_reg {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
 
     pub const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as isize;
+    #[cfg(feature = "electron-migration")]
     pub const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as isize;
 
     pub const KEY_READ: u32 = 0x0002_0019;
+    #[cfg(feature = "self-updater")]
     pub const KEY_SET_VALUE: u32 = 0x0000_0002;
+    #[cfg(feature = "electron-migration")]
     pub const KEY_WOW64_64KEY: u32 = 0x0000_0100;
+    #[cfg(feature = "electron-migration")]
     pub const KEY_WOW64_32KEY: u32 = 0x0000_0200;
 
+    #[cfg(any(feature = "electron-migration", feature = "self-updater"))]
     const REG_SZ: u32 = 1;
+    #[cfg(any(feature = "electron-migration", feature = "self-updater"))]
     const REG_EXPAND_SZ: u32 = 2;
     const REG_DWORD: u32 = 4;
     const ERROR_SUCCESS: i32 = 0;
@@ -143,6 +146,7 @@ pub(crate) mod win_reg {
             lpcb_data: *mut u32,
         ) -> i32;
 
+        #[cfg(feature = "self-updater")]
         fn RegSetValueExW(
             hkey: isize,
             lp_value_name: *const u16,
@@ -185,6 +189,7 @@ pub(crate) mod win_reg {
     }
 
     /// Reads a `REG_SZ` or `REG_EXPAND_SZ` string value from the Windows Registry.
+    #[cfg(any(feature = "electron-migration", feature = "self-updater"))]
     pub fn read_reg_sz(
         root: isize,
         subkey: &str,
@@ -270,6 +275,7 @@ pub(crate) mod win_reg {
     }
 
     /// Writes a `REG_SZ` string value to an existing Windows Registry key.
+    #[cfg(feature = "self-updater")]
     pub fn write_reg_sz(root: isize, subkey: &str, value_name: &str, value: &str) -> bool {
         let Some(key) = RegKeyHandle::open(root, subkey, KEY_SET_VALUE) else {
             return false;
@@ -292,6 +298,7 @@ pub(crate) mod win_reg {
     }
 
     /// Writes a `REG_DWORD` value to an existing Windows Registry key.
+    #[cfg(feature = "self-updater")]
     pub fn write_reg_dword(root: isize, subkey: &str, value_name: &str, value: u32) -> bool {
         let Some(key) = RegKeyHandle::open(root, subkey, KEY_SET_VALUE) else {
             return false;
@@ -385,80 +392,6 @@ fn sync_windows_uninstall_registry() {
             "EstimatedSize",
             size_kb,
         );
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub fn is_any_windows_process_running(targets_lowercase: &[&str]) -> bool {
-    use std::ffi::c_void;
-
-    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
-    const INVALID_HANDLE_VALUE: isize = -1;
-    const MAX_PATH: usize = 260;
-
-    #[repr(C)]
-    struct ProcessEntry32W {
-        dw_size: u32,
-        cnt_usage: u32,
-        th32_process_id: u32,
-        th32_default_heap_id: usize,
-        th32_module_id: u32,
-        cnt_threads: u32,
-        th32_parent_process_id: u32,
-        pc_pri_class_base: i32,
-        dw_flags: u32,
-        sz_exe_file: [u16; MAX_PATH],
-    }
-
-    unsafe extern "system" {
-        fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut c_void;
-        fn Process32FirstW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
-        fn Process32NextW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
-        fn CloseHandle(h_object: *mut c_void) -> i32;
-    }
-
-    // Use Toolhelp32 process snapshots instead of sysinfo::refresh_processes so we never
-    // call OpenProcess on unrelated/protected system processes such as lsass.exe.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot.is_null() || snapshot as isize == INVALID_HANDLE_VALUE {
-            return false;
-        }
-
-        let mut entry = ProcessEntry32W {
-            dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
-            cnt_usage: 0,
-            th32_process_id: 0,
-            th32_default_heap_id: 0,
-            th32_module_id: 0,
-            cnt_threads: 0,
-            th32_parent_process_id: 0,
-            pc_pri_class_base: 0,
-            dw_flags: 0,
-            sz_exe_file: [0; MAX_PATH],
-        };
-
-        let mut found = false;
-        if Process32FirstW(snapshot, &mut entry) != 0 {
-            loop {
-                let len = entry
-                    .sz_exe_file
-                    .iter()
-                    .position(|&c| c == 0)
-                    .unwrap_or(MAX_PATH);
-                let name = String::from_utf16_lossy(&entry.sz_exe_file[..len]).to_ascii_lowercase();
-                if targets_lowercase.iter().any(|target| name == *target) {
-                    found = true;
-                    break;
-                }
-                if Process32NextW(snapshot, &mut entry) == 0 {
-                    break;
-                }
-            }
-        }
-
-        CloseHandle(snapshot);
-        found
     }
 }
 

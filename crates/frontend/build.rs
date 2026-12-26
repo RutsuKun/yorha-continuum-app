@@ -103,7 +103,19 @@ fn embed_windows_resources() {
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR must be set"));
     let rc_path = out_dir.join("app_icon.rc");
-    let normalized_icon = icon_path.to_string_lossy().replace('\\', "/");
+
+    // Strip PNG-compressed frames (e.g. 256x256 PNG, entropy ~7.95) from the embedded
+    // RT_ICON resource so only uncompressed BMP DIB frames (16..128px) are embedded.
+    // This prevents AV/sandbox heuristics from flagging high-entropy RT_ICON resources.
+    let ico_bytes = std::fs::read(&icon_path).expect("failed to read icon.ico");
+    let bmp_only_ico_path = out_dir.join("app_icon_bmp.ico");
+    let icon_for_rc = if let Some(bmp_ico) = filter_bmp_only_ico(&ico_bytes) {
+        std::fs::write(&bmp_only_ico_path, bmp_ico).expect("failed to write app_icon_bmp.ico");
+        bmp_only_ico_path
+    } else {
+        icon_path.clone()
+    };
+    let normalized_icon = icon_for_rc.to_string_lossy().replace('\\', "/");
 
     let desc_esc = escape_rc_str(file_description);
     let prod_esc = escape_rc_str(product_name);
@@ -150,29 +162,20 @@ END
     embed_resource::compile(&rc_path, embed_resource::NONE)
         .manifest_required()
         .expect("failed to compile Windows icon and version resource");
-
-    // Extract the 256x256 PNG frame from icon.ico so runtime code can downscale it
-    // with Lanczos3 to exact DPI-aware SM_CXICON / SM_CXSMICON dimensions.
-    let ico_bytes = std::fs::read(&icon_path).expect("failed to read icon.ico");
-    let png_frame = extract_png_frame_from_ico(&ico_bytes)
-        .expect("Windows icon.ico must contain a 256x256 PNG frame");
-    std::fs::write(out_dir.join("app_icon_256.png"), png_frame)
-        .expect("failed to write app_icon_256.png");
 }
 
 #[cfg(target_os = "windows")]
-fn extract_png_frame_from_ico(ico: &[u8]) -> Option<&[u8]> {
+fn filter_bmp_only_ico(ico: &[u8]) -> Option<Vec<u8>> {
     if ico.len() < 6 {
         return None;
     }
     let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
-    let mut best: Option<(u32, &[u8])> = None;
+    let mut kept: Vec<([u8; 16], &[u8])> = Vec::new();
     for i in 0..count {
         let off = 6 + i * 16;
         if off + 16 > ico.len() {
             break;
         }
-        let w = if ico[off] == 0 { 256 } else { ico[off] as u32 };
         let size = u32::from_le_bytes([ico[off + 8], ico[off + 9], ico[off + 10], ico[off + 11]])
             as usize;
         let img_off =
@@ -180,12 +183,32 @@ fn extract_png_frame_from_ico(ico: &[u8]) -> Option<&[u8]> {
                 as usize;
         if img_off + size <= ico.len() {
             let slice = &ico[img_off..img_off + size];
-            if slice.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
-                if best.map(|(bw, _)| w > bw).unwrap_or(true) {
-                    best = Some((w, slice));
-                }
+            let is_png = slice.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+            if !is_png {
+                let mut entry = [0u8; 16];
+                entry.copy_from_slice(&ico[off..off + 16]);
+                kept.push((entry, slice));
             }
         }
     }
-    best.map(|(_, s)| s)
+    if kept.is_empty() {
+        return None;
+    }
+
+    let mut out = Vec::new();
+    out.extend_from_slice(&ico[0..4]);
+    out.extend_from_slice(&(kept.len() as u16).to_le_bytes());
+
+    let mut next_offset = (6 + kept.len() * 16) as u32;
+    for (mut entry, slice) in kept.iter().copied() {
+        let sz = slice.len() as u32;
+        entry[8..12].copy_from_slice(&sz.to_le_bytes());
+        entry[12..16].copy_from_slice(&next_offset.to_le_bytes());
+        out.extend_from_slice(&entry);
+        next_offset += sz;
+    }
+    for (_, slice) in kept {
+        out.extend_from_slice(slice);
+    }
+    Some(out)
 }

@@ -59,7 +59,14 @@ impl HttpClient for ReqwestHttpClient {
             self.client_no_redirect.clone()
         };
         let runtime = self.runtime.clone();
-        let uri = req.uri().to_string();
+        let raw_uri = req.uri().to_string();
+        let uri = if let Some(rest) = raw_uri.strip_prefix("http://releases.yasupa.de/") {
+            format!("https://releases.yasupa.de/{rest}")
+        } else if let Some(rest) = raw_uri.strip_prefix("http://launcher-updates.yasupa.de/") {
+            format!("https://launcher-updates.yasupa.de/{rest}")
+        } else {
+            raw_uri
+        };
         let method = reqwest::Method::from_bytes(req.method().as_str().as_bytes())
             .unwrap_or(reqwest::Method::GET);
 

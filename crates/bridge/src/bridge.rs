@@ -20,7 +20,7 @@ use yc_backend::electron_migration::{
 };
 use yc_backend::game::{
     detect_game_path_for_wine_runtime, detect_steam_game_path, detect_wine_app_data_path,
-    detect_wine_candidates, detect_wine_runtime, is_game_opened, run_game,
+    detect_wine_candidates, detect_wine_runtime, run_game,
     verify_game_in_wine_runtime, GameStatusMonitor,
 };
 use yc_backend::http_api::{HttpApiClient, StoredAuthSession};
@@ -480,16 +480,18 @@ impl BackendBridge {
         extra_args: &[String],
     ) -> Result<()> {
         let launcher_path = app_data_dir().join(launcher_file);
-        run_game(
+        let child = run_game(
             &launcher_path.to_string_lossy(),
             game_exe_path,
             wine_path,
             extra_args,
-        )
+        )?;
+        self.inner.game_monitor.track_child(child);
+        Ok(())
     }
 
     pub fn is_game_opened(&self) -> bool {
-        is_game_opened()
+        self.inner.game_monitor.is_open()
     }
 
     pub fn create_desktop_shortcut(&self, mod_id: &str, name: &str) -> Result<String> {

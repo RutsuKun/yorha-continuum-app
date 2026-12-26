@@ -41,18 +41,26 @@ pub struct StoredAuthSession {
 }
 
 pub fn with_fresh_release_url(raw_url: &str) -> String {
-    let should_bust = raw_url == MANIFESTS_URL
-        || Url::parse(raw_url)
+    let normalized = if let Some(rest) = raw_url.strip_prefix("http://releases.yasupa.de/") {
+        format!("https://releases.yasupa.de/{rest}")
+    } else if let Some(rest) = raw_url.strip_prefix("http://launcher-updates.yasupa.de/") {
+        format!("https://launcher-updates.yasupa.de/{rest}")
+    } else {
+        raw_url.to_string()
+    };
+
+    let should_bust = normalized == MANIFESTS_URL
+        || Url::parse(&normalized)
             .ok()
             .and_then(|u| u.host_str().map(|h| h.to_string()))
             .map(|h| h == "releases.yasupa.de" || h == "launcher-updates.yasupa.de")
             .unwrap_or(false);
 
     if !should_bust {
-        return raw_url.to_string();
+        return normalized;
     }
 
-    if let Ok(mut parsed) = Url::parse(raw_url) {
+    if let Ok(mut parsed) = Url::parse(&normalized) {
         let ts = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis())
@@ -65,7 +73,7 @@ pub fn with_fresh_release_url(raw_url: &str) -> String {
         parsed.query_pairs_mut().clear().extend_pairs(pairs).append_pair("_t", &ts.to_string());
         parsed.to_string()
     } else {
-        raw_url.to_string()
+        normalized
     }
 }
 
