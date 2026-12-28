@@ -49,6 +49,7 @@ pub struct MainScreenProps {
     pub version_text: String,
     pub toasts: Vec<MainToastItem>,
     pub has_open_overlay_menu: bool,
+    pub is_native_updater_blocking: bool,
 }
 
 #[derive(Clone, Debug, HotAction)]
@@ -58,6 +59,7 @@ pub enum MainScreenAction {
     DismissToast(u64),
     SetToastDragging(u64, bool),
     VersionClick,
+    FocusNativeUpdater,
 }
 
 pub struct MainScreen {
@@ -410,7 +412,15 @@ impl Render for MainScreen {
             });
         }
 
-        let (current_tab, current_sub, bg_state, current_manifest, toasts, has_open_overlay_menu) = {
+        let (
+            current_tab,
+            current_sub,
+            bg_state,
+            current_manifest,
+            toasts,
+            has_open_overlay_menu,
+            is_native_updater_blocking,
+        ) = {
             let state = self.state.read(cx);
             let current_tab = state.config.current_tab.clone();
             let current_sub = state.current_sub_tab.clone();
@@ -436,6 +446,7 @@ impl Render for MainScreen {
                 || state.show_mod_menu
                 || state.pvp.show_season_dropdown
                 || state.pvp.search_open;
+            let is_native_updater_blocking = state.is_native_updater_blocking(cx);
             (
                 current_tab,
                 current_sub,
@@ -443,6 +454,7 @@ impl Render for MainScreen {
                 manifest,
                 toasts,
                 has_open_overlay_menu,
+                is_native_updater_blocking,
             )
         };
 
@@ -509,6 +521,7 @@ impl Render for MainScreen {
             version_text: format!("v{}", profile.effective_version()),
             toasts,
             has_open_overlay_menu,
+            is_native_updater_blocking,
         };
 
         let se = self.state.clone();
@@ -547,6 +560,10 @@ impl Render for MainScreen {
             }
             MainScreenAction::VersionClick => {
                 let _ = view.update(cx, |this, cx| this.handle_version_click(cx));
+            }
+            MainScreenAction::FocusNativeUpdater => {
+                window.blur();
+                se.update(cx, |s, cx| s.focus_native_updater(cx));
             }
         });
 
@@ -695,6 +712,7 @@ pub fn render_main_screen_view(
     let cb_blur = on_action.clone();
     let cb_dismiss_left = on_action.clone();
     let cb_dismiss_right = on_action.clone();
+    let cb_focus_updater = on_action.clone();
 
     div()
         .size_full()
@@ -770,6 +788,30 @@ pub fn render_main_screen_view(
         })
         .when_some(modal_overlay, |el, modal| {
             el.child(deferred(modal).with_priority(20))
+        })
+        .when(props.is_native_updater_blocking, |el| {
+            el.child(
+                deferred(
+                    div()
+                        .id("native-updater-lock-overlay")
+                        .absolute()
+                        .inset_0()
+                        .bg(rgba(0x00000066))
+                        .occlude()
+                        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            cb_focus_updater.emit(MainScreenAction::FocusNativeUpdater, window, cx);
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(MouseButton::Right, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(MouseButton::Middle, |_, _, cx| {
+                            cx.stop_propagation();
+                        }),
+                )
+                .with_priority(40),
+            )
         })
         .when_some(status_badge, |el, badge| {
             el.child(deferred(badge).with_priority(40))

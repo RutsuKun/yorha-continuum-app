@@ -1447,6 +1447,34 @@ impl AppState {
         }
     }
 
+    /// Returns `true` while a native updater (Sparkle 2) has an active update
+    /// prompt/download/install so the main window should block user interaction.
+    pub fn is_native_updater_blocking(&self, cx: &gpui::App) -> bool {
+        self.uses_native_updater_ui(cx)
+            && matches!(
+                self.updater_status,
+                UpdateStatus::Available | UpdateStatus::Downloading | UpdateStatus::Downloaded
+            )
+    }
+
+    /// Brings the native updater's window (e.g. Sparkle 2) back to the front.
+    pub fn focus_native_updater(&mut self, cx: &mut Context<Self>) {
+        #[cfg(feature = "self-updater")]
+        {
+            if let Some(updater) = self.gpui_updater.clone() {
+                if updater.read(cx).is_driver_backed() {
+                    updater.update(cx, |u, cx| {
+                        u.download_and_install(cx);
+                    });
+                }
+            }
+        }
+        #[cfg(not(feature = "self-updater"))]
+        {
+            let _ = cx;
+        }
+    }
+
     fn push_up_to_date_toast(&mut self, cx: &mut Context<Self>) {
         let version = current_release_profile().effective_version();
         self.push_toast(
