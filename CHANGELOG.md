@@ -1,3 +1,8 @@
+## 3.0.4
+
+- **macOS only:** Automatically starts Steam in the background when launching the game with NotProton if Steam isn't already running, so you no longer need to open Steam manually first
+- **macOS only:** Added a notification while waiting for Steam to start before launching the game
+
 ## 3.0.3
 
 - Moved **Library** to the first position in the top navigation bar for quicker access to your installed mods
