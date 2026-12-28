@@ -85,6 +85,7 @@ upload Options:
   --file-id <id>               Override target file group ID from release-profiles.json
   --changelog <text>           Explicit changelog text (defaults to changelogs/en.md entry for version)
   --no-changelog               Skip posting a changelog entry
+  --force-changelog            Post changelog even if an entry for this version already exists on Nexus Mods
   --no-archive                 Do not archive the previous file version
   --update-mod-version         Also update the main mod page version (default: false)
 
@@ -850,6 +851,41 @@ async function handleInit(options, appVersion) {
   }
 }
 
+async function hasExistingChangelogForVersion(api, modUid, version) {
+  const targetVersion = version.trim();
+  const maxPages = 5;
+
+  for (let page = 1; page <= maxPages; page++) {
+    const query = page === 1 ? "" : `?page=${page}`;
+    const res = await api(`/mods/${modUid}/changelogs${query}`, { method: "GET" });
+    if (!res.ok) {
+      return { exists: false, checkFailed: true, status: res.status };
+    }
+
+    const payload = await res.json();
+    const items = Array.isArray(payload?.data) ? payload.data : [];
+    const found = items.some(
+      (item) =>
+        String(item?.version ?? "").trim() === targetVersion &&
+        Array.isArray(item?.entries) &&
+        item.entries.length > 0
+    );
+    if (found) {
+      return { exists: true, checkFailed: false };
+    }
+
+    const meta = payload?.meta;
+    if (!meta || typeof meta.total_count !== "number" || typeof meta.page_size !== "number") {
+      break;
+    }
+    if (page * meta.page_size >= meta.total_count || items.length === 0) {
+      break;
+    }
+  }
+
+  return { exists: false, checkFailed: false };
+}
+
 async function resolveChangelogText(options, version) {
   if (options["no-changelog"]) {
     return null;
@@ -929,7 +965,14 @@ async function handleUpload(options, appVersion) {
           artifactType,
           artifactPath,
           body: requestBody,
-          changelog: changelog ? { endpoint: `${NEXUS_V3_API_BASE}/mods/${modUid}/changelogs`, version, changelog } : null,
+          changelog: changelog
+            ? {
+                endpoint: `${NEXUS_V3_API_BASE}/mods/${modUid}/changelogs`,
+                version,
+                skipIfExists: !options["force-changelog"],
+                changelog,
+              }
+            : null,
         },
         null,
         2
@@ -961,22 +1004,42 @@ async function handleUpload(options, appVersion) {
   console.log("[Nexus CI] Created file version:", JSON.stringify(versionResult.data, null, 2));
 
   if (changelog && modUid) {
-    console.log(`[Nexus CI] Posting changelog for v${version}...`);
-    const changelogRes = await api(`/mods/${modUid}/changelogs`, {
-      method: "POST",
-      body: JSON.stringify({
-        version,
-        changelog,
-      }),
-    });
+    const forceChangelog = Boolean(options["force-changelog"]);
+    let shouldPostChangelog = true;
 
-    if (!changelogRes.ok) {
-      throw new Error(
-        `File uploaded, but failed to post changelog: ${changelogRes.status} - ${await changelogRes.text()}`
-      );
+    if (!forceChangelog) {
+      const check = await hasExistingChangelogForVersion(api, modUid, version);
+      if (check.exists) {
+        console.log(
+          `[Nexus CI] Skipping changelog: an entry for v${version} already exists on Nexus Mods (pass --force-changelog to append anyway).`
+        );
+        shouldPostChangelog = false;
+      } else if (check.checkFailed) {
+        console.warn(
+          `[Nexus CI] Skipping changelog: could not verify existing changelogs (HTTP ${check.status}) to avoid duplicates (pass --force-changelog to post anyway).`
+        );
+        shouldPostChangelog = false;
+      }
     }
 
-    console.log("[Nexus CI] Changelog posted successfully.");
+    if (shouldPostChangelog) {
+      console.log(`[Nexus CI] Posting changelog for v${version}...`);
+      const changelogRes = await api(`/mods/${modUid}/changelogs`, {
+        method: "POST",
+        body: JSON.stringify({
+          version,
+          changelog,
+        }),
+      });
+
+      if (!changelogRes.ok) {
+        throw new Error(
+          `File uploaded, but failed to post changelog: ${changelogRes.status} - ${await changelogRes.text()}`
+        );
+      }
+
+      console.log("[Nexus CI] Changelog posted successfully.");
+    }
   }
 
   console.log(`[Nexus CI] Successfully uploaded ${name} (${platform}) to Nexus Mods.`);
