@@ -249,8 +249,7 @@ pub fn render_library_view(
 
     let mut grid = div().w_full().grid().grid_cols(2).gap(px(18.0));
 
-    for installed in &props.installed_mods {
-        let manifest = find_catalog_mod(&props.catalog_mods, &installed.id);
+    for (installed, manifest) in ordered_library_mods(&props.installed_mods, &props.catalog_mods) {
         let cover_img = match manifest {
             Some(m) => slots.try_take(&m.cover_slot),
             None => None,
@@ -264,6 +263,29 @@ pub fn render_library_view(
     }
 
     page.child(grid).into_any_element()
+}
+
+fn ordered_library_mods<'a>(
+    installed_mods: &'a [LibraryInstalledMod],
+    catalog_mods: &'a [LibraryCatalogMod],
+) -> Vec<(&'a LibraryInstalledMod, Option<&'a LibraryCatalogMod>)> {
+    let mut ordered = Vec::with_capacity(installed_mods.len());
+
+    for catalog_mod in catalog_mods {
+        for installed in installed_mods {
+            if installed.id == catalog_mod.id {
+                ordered.push((installed, Some(catalog_mod)));
+            }
+        }
+    }
+
+    for installed in installed_mods {
+        if find_catalog_mod(catalog_mods, &installed.id).is_none() {
+            ordered.push((installed, None));
+        }
+    }
+
+    ordered
 }
 
 fn find_catalog_mod<'a>(
@@ -553,4 +575,54 @@ fn render_library_fallback_icon() -> AnyElement {
         .size(px(42.0))
         .text_color(theme::nier_dark())
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn installed(id: &str) -> LibraryInstalledMod {
+        LibraryInstalledMod {
+            id: id.to_string(),
+            version: "1.0.0".to_string(),
+            variation: None,
+        }
+    }
+
+    fn catalog(id: &str) -> LibraryCatalogMod {
+        LibraryCatalogMod {
+            id: id.to_string(),
+            name: id.to_string(),
+            description: String::new(),
+            hidden: false,
+            is_nams: false,
+            variations: Vec::new(),
+            cover_slot: format!("lib-cover-{id}"),
+            cover_state: LibraryCoverState::None,
+        }
+    }
+
+    #[test]
+    fn orders_installed_mods_by_manifest_catalog_order() {
+        let installed_mods = vec![
+            installed("mod-c"),
+            installed("missing-1"),
+            installed("mod-a"),
+            installed("missing-2"),
+            installed("mod-b"),
+        ];
+        let catalog_mods = vec![
+            catalog("mod-a"),
+            catalog("mod-uninstalled"),
+            catalog("mod-b"),
+            catalog("mod-c"),
+        ];
+
+        let ordered = ordered_library_mods(&installed_mods, &catalog_mods);
+        let ids: Vec<&str> = ordered.iter().map(|(inst, _)| inst.id.as_str()).collect();
+        let has_manifest: Vec<bool> = ordered.iter().map(|(_, m)| m.is_some()).collect();
+
+        assert_eq!(ids, vec!["mod-a", "mod-b", "mod-c", "missing-1", "missing-2"]);
+        assert_eq!(has_manifest, vec![true, true, true, false, false]);
+    }
 }

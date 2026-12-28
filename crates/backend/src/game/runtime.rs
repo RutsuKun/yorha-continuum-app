@@ -29,7 +29,7 @@ fn non_empty_str<'a>(value: Option<&'a str>) -> Option<&'a str> {
 
 /// Lexically resolves `.` and `..` without following symlinks (preserving names like `wine64`).
 fn resolve_path_lexically(path: &Path) -> PathBuf {
-    let abs = if path.is_absolute() {
+    let abs = if path.is_absolute() || path.has_root() {
         path.to_path_buf()
     } else if let Ok(cwd) = std::env::current_dir() {
         cwd.join(path)
@@ -618,18 +618,25 @@ pub fn verify_game_in_wine_runtime(
     game_exe_path: Option<&str>,
     wine_path: Option<&str>,
 ) -> WineVerificationResult {
-    let Some(game) = non_empty_str(game_exe_path) else {
-        return WineVerificationResult {
-            valid: true,
-            error: None,
-        };
-    };
     if cfg!(target_os = "windows") {
         return WineVerificationResult {
             valid: true,
             error: None,
         };
     }
+    verify_game_in_wine_runtime_inner(game_exe_path, wine_path)
+}
+
+fn verify_game_in_wine_runtime_inner(
+    game_exe_path: Option<&str>,
+    wine_path: Option<&str>,
+) -> WineVerificationResult {
+    let Some(game) = non_empty_str(game_exe_path) else {
+        return WineVerificationResult {
+            valid: true,
+            error: None,
+        };
+    };
     let Some(wp) = non_empty_str(wine_path) else {
         return WineVerificationResult {
             valid: false,
@@ -1000,15 +1007,15 @@ mod tests {
         let crossover_wine = "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine";
         let not_proton = "/Users/test/Library/Application Support/Steam/compatibilitytools.d/NotProton/run";
 
-        assert!(verify_game_in_wine_runtime(Some(crossover_game), Some(crossover_wine)).valid);
-        assert!(!verify_game_in_wine_runtime(Some(crossover_game), Some(not_proton)).valid);
+        assert!(verify_game_in_wine_runtime_inner(Some(crossover_game), Some(crossover_wine)).valid);
+        assert!(!verify_game_in_wine_runtime_inner(Some(crossover_game), Some(not_proton)).valid);
 
-        assert!(verify_game_in_wine_runtime(Some(steam_game), Some(not_proton)).valid);
-        assert!(!verify_game_in_wine_runtime(Some(steam_game), Some(crossover_wine)).valid);
+        assert!(verify_game_in_wine_runtime_inner(Some(steam_game), Some(not_proton)).valid);
+        assert!(!verify_game_in_wine_runtime_inner(Some(steam_game), Some(crossover_wine)).valid);
 
         // Empty game path should be treated as unset (valid)
-        assert!(verify_game_in_wine_runtime(Some(""), Some(crossover_wine)).valid);
-        assert!(verify_game_in_wine_runtime(None, Some(crossover_wine)).valid);
+        assert!(verify_game_in_wine_runtime_inner(Some(""), Some(crossover_wine)).valid);
+        assert!(verify_game_in_wine_runtime_inner(None, Some(crossover_wine)).valid);
     }
 
     #[test]

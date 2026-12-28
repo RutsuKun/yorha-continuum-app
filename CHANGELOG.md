@@ -1,3 +1,9 @@
+## 3.0.1
+
+- Moved **Library** to the first position in the top navigation bar for quicker access to your installed mods
+- Matched the mod order in **Library** to the catalog order shown in **Browse mods**
+- Updated the back button on mod pages to return you to the view you came from (**Library** or **Browse mods**)
+
 ## 3.0.0
 
 - Complete rewrite of the app in **Rust** — faster startup, lower memory usage, and a smoother, more responsive interface

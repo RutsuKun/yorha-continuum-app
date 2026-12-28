@@ -1,7 +1,7 @@
 {
   "name": "yorha-continuum",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.0.1",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "description": "YoRHa: Continuum (GPUI Rust Launcher)",
@@ -11,6 +11,7 @@
     "dev:stable": "node -e \"const { spawnSync } = require('child_process'); process.exit(spawnSync('cargo', ['run', ...process.argv.slice(1)], { stdio: 'inherit', shell: true, env: { ...process.env, APP_RELEASE_CHANNEL: 'stable' } }).status ?? 1)\"",
     "dev:hot": "cargo run --features hot-ui",
     "build": "cargo build --release",
+    "test": "cargo test --workspace",
     "release": "node scripts/release.mjs",
     "release:stable": "node scripts/release.mjs stable",
     "release:beta": "node scripts/release.mjs beta",

@@ -175,13 +175,7 @@ pub fn render_top_navigation(
         }
         TopNavAction::BackFromMod => {
             se.update(cx, |s, cx| {
-                let target = if !s.config.installed.mods.is_empty() {
-                    "library"
-                } else {
-                    "browse"
-                };
-                s.set_current_tab(target.to_string(), cx);
-                s.set_current_sub_tab("mod", cx);
+                s.navigate_back_from_mod(cx);
             });
         }
         TopNavAction::Hover(id, is_hovered) => {
@@ -395,16 +389,6 @@ pub fn render_top_navigation_view(
             ));
         } else {
             nav_items = nav_items.child(nav_btn(
-                "nav-browse",
-                "icons/layout-grid.svg",
-                t.nav_browse,
-                props.current_tab == "browse",
-                is_hovered_id(&props.hovered_id, "nav-browse"),
-                nav_fg,
-                TopNavAction::SetTab("browse".to_string()),
-                on_action.clone(),
-            ));
-            nav_items = nav_items.child(nav_btn(
                 "nav-library",
                 "icons/books.svg",
                 t.nav_library,
@@ -412,6 +396,16 @@ pub fn render_top_navigation_view(
                 is_hovered_id(&props.hovered_id, "nav-library"),
                 nav_fg,
                 TopNavAction::SetTab("library".to_string()),
+                on_action.clone(),
+            ));
+            nav_items = nav_items.child(nav_btn(
+                "nav-browse",
+                "icons/layout-grid.svg",
+                t.nav_browse,
+                props.current_tab == "browse",
+                is_hovered_id(&props.hovered_id, "nav-browse"),
+                nav_fg,
+                TopNavAction::SetTab("browse".to_string()),
                 on_action.clone(),
             ));
         }

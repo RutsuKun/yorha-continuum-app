@@ -113,6 +113,7 @@ pub struct AppState {
     pub catalog: ManifestCatalog,
     pub manifests_state: ManifestsLoadState,
     pub current_sub_tab: String,
+    pub previous_non_mod_tab: Option<String>,
     pub app_data_path: String,
     pub environment_info: EnvironmentInfo,
 
@@ -213,6 +214,7 @@ impl AppState {
             },
             manifests_state: ManifestsLoadState::Loading,
             current_sub_tab: "mod".to_string(),
+            previous_non_mod_tab: None,
             app_data_path,
             environment_info,
             wine_runtime: WineRuntimeInfo::default(),
@@ -909,15 +911,23 @@ impl AppState {
     }
 
     pub fn set_current_tab(&mut self, tab: String, cx: &mut Context<Self>) {
-        if is_nexus_mods_build()
+        let next_tab = if is_nexus_mods_build()
             && tab != "mod-nao-pvp"
             && tab != "settings"
             && tab != "troubleshooting"
         {
-            self.config.current_tab = "mod-nao-pvp".to_string();
+            "mod-nao-pvp".to_string()
         } else {
-            self.config.current_tab = tab;
+            tab
+        };
+
+        if next_tab.starts_with("mod-") && !self.config.current_tab.starts_with("mod-") {
+            self.previous_non_mod_tab = Some(self.config.current_tab.clone());
+        } else if !next_tab.starts_with("mod-") {
+            self.previous_non_mod_tab = None;
         }
+
+        self.config.current_tab = next_tab;
         self.current_sub_tab = "mod".to_string();
         self.show_account_menu = false;
         self.show_language_menu = false;
@@ -930,6 +940,14 @@ impl AppState {
             self.refresh_troubleshooting(cx);
         }
         cx.notify();
+    }
+
+    pub fn navigate_back_from_mod(&mut self, cx: &mut Context<Self>) {
+        let target = resolve_back_from_mod_target(
+            self.previous_non_mod_tab.as_deref(),
+            !self.config.installed.mods.is_empty(),
+        );
+        self.set_current_tab(target, cx);
     }
 
     pub fn set_current_sub_tab(&mut self, sub_tab: &str, cx: &mut Context<Self>) {
@@ -2089,6 +2107,22 @@ impl AppState {
     }
 }
 
+fn resolve_back_from_mod_target(
+    previous_non_mod_tab: Option<&str>,
+    has_installed_mods: bool,
+) -> String {
+    previous_non_mod_tab
+        .filter(|tab| !tab.is_empty() && !tab.starts_with("mod-"))
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            if has_installed_mods {
+                "library".to_string()
+            } else {
+                "browse".to_string()
+            }
+        })
+}
+
 fn upgrade_remote_http_to_https(url: &str) -> String {
     if let Some(rest) = url.strip_prefix("http://") {
         if !rest.starts_with("localhost") && !rest.starts_with("127.0.0.1") {
@@ -2096,4 +2130,23 @@ fn upgrade_remote_http_to_https(url: &str) -> String {
         }
     }
     url.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn back_from_mod_returns_to_previous_view() {
+        assert_eq!(resolve_back_from_mod_target(Some("library"), false), "library");
+        assert_eq!(resolve_back_from_mod_target(Some("browse"), true), "browse");
+        assert_eq!(resolve_back_from_mod_target(Some("settings"), true), "settings");
+    }
+
+    #[test]
+    fn back_from_mod_falls_back_when_no_previous_view() {
+        assert_eq!(resolve_back_from_mod_target(None, true), "library");
+        assert_eq!(resolve_back_from_mod_target(None, false), "browse");
+        assert_eq!(resolve_back_from_mod_target(Some("mod-other"), true), "library");
+    }
 }
