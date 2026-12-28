@@ -1,0 +1,59 @@
+## 3.0.4
+
+- **Nur macOS:** Startet Steam automatisch im Hintergrund, wenn das Spiel mit NotProton gestartet wird und Steam noch nicht läuft, sodass Steam nicht mehr manuell vorher geöffnet werden muss
+- **Nur macOS:** Eine Benachrichtigung beim Warten auf den Start von Steam vor dem Spielstart hinzugefügt
+
+## 3.0.3
+
+- **Bibliothek** an die erste Position der oberen Navigationsleiste verschoben für schnelleren Zugriff auf installierte Mods
+- Die Mod-Reihenfolge in der **Bibliothek** an die Katalogreihenfolge unter **Mods durchsuchen** angeglichen
+- Den Zurück-Button auf Mod-Seiten angepasst, sodass zur vorherigen Ansicht (**Bibliothek** oder **Mods durchsuchen**) zurückgekehrt wird
+- Ein Problem behoben, bei dem der Standard-App-Hintergrund nach einem Update verschwinden konnte, und die Zuverlässigkeit des Bild-Caches verbessert
+
+## 3.0.0
+
+- Vollständige Neuprogrammierung der App in **Rust** — schnellerer Start, geringerer Speicherverbrauch und eine flüssigere, reaktionsschnellere Oberfläche
+- Nahtlose In-Place-Updates ohne Installer-Popups nach dem Upgrade auf 3.0.0
+- Neuen Tab **Fehlerbehebung** mit automatischer Diagnose, schnellem Ordnerzugriff und teilbaren Berichten hinzugefügt
+
+## 2.3.9
+
+- Allgemeine Stabilitätsverbesserungen und Fehlerbehebungen
+
+## 2.3.8
+
+- Option „Mit Discord anmelden“ im Kontomenü für die direkte Discord-Anmeldung hinzugefügt
+- Symbole und Beschriftungen im Kontomenü aktualisiert, inklusive Benutzername als Fallback, wenn kein Discord-Anzeigename gesetzt ist
+
+## 2.3.7
+
+- Unterstützung für das neue Moderator-Rollenabzeichen und Spieler-Tag in der Navigationsleiste, im Profil-Modal, in der PvP-Bestenliste und in den In-Game-Spielerinfos hinzugefügt
+- Rollenabzeichen und Avatar-Indikatoren in der PvP-Bestenliste angezeigt
+- Discord-Konto- und Rollensynchronisierung mit Echtzeit-Updates bei Änderungen des Discord-Status verbessert
+
+## 2.3.6
+
+- Neuen Bereich Rangliste mit Bestenliste, Matches und Statistiken inklusive Spielersuche, Filterung und Seitennummerierung hinzugefügt
+- Profilverwaltungs-Modal mit Discord-Profilsynchronisierung und verbesserten Benachrichtigungen neu gestaltet
+- Modal-Header, Schließen-Buttons und interaktives Styling in der gesamten App für bessere Bedienbarkeit aktualisiert
+
+## 2.3.5
+
+- Controller- und Tastaturnavigation mit flüssigerem Wechsel zwischen Maus und Gamepad verbessert
+- Fokushervorhebungen und Kartenrahmen auf den Seiten Durchsuchen und Bibliothek für klarere Auswahl verfeinert
+- Oberflächendesign und Layout in Menüs, Modals und Mod-Verwaltungsansichten für bessere Konsistenz und Lesbarkeit aktualisiert
+- Allgemeine Stabilitätsverbesserungen und Fehlerbehebungen
+
+## 2.3.4
+
+- Visuelle Themes und eigene Symbole für die Beta- und Development-Release-Kanäle hinzugefügt
+- Kompatibilität und Erkennung für Wine- und Proton-Laufzeitumgebungen verbessert
+- Allgemeine Stabilitätsverbesserungen und Fehlerbehebungen
+
+## 2.3.3
+
+- Verschiedene kleinere Fehlerbehebungen
+
+## 2.3.2
+
+- Verschiedene kleinere Fehlerbehebungen

@@ -71,6 +71,7 @@ pub enum SettingsAction {
     ToggleRunAllMods,
     DecrementInstances,
     IncrementInstances,
+    OpenChangelog,
     CheckUpdates,
 }
 
@@ -325,6 +326,9 @@ pub fn render_settings(
                 s.save_config();
                 cx.notify();
             });
+        }
+        SettingsAction::OpenChangelog => {
+            se.update(cx, |s, cx| s.open_changelog_modal(false, cx));
         }
         SettingsAction::CheckUpdates => {
             se.update(cx, |s, cx| s.trigger_update_check(false, cx));
@@ -709,18 +713,32 @@ pub fn render_settings_view(
         .child(env_tile(&props.platform_icon, t.settings_platform, &props.platform_slug))
         .child(env_tile("icons/git-merge.svg", t.settings_version, &props.app_version));
 
-    sections = sections.child(ui::section_card_with_action(
-        t.settings_app,
-        "icons/app-window.svg",
-        "",
-        settings_action_button(
+    let app_actions = div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(settings_action_button(
+            "settings-changelog",
+            "icons/book.svg",
+            t.settings_changelog,
+            false,
+            SettingsAction::OpenChangelog,
+            on_action.clone(),
+        ))
+        .child(settings_action_button(
             "settings-check-updates",
             "icons/refresh.svg",
             t.settings_check_updates,
             false,
             SettingsAction::CheckUpdates,
             on_action.clone(),
-        ),
+        ));
+
+    sections = sections.child(ui::section_card_with_action(
+        t.settings_app,
+        "icons/app-window.svg",
+        "",
+        app_actions.into_any_element(),
         app_grid.into_any_element(),
     ));
 

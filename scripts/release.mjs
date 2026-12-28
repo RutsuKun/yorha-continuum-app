@@ -258,22 +258,47 @@ function markdownToHtml(markdown) {
   return htmlParts.join("\n");
 }
 
+const SPARKLE_CHANGELOG_LOCALES = [
+  { file: "en.md", xmlLang: "en" },
+  { file: "pl.md", xmlLang: "pl" },
+  { file: "de.md", xmlLang: "de" },
+  { file: "th.md", xmlLang: "th" },
+  { file: "zh-CN.md", xmlLang: "zh-Hans" },
+  { file: "ja.md", xmlLang: "ja" },
+];
+
+function loadLocalizedFullChangelogs() {
+  const entries = [];
+  for (const { file, xmlLang } of SPARKLE_CHANGELOG_LOCALES) {
+    const filePath = resolveExistingPath(path.join("changelogs", file));
+    if (!filePath) continue;
+    const raw = fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n").trim();
+    if (raw) {
+      entries.push({ xmlLang, markdown: raw });
+    }
+  }
+  return entries;
+}
+
 function loadChangelog(version) {
-  const changelogPath = resolveExistingPath("CHANGELOG.md");
+  const localizedFullMarkdown = loadLocalizedFullChangelogs();
+  const changelogPath =
+    resolveExistingPath("changelogs/en.md") || resolveExistingPath("CHANGELOG.md");
   if (!changelogPath) {
-    console.warn("Warning: CHANGELOG.md not found (continuing with empty release notes).");
-    return { markdown: "", html: "" };
+    console.warn("Warning: changelogs/en.md not found (continuing with empty release notes).");
+    return { markdown: "", html: "", fullMarkdown: "", localizedFullMarkdown };
   }
   const text = fs.readFileSync(changelogPath, "utf8");
+  const fullMarkdown = text.replace(/\r\n/g, "\n").trim();
   const markdown = extractChangelogForVersion(text, version);
   if (!markdown) {
     console.warn(
       `Warning: No changelog entry found for v${version} in ${changelogPath} (continuing with empty release notes).`,
     );
-    return { markdown: "", html: "" };
+    return { markdown: "", html: "", fullMarkdown, localizedFullMarkdown };
   }
   console.log(`Loaded release notes for v${version} from ${changelogPath}`);
-  return { markdown, html: markdownToHtml(markdown) };
+  return { markdown, html: markdownToHtml(markdown), fullMarkdown, localizedFullMarkdown };
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -876,11 +901,17 @@ async function ensureSparkleVendor() {
   return { vendorDir, frameworkDir, generateAppcast, generateKeys };
 }
 
-function updateAppcastXml(xmlContent, version, changelogMarkdown) {
+function updateAppcastXml(xmlContent, version, changelogNotes) {
   const itemMatches = [...xmlContent.matchAll(/<item>[\s\S]*?<\/item>/g)];
   const totalItems = itemMatches.length;
   const cleanVersion = version.trim().replace(/^v/, "");
   const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const localizedEntries = Array.isArray(changelogNotes)
+    ? changelogNotes.filter((e) => e && e.markdown)
+    : typeof changelogNotes === "string" && changelogNotes.trim()
+      ? [{ xmlLang: null, markdown: changelogNotes }]
+      : [];
 
   return xmlContent.replace(/<item>([\s\S]*?)<\/item>/g, (_, itemInner) => {
     let updated = itemInner
@@ -904,13 +935,16 @@ function updateAppcastXml(xmlContent, version, changelogMarkdown) {
       new RegExp(`<title>[^<]*\\b${escapedVersion}\\b[^<]*<\\/title>`, "i").test(updated);
 
     let tags = "            <sparkle:criticalUpdate>true</sparkle:criticalUpdate>\n";
-    if (isCurrentVersion && changelogMarkdown) {
-      const cdata = `<![CDATA[${changelogMarkdown.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`;
-      tags += `            <description sparkle:format="markdown">${cdata}</description>\n`;
+    if (isCurrentVersion && localizedEntries.length > 0) {
+      for (const entry of localizedEntries) {
+        const cdata = `<![CDATA[${entry.markdown.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`;
+        const langAttr = entry.xmlLang ? ` xml:lang="${entry.xmlLang}"` : "";
+        tags += `            <description sparkle:format="markdown"${langAttr}>${cdata}</description>\n`;
+      }
     }
 
     if (/<enclosure/i.test(updated)) {
-      updated = updated.replace(/([ \t]*<enclosure)/i, `${tags}$1`);
+      updated = updated.replace(/([ \t]*<enclosure)/i, (_, prefix) => `${tags}${prefix}`);
     } else {
       updated = `${updated.trimEnd()}\n${tags}        `;
     }
@@ -1966,7 +2000,11 @@ ${sparklePlist}
             }
           }
           const rawXml = await fsp.readFile(generatedPath, "utf8");
-          const updatedXml = updateAppcastXml(rawXml, version, changelog.markdown);
+          const sparkleNotes =
+            changelog.localizedFullMarkdown?.length > 0
+              ? changelog.localizedFullMarkdown
+              : changelog.fullMarkdown || changelog.markdown;
+          const updatedXml = updateAppcastXml(rawXml, version, sparkleNotes);
           const finalAppcastPath = path.join(outDir, appcastName);
           await fsp.writeFile(finalAppcastPath, updatedXml, "utf8");
           console.log(`[Sparkle] Generated ${finalAppcastPath}`);

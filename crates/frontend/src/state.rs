@@ -160,6 +160,10 @@ pub struct AppState {
     pub profile_name_focus: FocusHandle,
     pub is_saving_profile: bool,
     pub active_info_modal: Option<(Option<&'static str>, String, String)>,
+    pub show_changelog_modal: bool,
+    pub changelog_loading: bool,
+    pub changelog_markdown: Option<String>,
+    pub changelog_error: Option<String>,
 
     // PvP Ranked state
     pub pvp: PvpState,
@@ -170,6 +174,7 @@ pub struct AppState {
     // Updater state
     pub updater_status: UpdateStatus,
     pub updater_info: Option<UpdateInfo>,
+    pub localized_update_notes: Option<(String, String, String)>,
     pub updater_progress: UpdateProgress,
     pub updater_error: Option<String>,
     manual_update_check: bool,
@@ -252,6 +257,10 @@ impl AppState {
             profile_name_focus: cx.focus_handle(),
             is_saving_profile: false,
             active_info_modal: None,
+            show_changelog_modal: false,
+            changelog_loading: false,
+            changelog_markdown: None,
+            changelog_error: None,
             pvp: PvpState {
                 leaderboard_page: 1,
                 matches_page: 1,
@@ -263,6 +272,7 @@ impl AppState {
             pvp_matches_scroll: ScrollHandle::new(),
             updater_status: UpdateStatus::Checking,
             updater_info: None,
+            localized_update_notes: None,
             updater_progress: UpdateProgress::default(),
             updater_error: None,
             manual_update_check: false,
@@ -308,6 +318,7 @@ impl AppState {
                             store_name: None,
                         });
                         this.updater_status = UpdateStatus::Available;
+                        this.refresh_localized_update_notes(cx);
                     }
                     gpui_updater::UpdateStatus::Downloading { downloaded, total } => {
                         this.updater_status = UpdateStatus::Downloading;
@@ -366,6 +377,11 @@ impl AppState {
                     Ok(init) => {
                         state.config = init.config;
                         crate::i18n::set_preference(&state.config.language);
+                        let sync_bridge = state.bridge.clone();
+                        let sync_lang = state.config.language.clone();
+                        state.bridge.spawn(async move {
+                            sync_bridge.sync_macos_app_language(&sync_lang);
+                        });
                         state.config_loaded = true;
                         state.wine_candidates = init.wine_candidates;
                         state.refresh_wine_info();
@@ -532,7 +548,11 @@ impl AppState {
                             self.push_up_to_date_toast(cx);
                         }
                     }
-                    UpdateStatus::Available | UpdateStatus::Error | UpdateStatus::Exit => {
+                    UpdateStatus::Available => {
+                        self.manual_update_check = false;
+                        self.refresh_localized_update_notes(cx);
+                    }
+                    UpdateStatus::Error | UpdateStatus::Exit => {
                         self.manual_update_check = false;
                     }
                     _ => {}
@@ -743,6 +763,14 @@ impl AppState {
         };
         self.config.language = normalized;
         crate::i18n::set_preference(&self.config.language);
+        self.changelog_markdown = None;
+        self.changelog_error = None;
+        let sync_bridge = self.bridge.clone();
+        let sync_lang = self.config.language.clone();
+        self.bridge.spawn(async move {
+            sync_bridge.sync_macos_app_language(&sync_lang);
+        });
+        self.refresh_localized_update_notes(cx);
         self.show_language_menu = false;
         self.save_config();
         let toast = crate::i18n::tr().settings_language_updated.to_string();
@@ -1493,6 +1521,95 @@ impl AppState {
             ),
             cx,
         );
+    }
+
+    pub fn refresh_localized_update_notes(&mut self, cx: &mut Context<Self>) {
+        if self.updater_status != UpdateStatus::Available || is_nexus_mods_build() {
+            return;
+        }
+        let Some(info) = self.updater_info.as_ref() else {
+            return;
+        };
+        let version = info.version.trim().to_string();
+        if version.is_empty() {
+            return;
+        }
+        let locale = crate::i18n::current_locale().code().to_string();
+        if locale == "en"
+            && info
+                .notes
+                .as_deref()
+                .is_some_and(|n| !n.trim().is_empty())
+        {
+            self.localized_update_notes = None;
+            return;
+        }
+        if let Some((cached_ver, cached_locale, _)) = &self.localized_update_notes {
+            if cached_ver == &version && cached_locale == &locale {
+                return;
+            }
+        }
+
+        let bridge = self.bridge.clone();
+        let req_ver = version.clone();
+        let req_locale = locale.clone();
+        let (tx, rx) = futures::channel::oneshot::channel();
+        self.bridge.spawn(async move {
+            let notes = bridge.fetch_version_release_notes(&req_ver, &req_locale).await;
+            let _ = tx.send(notes);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(Some(notes)) = rx.await {
+                let _ = this.update(cx, |s, cx| {
+                    s.localized_update_notes = Some((version, locale, notes));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn open_changelog_modal(&mut self, force_refresh: bool, cx: &mut Context<Self>) {
+        self.show_changelog_modal = true;
+        if !force_refresh && self.changelog_markdown.is_some() {
+            cx.notify();
+            return;
+        }
+        if self.changelog_loading {
+            cx.notify();
+            return;
+        }
+        self.changelog_loading = true;
+        self.changelog_error = None;
+        cx.notify();
+
+        let bridge = self.bridge.clone();
+        let locale = crate::i18n::current_locale().code().to_string();
+        let (tx, rx) = futures::channel::oneshot::channel();
+        self.bridge.spawn(async move {
+            let res = bridge.fetch_changelog(&locale).await;
+            let _ = tx.send(res);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(res) = rx.await {
+                let _ = this.update(cx, |s, cx| {
+                    s.changelog_loading = false;
+                    match res {
+                        Ok(md) => {
+                            s.changelog_markdown = Some(md);
+                            s.changelog_error = None;
+                        }
+                        Err(err) => {
+                            s.changelog_error = Some(err);
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn trigger_update_check(&mut self, background: bool, cx: &mut Context<Self>) {

@@ -61,6 +61,11 @@ pub enum ActiveModal {
         title: String,
         markdown_body: String,
     },
+    Changelog {
+        loading: bool,
+        markdown_body: Option<String>,
+        error: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, HotValue)]
@@ -81,6 +86,8 @@ pub enum ModalAction {
     CloseProfileModal,
     SaveProfile,
     CloseInfoModal,
+    CloseChangelogModal,
+    RefreshChangelog,
     HoverBtn(String, bool),
 }
 
@@ -328,6 +335,12 @@ pub fn render_modals(
                 is_saving: state.is_saving_profile,
                 has_changes,
             })
+        } else if state.show_changelog_modal {
+            ActiveModal::Changelog {
+                loading: state.changelog_loading,
+                markdown_body: state.changelog_markdown.clone(),
+                error: state.changelog_error.clone(),
+            }
         } else if let Some((icon_path, title, content)) = &state.active_info_modal {
             ActiveModal::Info {
                 icon_path: icon_path.unwrap_or("icons/info-circle.svg").to_string(),
@@ -343,7 +356,9 @@ pub fn render_modals(
             ActiveModal::None
             | ActiveModal::Initialization { .. }
             | ActiveModal::LegacyElectron { .. } => false,
-            ActiveModal::WineSelect { .. } | ActiveModal::Info { .. } => true,
+            ActiveModal::WineSelect { .. }
+            | ActiveModal::Info { .. }
+            | ActiveModal::Changelog { .. } => true,
             ActiveModal::Profile(prof) => !prof.is_saving,
         };
         (
@@ -434,6 +449,19 @@ pub fn render_modals(
                 s.active_info_modal = None;
                 s.hovered_mod_btn_id = None;
                 cx.notify();
+            });
+        }
+        ModalAction::CloseChangelogModal => {
+            se.update(cx, |s, cx| {
+                s.show_changelog_modal = false;
+                s.hovered_mod_btn_id = None;
+                cx.notify();
+            });
+        }
+        ModalAction::RefreshChangelog => {
+            se.update(cx, |s, cx| {
+                s.hovered_mod_btn_id = None;
+                s.open_changelog_modal(true, cx);
             });
         }
         ModalAction::HoverBtn(id, is_hovered) => {
@@ -1107,6 +1135,103 @@ pub fn render_modals_view(
             )
             .into_any_element()
         }
+        ActiveModal::Changelog {
+            loading,
+            markdown_body,
+            error,
+        } => {
+            let t = i18n::tr();
+            let body: AnyElement = if *loading {
+                div()
+                    .w_full()
+                    .py_12()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .text_sm()
+                    .text_color(rgba(0x4e4b42cc))
+                    .child(
+                        svg()
+                            .path("icons/spinner.svg")
+                            .size(px(18.0))
+                            .text_color(theme::nier_dark()),
+                    )
+                    .child(t.changelog_loading)
+                    .into_any_element()
+            } else if let Some(err) = error {
+                div()
+                    .w_full()
+                    .py_8()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgba(0xa63a3aff))
+                            .child(err.clone()),
+                    )
+                    .child(modal_button(
+                        "changelog-retry-btn",
+                        Some("icons/refresh.svg"),
+                        t.changelog_retry,
+                        false,
+                        false,
+                        is_hovered(&props.hovered_btn, "changelog-retry-btn"),
+                        ModalAction::RefreshChangelog,
+                        on_action.clone(),
+                    ))
+                    .into_any_element()
+            } else if let Some(md) = markdown_body.as_deref().filter(|s| !s.trim().is_empty()) {
+                div()
+                    .w_full()
+                    .text_sm()
+                    .text_color(theme::nier_dark())
+                    .child(ui::render_markdown(md.to_string()))
+                    .into_any_element()
+            } else {
+                div()
+                    .w_full()
+                    .py_8()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_sm()
+                    .text_color(rgba(0x4e4b42cc))
+                    .child(t.changelog_empty)
+                    .into_any_element()
+            };
+
+            let footer = div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(modal_button(
+                    "changelog-modal-close",
+                    None,
+                    t.modal_close,
+                    true,
+                    false,
+                    is_hovered(&props.hovered_btn, "changelog-modal-close"),
+                    ModalAction::CloseChangelogModal,
+                    on_action.clone(),
+                ))
+                .into_any_element();
+
+            hot_large_modal_shell(
+                Some("icons/book.svg"),
+                t.settings_changelog,
+                body,
+                Some(footer),
+                ModalAction::CloseChangelogModal,
+                props.close_on_backdrop_click,
+                on_action,
+            )
+            .into_any_element()
+        }
     }
 }
 
@@ -1134,6 +1259,166 @@ fn profile_avatar_badge(icon_path: &str, badge_bg: Hsla, badge_fg: Hsla) -> gpui
                 .path(SharedString::from(icon_path.to_string()))
                 .size(px(12.0))
                 .text_color(badge_fg),
+        )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn hot_large_modal_shell(
+    icon_path: Option<&str>,
+    title: &str,
+    body: AnyElement,
+    footer: Option<AnyElement>,
+    close_action: ModalAction,
+    close_on_backdrop_click: bool,
+    on_action: UiCallback<ModalAction>,
+) -> gpui::Div {
+    let title_upper = title.to_uppercase();
+
+    let mut title_left = div().flex_1().min_w_0().flex().items_center().gap_2();
+    if let Some(path) = icon_path {
+        title_left = title_left.child(
+            svg()
+                .path(SharedString::from(path.to_string()))
+                .size(px(18.0))
+                .flex_shrink_0()
+                .text_color(theme::nier_dark()),
+        );
+    }
+    title_left = title_left.child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_base()
+            .font_weight(FontWeight::BOLD)
+            .text_color(theme::nier_dark())
+            .child(title_upper),
+    );
+
+    let cb_close = on_action.clone();
+    let act_close = close_action.clone();
+    let title_row = div()
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .child(title_left)
+        .child(
+            div()
+                .id("large-modal-close-btn")
+                .group("large-modal-close-btn")
+                .w(px(32.0))
+                .h(px(32.0))
+                .flex_shrink_0()
+                .rounded(px(8.0))
+                .border_1()
+                .border_color(theme::nier_modal_close_border())
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::nier_dark()))
+                .on_click(move |_, window, cx| {
+                    cb_close.emit(act_close.clone(), window, cx);
+                })
+                .child(
+                    svg()
+                        .path("icons/x.svg")
+                        .size(px(16.0))
+                        .text_color(theme::nier_dark())
+                        .group_hover("large-modal-close-btn", |s| {
+                            s.text_color(theme::nier_light())
+                        }),
+                ),
+        );
+
+    let header = div()
+        .w_full()
+        .flex_shrink_0()
+        .px_5()
+        .py_4()
+        .border_b_1()
+        .border_color(rgba(0x4e4b4226))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(title_row);
+
+    let backdrop_close_action = if close_on_backdrop_click {
+        Some(close_action)
+    } else {
+        None
+    };
+
+    let cb_backdrop = on_action.clone();
+    div()
+        .absolute()
+        .inset_0()
+        .pt(px(44.0))
+        .px_6()
+        .pb_6()
+        .bg(rgba(0x00000099))
+        .occlude()
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            if let Some(act) = &backdrop_close_action {
+                cb_backdrop.emit(act.clone(), window, cx);
+            }
+            cx.stop_propagation();
+        })
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .w_full()
+                .h_full()
+                .max_w(px(1080.0))
+                .max_h(px(760.0))
+                .rounded(px(16.0))
+                .overflow_hidden()
+                .bg(theme::nier_light())
+                .text_color(theme::nier_dark())
+                .flex()
+                .flex_col()
+                .shadow_lg()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(header)
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .w_full()
+                        .min_h_0()
+                        .child(
+                            div()
+                                .id("changelog-modal-body-scroll")
+                                .size_full()
+                                .p_5()
+                                .pr(px(22.0))
+                                .overflow_y_scroll()
+                                .track_scroll_id("changelog-modal-body-scroll")
+                                .child(body),
+                        )
+                        .child(ui::vertical_scrollbar_light("changelog-modal-body-scroll")),
+                )
+                .when_some(footer, |el, f| {
+                    el.child(
+                        div()
+                            .flex_shrink_0()
+                            .px_4()
+                            .py_3()
+                            .border_t_1()
+                            .border_color(rgba(0x4e4b4226))
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .gap_2()
+                            .child(f),
+                    )
+                }),
         )
 }
 

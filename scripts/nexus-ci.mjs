@@ -83,7 +83,7 @@ init Options:
 
 upload Options:
   --file-id <id>               Override target file group ID from release-profiles.json
-  --changelog <text>           Explicit changelog text (defaults to CHANGELOG.md entry for version)
+  --changelog <text>           Explicit changelog text (defaults to changelogs/en.md entry for version)
   --no-changelog               Skip posting a changelog entry
   --no-archive                 Do not archive the previous file version
   --update-mod-version         Also update the main mod page version (default: false)
@@ -679,7 +679,8 @@ function extractChangelogForVersion(changelogText, version) {
 }
 
 async function lookupChangelogMarkdown(version) {
-  const changelogPath = resolveExistingPath("CHANGELOG.md");
+  const changelogPath =
+    resolveExistingPath("changelogs/en.md") || resolveExistingPath("CHANGELOG.md");
   if (!changelogPath) return null;
 
   let content;
@@ -859,7 +860,7 @@ async function resolveChangelogText(options, version) {
 
   const markdown = await lookupChangelogMarkdown(version);
   if (!markdown) {
-    console.warn(`[Nexus CI] Skipping auto-changelog: no entry found for ${version} in CHANGELOG.md`);
+    console.warn(`[Nexus CI] Skipping auto-changelog: no entry found for ${version} in changelogs/en.md`);
     return null;
   }
 

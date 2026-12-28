@@ -220,11 +220,12 @@ fn format_release_notes(raw: &str) -> String {
 impl Render for SplashScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let profile = current_release_profile();
-        let (status, info, pct) = {
+        let (status, info, localized_notes, pct) = {
             let state = self.state.read(cx);
             (
                 state.updater_status.clone(),
                 state.updater_info.clone(),
+                state.localized_update_notes.clone(),
                 state.updater_progress.percent.round() as i32,
             )
         };
@@ -329,11 +330,20 @@ impl Render for SplashScreen {
                     is_nexus: action == UpdateAction::Nexus,
                     is_auto: action == UpdateAction::Auto,
                     badge_label,
-                    notes_text: info
-                        .as_ref()
-                        .and_then(|i| i.notes.as_deref())
-                        .map(format_release_notes)
-                        .unwrap_or_default(),
+                    notes_text: {
+                        let active_locale = i18n::current_locale().code();
+                        let localized_for_current = localized_notes
+                            .as_ref()
+                            .filter(|(ver, loc, _)| {
+                                loc == active_locale
+                                    && info.as_ref().is_some_and(|i| i.version == *ver)
+                            })
+                            .map(|(_, _, notes)| notes.as_str());
+                        localized_for_current
+                            .or_else(|| info.as_ref().and_then(|i| i.notes.as_deref()))
+                            .map(format_release_notes)
+                            .unwrap_or_default()
+                    },
                     store_btn_text,
                 }
             }

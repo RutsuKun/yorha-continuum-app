@@ -22,6 +22,11 @@ use yc_shared::{
 
 const NEXUS_GRAPHQL_ENDPOINT: &str = "https://api.nexusmods.com/v2/graphql";
 const NEXUS_BACKGROUND_COOLDOWN: Duration = Duration::from_secs(300);
+const CHANGELOG_RAW_BASES: [&str; 2] = [
+    "https://raw.githubusercontent.com/RutsuKun/yorha-continuum-app/master/changelogs",
+    "https://gitlab.yasupa.de/nams/NAO-app/-/raw/master/changelogs",
+];
+const CHANGELOG_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone)]
 pub enum UpdaterBackendEvent {
@@ -398,12 +403,400 @@ impl BackendUpdater {
             let _ = open::that(fb);
         }
     }
+
+    /// Fetches the app changelog as Markdown, filtered to versions `<= current_version`.
+    /// - Standard builds fetch `changelogs/<locale>.md` from GitHub (falling back to `en.md`).
+    /// - Nexus Mods builds fetch changelogs from the linked platform file group on Nexus Mods.
+    pub async fn fetch_changelog(&self, locale: &str) -> std::result::Result<String, String> {
+        let profile = current_release_profile();
+        if profile.is_nexus_build() {
+            self.fetch_nexus_changelog().await
+        } else {
+            self.fetch_github_changelog(locale).await
+        }
+    }
+
+    /// Fetches localized release notes for a single target `version` (used by the update splash
+    /// screen on Windows/Linux). Returns `None` for Nexus builds or when unavailable so the caller
+    /// can cleanly fall back to the default notes bundled in the update manifest.
+    pub async fn fetch_version_release_notes(&self, version: &str, locale: &str) -> Option<String> {
+        let profile = current_release_profile();
+        if profile.is_nexus_build() {
+            return None;
+        }
+        let lang = normalize_changelog_locale(locale);
+        let ua = format!("{}/{}", profile.artifact_prefix, profile.effective_version());
+        let raw = fetch_remote_changelog_raw(lang, &ua, false).await.ok()?;
+        extract_changelog_section_for_version(&raw, version)
+    }
+
+    async fn fetch_github_changelog(&self, locale: &str) -> std::result::Result<String, String> {
+        let profile = current_release_profile();
+        let current_ver = profile.effective_version();
+        let ua = format!("{}/{}", profile.artifact_prefix, current_ver);
+        let lang = normalize_changelog_locale(locale);
+
+        let raw = fetch_remote_changelog_raw(lang, &ua, true).await?;
+        let filtered = filter_changelog_markdown(&raw, &current_ver);
+        if filtered.trim().is_empty() {
+            Ok(String::new())
+        } else {
+            Ok(filtered)
+        }
+    }
+
+    async fn fetch_nexus_changelog(&self) -> std::result::Result<String, String> {
+        let profile = current_release_profile();
+        let Some(nexus) = profile.nexus_mods.clone() else {
+            return Err("Nexus Mods profile is not configured.".to_string());
+        };
+
+        let platform_key = nexus_platform_key();
+        let group_id = nexus
+            .file_group_ids
+            .get(platform_key)
+            .copied()
+            .flatten()
+            .or(nexus.file_group_id);
+
+        let Some(target_group_id) = group_id else {
+            return Err(format!(
+                "No Nexus Mods file group is configured for platform '{platform_key}'."
+            ));
+        };
+
+        let current_ver = profile.effective_version();
+        let query = r#"
+            query FetchNexusModFileChangelogs($gameIdStr: ID!, $modIdStr: ID!) {
+                modFiles(gameId: $gameIdStr, modId: $modIdStr) {
+                    fileId
+                    groupId
+                    modUid
+                    name
+                    version
+                    category
+                    changelogText
+                    date
+                    description
+                    primary
+                }
+            }
+        "#;
+
+        let client = reqwest::Client::new();
+        let ua = format!("{}/{}", profile.artifact_prefix, current_ver);
+        let resp = client
+            .post(NEXUS_GRAPHQL_ENDPOINT)
+            .header("User-Agent", ua)
+            .json(&json!({
+                "query": query,
+                "variables": {
+                    "gameIdStr": nexus.game_id.to_string(),
+                    "modIdStr": nexus.mod_id.to_string(),
+                }
+            }))
+            .send()
+            .await
+            .map_err(|e| format!("Failed to fetch Nexus Mods changelog: {e}"))?;
+
+        if !resp.status().is_success() {
+            return Err(format!(
+                "Failed to fetch Nexus Mods changelog (HTTP {})",
+                resp.status().as_u16()
+            ));
+        }
+
+        let body = resp
+            .json::<Value>()
+            .await
+            .map_err(|e| format!("Failed to parse Nexus Mods response: {e}"))?;
+
+        if body
+            .get("errors")
+            .and_then(|e| e.as_array())
+            .is_some_and(|arr| !arr.is_empty())
+        {
+            return Err("Nexus Mods API returned an error while fetching changelog.".to_string());
+        }
+
+        let files = body
+            .pointer("/data/modFiles")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+
+        Ok(build_nexus_changelog_markdown(
+            &files,
+            target_group_id,
+            nexus.mod_uid.as_deref(),
+            &current_ver,
+        ))
+    }
 }
 
 impl Default for BackendUpdater {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn normalize_changelog_locale(locale: &str) -> &str {
+    match locale.trim() {
+        "de" | "th" | "zh-CN" | "ja" | "pl" => locale.trim(),
+        _ => "en",
+    }
+}
+
+/// Fetches a raw changelog file trying GitHub first and falling back to GitLab.
+/// When `fallback_to_en` is true and `lang != "en"`, also falls back to `en.md` across both hosts.
+async fn fetch_remote_changelog_raw(
+    lang: &str,
+    user_agent: &str,
+    fallback_to_en: bool,
+) -> std::result::Result<String, String> {
+    let client = reqwest::Client::builder()
+        .timeout(CHANGELOG_FETCH_TIMEOUT)
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+
+    let mut langs = vec![lang];
+    if fallback_to_en && lang != "en" {
+        langs.push("en");
+    }
+
+    let mut last_err = "Failed to fetch changelog.".to_string();
+    for target_lang in langs {
+        for base in CHANGELOG_RAW_BASES {
+            let url = format!("{base}/{target_lang}.md");
+            match client.get(&url).header("User-Agent", user_agent).send().await {
+                Ok(resp) if resp.status().is_success() => match resp.text().await {
+                    Ok(text) if !text.trim().is_empty() => return Ok(text),
+                    Ok(_) => {
+                        last_err = format!("Changelog response from {url} was empty.");
+                    }
+                    Err(e) => {
+                        last_err = format!("Failed to read changelog response: {e}");
+                    }
+                },
+                Ok(resp) => {
+                    last_err = format!(
+                        "Failed to fetch changelog (HTTP {})",
+                        resp.status().as_u16()
+                    );
+                }
+                Err(e) => {
+                    last_err = format!("Failed to fetch changelog: {e}");
+                }
+            }
+        }
+    }
+
+    Err(last_err)
+}
+
+fn nexus_platform_key() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "win"
+    } else if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
+        "mac-arm64"
+    } else if cfg!(target_os = "macos") {
+        "mac-x64"
+    } else {
+        "linux"
+    }
+}
+
+fn extract_heading_version(heading_line: &str) -> Option<&str> {
+    let rest = heading_line.trim().strip_prefix("##")?;
+    let rest = rest.trim_start();
+    if rest.is_empty() || rest.starts_with('#') {
+        return None;
+    }
+    let cleaned = rest.trim_start_matches('[').trim_start_matches(['v', 'V']);
+    let token = cleaned
+        .split(|c: char| c.is_whitespace() || c == ']' || c == '(')
+        .next()
+        .unwrap_or("");
+    if token.is_empty() {
+        None
+    } else {
+        Some(token)
+    }
+}
+
+/// Extracts the Markdown body of a single `## VERSION ...` section from a changelog file.
+pub fn extract_changelog_section_for_version(raw: &str, target_version: &str) -> Option<String> {
+    let normalized = raw.replace("\r\n", "\n");
+    let mut collecting = false;
+    let mut lines: Vec<&str> = Vec::new();
+
+    for line in normalized.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("## ") || trimmed.starts_with("##\t") {
+            if collecting {
+                break;
+            }
+            if let Some(ver) = extract_heading_version(trimmed) {
+                if compare_versions(ver, target_version) == std::cmp::Ordering::Equal {
+                    collecting = true;
+                }
+            }
+        } else if collecting {
+            lines.push(line);
+        }
+    }
+
+    let body = lines.join("\n").trim().to_string();
+    if body.is_empty() {
+        None
+    } else {
+        Some(body)
+    }
+}
+
+/// Filters a Markdown changelog so that only version sections `<= current_version` are kept.
+pub fn filter_changelog_markdown(raw: &str, current_version: &str) -> String {
+    let normalized = raw.replace("\r\n", "\n");
+    let mut kept_sections: Vec<String> = Vec::new();
+    let mut current_section_lines: Vec<&str> = Vec::new();
+    let mut include_current = false;
+
+    for line in normalized.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("## ") || trimmed.starts_with("##\t") {
+            if include_current && !current_section_lines.is_empty() {
+                kept_sections.push(current_section_lines.join("\n").trim().to_string());
+            }
+            current_section_lines.clear();
+
+            if let Some(ver) = extract_heading_version(trimmed) {
+                include_current = !is_version_newer(ver, current_version);
+            } else {
+                include_current = true;
+            }
+            if include_current {
+                current_section_lines.push(line);
+            }
+        } else if include_current {
+            current_section_lines.push(line);
+        }
+    }
+
+    if include_current && !current_section_lines.is_empty() {
+        kept_sections.push(current_section_lines.join("\n").trim().to_string());
+    }
+
+    kept_sections.join("\n\n")
+}
+
+/// Builds a Markdown changelog from Nexus Mods `modFiles` entries belonging to `file_group_id`,
+/// excluding any version newer than `current_version`.
+fn build_nexus_changelog_markdown(
+    files: &[Value],
+    file_group_id: u64,
+    mod_uid: Option<&str>,
+    current_version: &str,
+) -> String {
+    let mut group_files: Vec<&Value> = files
+        .iter()
+        .filter(|file| {
+            let matches_group =
+                file.get("groupId").and_then(|v| v.as_u64()) == Some(file_group_id);
+            let matches_uid = match mod_uid {
+                Some(expected) => file
+                    .get("modUid")
+                    .and_then(|v| v.as_str())
+                    .map(|u| u == expected)
+                    .unwrap_or(true),
+                None => true,
+            };
+            let ver = file
+                .get("version")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .unwrap_or("");
+            let not_newer = ver.is_empty() || !is_version_newer(ver, current_version);
+            matches_group && matches_uid && not_newer
+        })
+        .collect();
+
+    group_files.sort_by(|a, b| {
+        let ver_a = a.get("version").and_then(|v| v.as_str()).unwrap_or("");
+        let ver_b = b.get("version").and_then(|v| v.as_str()).unwrap_or("");
+        compare_versions(ver_b, ver_a)
+            .then_with(|| {
+                let date_a = a.get("date").and_then(|v| v.as_u64()).unwrap_or(0);
+                let date_b = b.get("date").and_then(|v| v.as_u64()).unwrap_or(0);
+                date_b.cmp(&date_a)
+            })
+            .then_with(|| {
+                let cat_a =
+                    nexus_category_priority(a.get("category").and_then(|v| v.as_str()).unwrap_or(""));
+                let cat_b =
+                    nexus_category_priority(b.get("category").and_then(|v| v.as_str()).unwrap_or(""));
+                cat_b.cmp(&cat_a)
+            })
+    });
+
+    let mut seen_versions = std::collections::HashSet::new();
+    let mut sections: Vec<String> = Vec::new();
+
+    for file in group_files {
+        let ver = file
+            .get("version")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("");
+        if !ver.is_empty() && !seen_versions.insert(ver.to_string()) {
+            continue;
+        }
+
+        let body = if let Some(arr) = file.get("changelogText").and_then(|v| v.as_array()) {
+            let lines: Vec<&str> = arr
+                .iter()
+                .filter_map(|x| x.as_str().map(str::trim_end))
+                .filter(|s| !s.trim().is_empty())
+                .collect();
+            if !lines.is_empty() {
+                lines.join("\n")
+            } else {
+                file.get("description")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .to_string()
+            }
+        } else {
+            file.get("description")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .unwrap_or("")
+                .to_string()
+        };
+
+        if body.is_empty() {
+            continue;
+        }
+
+        let date_suffix = file
+            .get("date")
+            .and_then(|v| v.as_i64())
+            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+            .map(|dt| format!(" ({})", dt.format("%d.%m.%Y")))
+            .unwrap_or_default();
+
+        let title = if ver.is_empty() {
+            file.get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Release")
+        } else {
+            ver
+        };
+
+        sections.push(format!("## {title}{date_suffix}\n\n{body}"));
+    }
+
+    sections.join("\n\n")
 }
 
 fn nexus_category_priority(category: &str) -> u8 {
@@ -607,5 +1000,89 @@ mod tests {
             .expect("should match group 8567058");
         assert_eq!(selected.get("fileId").and_then(|v| v.as_u64()), Some(2));
         assert_eq!(selected.get("version").and_then(|v| v.as_str()), Some("3.0.0.0"));
+    }
+
+    #[test]
+    fn filters_changelog_versions_newer_than_current() {
+        let md = "\
+## 4.0.0 (30.12.2026)
+
+### Features
+
+- Beta-only feature
+
+## 3.5.0 (28.12.2026)
+
+### Bug Fixes
+
+- Stable fix
+
+## 3.0.4
+
+- Older change
+";
+        let filtered = filter_changelog_markdown(md, "3.5.0");
+        assert!(!filtered.contains("4.0.0"));
+        assert!(!filtered.contains("Beta-only feature"));
+        assert!(filtered.contains("## 3.5.0 (28.12.2026)"));
+        assert!(filtered.contains("### Bug Fixes"));
+        assert!(filtered.contains("## 3.0.4"));
+
+        let extracted = extract_changelog_section_for_version(md, "3.5.0")
+            .expect("should extract 3.5.0 section");
+        assert!(extracted.contains("### Bug Fixes"));
+        assert!(extracted.contains("- Stable fix"));
+        assert!(!extracted.contains("3.0.4"));
+        assert!(!extracted.contains("4.0.0"));
+    }
+
+    #[test]
+    fn builds_nexus_changelog_for_group_up_to_current_version() {
+        let files = vec![
+            json!({
+                "fileId": 10,
+                "groupId": 8710356,
+                "modUid": "8375186227844",
+                "version": "4.0.0.0",
+                "category": "MAIN",
+                "date": 1798500000,
+                "changelogText": ["- Future release"]
+            }),
+            json!({
+                "fileId": 9,
+                "groupId": 8710356,
+                "modUid": "8375186227844",
+                "version": "3.0.0.0",
+                "category": "MAIN",
+                "date": 1798416000,
+                "changelogText": ["### Features", "- Rewrite in Rust"]
+            }),
+            json!({
+                "fileId": 8,
+                "groupId": 9999999,
+                "modUid": "8375186227844",
+                "version": "2.9.0.0",
+                "category": "MAIN",
+                "date": 1798300000,
+                "changelogText": ["- Wrong group"]
+            }),
+            json!({
+                "fileId": 7,
+                "groupId": 8710356,
+                "modUid": "8375186227844",
+                "version": "2.3.9.1",
+                "category": "OLD_VERSION",
+                "date": 1798200000,
+                "changelogText": ["- Stability fix"]
+            }),
+        ];
+
+        let md = build_nexus_changelog_markdown(&files, 8710356, Some("8375186227844"), "3.0.0.0");
+        assert!(!md.contains("4.0.0.0"));
+        assert!(!md.contains("Wrong group"));
+        assert!(md.contains("## 3.0.0.0"));
+        assert!(md.contains("Rewrite in Rust"));
+        assert!(md.contains("## 2.3.9.1"));
+        assert!(md.contains("Stability fix"));
     }
 }

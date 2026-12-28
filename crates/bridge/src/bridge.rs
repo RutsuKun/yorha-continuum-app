@@ -538,6 +538,21 @@ impl BackendBridge {
         BackendUpdater::open_store_url(target, fallback);
     }
 
+    pub async fn fetch_changelog(&self, locale: &str) -> Result<String, String> {
+        self.inner.updater.fetch_changelog(locale).await
+    }
+
+    pub async fn fetch_version_release_notes(&self, version: &str, locale: &str) -> Option<String> {
+        self.inner
+            .updater
+            .fetch_version_release_notes(version, locale)
+            .await
+    }
+
+    pub fn sync_macos_app_language(&self, language_pref: &str) {
+        yc_backend::platform::sync_macos_app_language(language_pref);
+    }
+
     // ─── Auth & GraphQL Ranked API ──────────────────────────────────────────
 
     pub fn current_access_token(&self) -> Option<String> {

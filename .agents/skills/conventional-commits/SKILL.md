@@ -38,5 +38,5 @@ Format all commit messages in this repository using the **Conventional Commits**
 ## Repository Conventions
 
 1. Keep the subject line concise, lowercase after the prefix, and in the imperative mood (e.g., `fix: auto-launch Steam on macOS before starting NotProton`).
-2. Keep version bumps in a dedicated commit formatted as `chore: bump version to X.Y.Z` (including `Cargo.toml`, `Cargo.lock`, `package.json`, and `CHANGELOG.md`).
+2. Keep version bumps in a dedicated commit formatted as `chore: bump version to X.Y.Z` (including `Cargo.toml`, `Cargo.lock`, `package.json`, and `changelogs/*.md`).
 3. Verify `git status --short` and `git log -n 3 --oneline` after committing to confirm a clean working tree and proper formatting.
