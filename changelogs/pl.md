@@ -6,62 +6,62 @@
 - Dodano przetłumaczone informacje o wydaniach we wszystkich obsługiwanych językach aplikacji — w oknie **Lista zmian**, na ekranie aktualizacji oraz w aktualizacjach Sparkle na macOS
 - **Tylko macOS:** Zsynchronizowano wybrany język aplikacji z systemem macOS, dzięki czemu natywne okna (np. Sparkle Updater) korzystają z wybranego języka
 
-## 3.0.4
+## 3.0.4 (28.12.2026)
 
 - **Tylko macOS:** Automatycznie uruchamia Steam w tle podczas startowania gry przez NotProton, jeśli Steam nie jest jeszcze otwarty — nie trzeba go już włączać ręcznie
 - **Tylko macOS:** Dodano powiadomienie podczas oczekiwania na uruchomienie Steam przed startem gry
 
-## 3.0.3
+## 3.0.3 (28.12.2026)
 
 - Przeniesiono zakładkę **Biblioteka** na pierwszą pozycję w górnym pasku nawigacji dla szybszego dostępu do zainstalowanych modów
 - Dopasowano kolejność modów w **Bibliotece** do kolejności katalogu w **Przeglądaj mody**
 - Zaktualizowano przycisk powrotu na stronach modów, aby wracał do poprzedniego widoku (**Biblioteka** lub **Przeglądaj mody**)
 - Naprawiono błąd, przez który domyślne tło aplikacji mogło znikać po aktualizacji, oraz poprawiono niezawodność pamięci podręcznej obrazów
 
-## 3.0.0
+## 3.0.0 (26.12.2026)
 
 - Pełne przepisanie aplikacji w **Rust** — szybsze uruchamianie, mniejsze zużycie pamięci i płynniejszy, bardziej responsywny interfejs
 - Bezproblemowe aktualizacje w miejscu bez wyskakujących instalatorów po przejściu na wersję 3.0.0
 - Dodano nową zakładkę **Diagnostyka** z automatyczną diagnostyką, szybkim dostępem do folderów i raportami gotowymi do udostępnienia
 
-## 2.3.9
+## 2.3.9 (10.12.2026)
 
 - Ogólne poprawki stabilności i naprawy błędów
 
-## 2.3.8
+## 2.3.8 (05.12.2026)
 
 - Dodano opcję „Zaloguj się przez Discord” w menu konta do bezpośredniego logowania przez Discord
 - Zaktualizowano ikony i etykiety w menu konta oraz dodano wyświetlanie nazwy użytkownika jako zapasowej, gdy nazwa wyświetlana na Discordzie nie jest ustawiona
 
-## 2.3.7
+## 2.3.7 (03.12.2026)
 
 - Dodano obsługę nowej odznaki roli Moderatora i tagu gracza w pasku nawigacji, oknie profilu, tabeli rankingowej PvP oraz informacjach o graczu w grze
 - Dodano wyświetlanie odznak ról i wskaźników awatarów w tabeli rankingowej PvP
 - Ulepszono synchronizację konta i ról Discorda z aktualizacjami w czasie rzeczywistym po zmianie statusu na Discordzie
 
-## 2.3.6
+## 2.3.6 (03.12.2026)
 
 - Dodano nową sekcję Ranking z widokami Tabela, Mecze i Statystyki, w tym wyszukiwaniem graczy, filtrowaniem i stronicowaniem
 - Przeprojektowano okno zarządzania profilem z synchronizacją profilu Discord i ulepszonymi powiadomieniami
 - Zaktualizowano nagłówki okien modalnych, przyciski zamykania oraz style interaktywne w całej aplikacji dla lepszej wygody użytkowania
 
-## 2.3.5
+## 2.3.5 (01.12.2026)
 
 - Ulepszono nawigację kontrolerem i klawiaturą z płynniejszym przełączaniem między myszą a padem
 - Dopracowano podświetlenia fokusu i obramowania kart na stronach Przeglądaj i Biblioteka dla czytelniejszego wyboru
 - Zaktualizowano styl i układ interfejsu w menu, oknach modalnych i widokach zarządzania modami dla lepszej spójności i czytelności
 - Ogólne poprawki stabilności i naprawy błędów
 
-## 2.3.4
+## 2.3.4 (30.11.2026)
 
 - Dodano motywy wizualne i osobne ikony dla kanałów wydań Beta i Development
 - Poprawiono kompatybilność i wykrywanie środowisk uruchomieniowych Wine oraz Proton
 - Ogólne poprawki stabilności i naprawy błędów
 
-## 2.3.3
+## 2.3.3 (27.11.2026)
 
 - Różne drobne poprawki błędów
 
-## 2.3.2
+## 2.3.2 (27.11.2026)
 
 - Różne drobne poprawki błędów
