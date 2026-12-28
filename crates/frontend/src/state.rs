@@ -289,7 +289,9 @@ impl AppState {
                         this.updater_status = UpdateStatus::NotAvailable;
                         if this.manual_update_check {
                             this.manual_update_check = false;
-                            this.push_up_to_date_toast(cx);
+                            if !u.is_driver_backed() {
+                                this.push_up_to_date_toast(cx);
+                            }
                         }
                     }
                     gpui_updater::UpdateStatus::Available(ver) => {
@@ -1428,6 +1430,22 @@ impl AppState {
     }
 
     // ─── Updater Controls ───────────────────────────────────────────────────
+
+    /// Returns `true` when an external native updater (e.g. Sparkle 2 on macOS)
+    /// owns the update UI, so the app must not open its own update splash window.
+    pub fn uses_native_updater_ui(&self, cx: &gpui::App) -> bool {
+        #[cfg(feature = "self-updater")]
+        {
+            self.gpui_updater
+                .as_ref()
+                .is_some_and(|updater| updater.read(cx).is_driver_backed())
+        }
+        #[cfg(not(feature = "self-updater"))]
+        {
+            let _ = cx;
+            false
+        }
+    }
 
     fn push_up_to_date_toast(&mut self, cx: &mut Context<Self>) {
         let version = current_release_profile().effective_version();

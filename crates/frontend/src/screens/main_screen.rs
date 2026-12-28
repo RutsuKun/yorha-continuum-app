@@ -321,9 +321,13 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
 
 impl Render for MainScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.state.read(cx).updater_status == UpdateStatus::Available
-            && !self.opened_update_splash
-        {
+        let should_open_update_splash = {
+            let state = self.state.read(cx);
+            state.updater_status == UpdateStatus::Available
+                && !state.uses_native_updater_ui(cx)
+                && !self.opened_update_splash
+        };
+        if should_open_update_splash {
             self.opened_update_splash = true;
             let st = self.state.clone();
             let win_handle = window.window_handle();
