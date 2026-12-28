@@ -1,3 +1,11 @@
+## 3.1.0 (28.12.2026)
+
+### Features
+
+- Added a **Changelog** button in **Settings** to view release notes directly inside the app
+- Added localized release notes in all supported app languages across the in-app **Changelog**, the update screen, and macOS Sparkle updates
+- **macOS only:** Synced the selected app language with macOS so native dialogs such as Sparkle Updater follow your chosen language
+
 ## 3.0.4
 
 - **macOS only:** Automatically starts Steam in the background when launching the game with NotProton if Steam isn't already running, so you no longer need to open Steam manually first

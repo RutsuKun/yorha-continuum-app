@@ -1,3 +1,11 @@
+## 3.1.0 (28.12.2026)
+
+### Nowe funkcje
+
+- Dodano przycisk **Lista zmian** w zakładce **Ustawienia**, umożliwiający przeglądanie informacji o wydaniach bezpośrednio w aplikacji
+- Dodano przetłumaczone informacje o wydaniach we wszystkich obsługiwanych językach aplikacji — w oknie **Lista zmian**, na ekranie aktualizacji oraz w aktualizacjach Sparkle na macOS
+- **Tylko macOS:** Zsynchronizowano wybrany język aplikacji z systemem macOS, dzięki czemu natywne okna (np. Sparkle Updater) korzystają z wybranego języka
+
 ## 3.0.4
 
 - **Tylko macOS:** Automatycznie uruchamia Steam w tle podczas startowania gry przez NotProton, jeśli Steam nie jest jeszcze otwarty — nie trzeba go już włączać ręcznie

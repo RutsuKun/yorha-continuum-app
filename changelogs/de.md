@@ -1,3 +1,11 @@
+## 3.1.0 (28.12.2026)
+
+### Neue Funktionen
+
+- Schaltfläche **Änderungsprotokoll** in den **Einstellungen** hinzugefügt, um Versionshinweise direkt in der App anzuzeigen
+- Mehrsprachige Versionshinweise in allen unterstützten App-Sprachen für das **Änderungsprotokoll** in der App, den Update-Bildschirm und Sparkle-Updates unter macOS hinzugefügt
+- **Nur macOS:** Die gewählte App-Sprache wird mit macOS synchronisiert, sodass native Dialoge wie der Sparkle Updater deiner gewählten Sprache folgen
+
 ## 3.0.4
 
 - **Nur macOS:** Startet Steam automatisch im Hintergrund, wenn das Spiel mit NotProton gestartet wird und Steam noch nicht läuft, sodass Steam nicht mehr manuell vorher geöffnet werden muss

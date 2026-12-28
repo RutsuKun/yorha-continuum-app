@@ -7691,7 +7691,7 @@ checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 
 [[package]]
 name = "yc-app"
-version = "3.0.4"
+version = "3.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7716,7 +7716,7 @@ dependencies = [
 
 [[package]]
 name = "yc-backend"
-version = "3.0.4"
+version = "3.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7746,7 +7746,7 @@ dependencies = [
 
 [[package]]
 name = "yc-bridge"
-version = "3.0.4"
+version = "3.1.0"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -7760,7 +7760,7 @@ dependencies = [
 
 [[package]]
 name = "yc-shared"
-version = "3.0.4"
+version = "3.1.0"
 dependencies = [
  "base64 0.22.1",
  "serde",
