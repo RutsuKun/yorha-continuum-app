@@ -37,8 +37,6 @@ pub enum UpdateStatus {
 pub struct UpdateInfo {
     pub version: String,
     pub notes: Option<String>,
-    #[serde(default)]
-    pub mandatory: bool,
     pub package_type: Option<LinuxPackageType>,
     pub update_action: Option<UpdateAction>,
     pub store_url: Option<String>,

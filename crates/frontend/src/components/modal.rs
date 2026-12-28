@@ -4,10 +4,13 @@ use crate::i18n;
 use crate::state::AppState;
 use crate::theme;
 use gpui::{
-    div, img, prelude::*, px, rgba, svg, AnyElement, App, Entity, FontWeight, Hsla, KeyDownEvent,
-    MouseButton, ObjectFit, SharedString, SharedUri, Window,
+    div, img, percentage, prelude::*, px, rgba, svg, Animation, AnimationExt, AnyElement, App,
+    Entity, FontWeight, Hsla, KeyDownEvent, MouseButton, ObjectFit, SharedString, SharedUri,
+    Transformation, Window,
 };
 use hot_ui::{HotAction, HotValue};
+use std::time::Duration;
+use yc_shared::{current_release_profile, LinuxPackageType, UpdateAction, UpdateStatus};
 
 #[derive(Clone, Debug, HotValue)]
 pub struct WineCandidateItem {
@@ -66,6 +69,18 @@ pub enum ActiveModal {
         markdown_body: Option<String>,
         error: Option<String>,
     },
+    Update {
+        is_preview: bool,
+        loading: bool,
+        is_downloading: bool,
+        percent: i32,
+        current_ver: String,
+        target_ver: String,
+        is_auto: bool,
+        badge_label: Option<String>,
+        notes_markdown: String,
+        store_btn_text: String,
+    },
 }
 
 #[derive(Clone, Debug, HotValue)]
@@ -88,6 +103,10 @@ pub enum ModalAction {
     CloseInfoModal,
     CloseChangelogModal,
     RefreshChangelog,
+    DismissUpdateModal,
+    DownloadUpdate,
+    OpenUpdateStore,
+    QuitApp,
     HoverBtn(String, bool),
 }
 
@@ -101,9 +120,115 @@ pub fn render_modals(
         let hovered_btn = state.hovered_mod_btn_id.clone();
         let mut slots = UiSlots::new();
 
+        let has_live_update_modal = matches!(
+            state.updater_status,
+            UpdateStatus::Available | UpdateStatus::Downloading | UpdateStatus::Downloaded
+        );
+
         let modal = if let Some(msg) = &state.initialization_message {
             ActiveModal::Initialization {
                 message: msg.clone(),
+            }
+        } else if state.show_update_preview_modal || has_live_update_modal {
+            let profile = current_release_profile();
+            let current_ver = profile.effective_version();
+            if state.show_update_preview_modal {
+                let is_downloading = state.update_preview_downloading;
+                if is_downloading {
+                    slots = slots.with(
+                        "update_btn_spinner",
+                        animated_spinner("update-modal-btn-spinner", 14.0, theme::nier_light()),
+                    );
+                }
+                let target_ver = state
+                    .update_preview_version
+                    .clone()
+                    .unwrap_or_else(|| current_ver.clone());
+                let notes_markdown = state
+                    .update_preview_notes
+                    .as_deref()
+                    .map(normalize_update_notes)
+                    .unwrap_or_default();
+                ActiveModal::Update {
+                    is_preview: true,
+                    loading: state.update_preview_loading,
+                    is_downloading,
+                    percent: state.update_preview_percent,
+                    current_ver,
+                    target_ver,
+                    is_auto: true,
+                    badge_label: Some(i18n::tr().update_modal_preview_badge.to_string()),
+                    notes_markdown,
+                    store_btn_text: String::new(),
+                }
+            } else {
+                let info = state.updater_info.as_ref();
+                let is_downloading = matches!(
+                    state.updater_status,
+                    UpdateStatus::Downloading | UpdateStatus::Downloaded
+                );
+                if is_downloading {
+                    slots = slots.with(
+                        "update_btn_spinner",
+                        animated_spinner("update-modal-btn-spinner", 14.0, theme::nier_light()),
+                    );
+                }
+                let action = info
+                    .and_then(|i| i.update_action.clone())
+                    .unwrap_or(UpdateAction::Auto);
+                let package_type = info.and_then(|i| i.package_type.clone());
+                let badge_label = match (&action, &package_type) {
+                    (UpdateAction::Nexus, _) => Some("Nexus Mods".to_string()),
+                    (_, Some(LinuxPackageType::Flatpak)) => Some("Flathub / Flatpak".to_string()),
+                    (_, Some(LinuxPackageType::Snap)) => Some("Snap Store".to_string()),
+                    (_, Some(LinuxPackageType::AppImage)) => {
+                        Some("AppImage (Auto-update)".to_string())
+                    }
+                    (_, Some(_)) => Some("Linux Package".to_string()),
+                    _ => None,
+                };
+                let store_btn_text = if action == UpdateAction::Nexus {
+                    "Open Nexus Mods".to_string()
+                } else if package_type == Some(LinuxPackageType::Flatpak) {
+                    "Update via Flathub".to_string()
+                } else if package_type == Some(LinuxPackageType::Snap) {
+                    "Update via Snap Store".to_string()
+                } else if action == UpdateAction::Manual {
+                    "Download Update".to_string()
+                } else {
+                    format!(
+                        "Open {}",
+                        info.and_then(|i| i.store_name.clone())
+                            .unwrap_or_else(|| "Store".to_string())
+                    )
+                };
+                let active_locale = i18n::current_locale().code();
+                let localized_for_current = state
+                    .localized_update_notes
+                    .as_ref()
+                    .filter(|(ver, loc, _)| {
+                        loc == active_locale && info.is_some_and(|i| i.version == *ver)
+                    })
+                    .map(|(_, _, notes)| notes.as_str());
+                let notes_markdown = localized_for_current
+                    .or_else(|| info.and_then(|i| i.notes.as_deref()))
+                    .map(normalize_update_notes)
+                    .unwrap_or_default();
+
+                ActiveModal::Update {
+                    is_preview: false,
+                    loading: false,
+                    is_downloading,
+                    percent: state.updater_progress.percent.round() as i32,
+                    current_ver,
+                    target_ver: info
+                        .map(|i| i.version.clone())
+                        .unwrap_or_else(|| "new".to_string()),
+                    is_auto: action == UpdateAction::Auto,
+                    badge_label,
+                    notes_markdown,
+                    store_btn_text,
+                }
             }
         } else if state.show_wine_modal && !state.wine_candidates.is_empty() {
             let current_wine = state
@@ -359,6 +484,7 @@ pub fn render_modals(
             ActiveModal::WineSelect { .. }
             | ActiveModal::Info { .. }
             | ActiveModal::Changelog { .. } => true,
+            ActiveModal::Update { is_preview, .. } => *is_preview,
             ActiveModal::Profile(prof) => !prof.is_saving,
         };
         (
@@ -463,6 +589,51 @@ pub fn render_modals(
                 s.hovered_mod_btn_id = None;
                 s.open_changelog_modal(true, cx);
             });
+        }
+        ModalAction::DismissUpdateModal => {
+            se.update(cx, |s, cx| {
+                if s.show_update_preview_modal {
+                    s.close_update_preview_modal(cx);
+                }
+            });
+        }
+        ModalAction::DownloadUpdate => {
+            se.update(cx, |s, cx| {
+                if s.show_update_preview_modal {
+                    s.simulate_update_preview_download(cx);
+                } else {
+                    s.trigger_update_download(cx);
+                }
+            });
+        }
+        ModalAction::OpenUpdateStore => {
+            let (is_preview, store_url, fallback_url) = {
+                let s = se.read(cx);
+                (
+                    s.show_update_preview_modal,
+                    s.updater_info.as_ref().and_then(|i| i.store_url.clone()),
+                    s.updater_info
+                        .as_ref()
+                        .and_then(|i| i.store_fallback_url.clone()),
+                )
+            };
+            if is_preview {
+                se.update(cx, |s, cx| {
+                    s.push_toast(
+                        yc_bridge::ToastKind::Info,
+                        i18n::tr().update_modal_preview_toast.to_string(),
+                        cx,
+                    );
+                });
+            } else {
+                se.read(cx)
+                    .bridge
+                    .open_store_url(store_url.as_deref(), fallback_url.as_deref());
+                cx.quit();
+            }
+        }
+        ModalAction::QuitApp => {
+            cx.quit();
         }
         ModalAction::HoverBtn(id, is_hovered) => {
             se.update(cx, |s, cx| {
@@ -1224,15 +1395,271 @@ pub fn render_modals_view(
             hot_large_modal_shell(
                 Some("icons/book.svg"),
                 t.settings_changelog,
+                None,
                 body,
                 Some(footer),
-                ModalAction::CloseChangelogModal,
+                Some(ModalAction::CloseChangelogModal),
+                props.close_on_backdrop_click,
+                on_action,
+            )
+            .into_any_element()
+        }
+        ActiveModal::Update {
+            is_preview,
+            loading,
+            is_downloading,
+            percent,
+            current_ver,
+            target_ver,
+            is_auto,
+            badge_label,
+            notes_markdown,
+            store_btn_text,
+        } => {
+            let t = i18n::tr();
+            let title = t.update_modal_title;
+
+            let header_badges = div()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .flex_shrink_0()
+                .child(ui::nier_chip(
+                    format!("v{current_ver}"),
+                    rgba(0x4e4b4226).into(),
+                    theme::nier_dark(),
+                ))
+                .child(
+                    svg()
+                        .path("icons/arrow-right.svg")
+                        .size(px(13.0))
+                        .flex_shrink_0()
+                        .text_color(rgba(0x4e4b4299)),
+                )
+                .child(ui::nier_chip(
+                    format!("v{target_ver}"),
+                    theme::nier_dark(),
+                    theme::nier_light(),
+                ))
+                .when_some(badge_label.clone(), |el, badge| {
+                    el.child(
+                        div().ml_1().child(ui::nier_chip(
+                            badge,
+                            rgba(0x4e4b4226).into(),
+                            theme::nier_dark(),
+                        )),
+                    )
+                })
+                .into_any_element();
+
+            let body: AnyElement = if *loading {
+                div()
+                    .w_full()
+                    .py_12()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .text_sm()
+                    .text_color(rgba(0x4e4b42cc))
+                    .child(
+                        svg()
+                            .path("icons/spinner.svg")
+                            .size(px(18.0))
+                            .text_color(theme::nier_dark()),
+                    )
+                    .child(t.changelog_loading)
+                    .into_any_element()
+            } else if !notes_markdown.trim().is_empty() {
+                div()
+                    .w_full()
+                    .text_sm()
+                    .text_color(theme::nier_dark())
+                    .child(ui::render_markdown(notes_markdown.clone()))
+                    .into_any_element()
+            } else {
+                div()
+                    .w_full()
+                    .py_8()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_sm()
+                    .text_color(rgba(0x4e4b42cc))
+                    .child(t.changelog_empty)
+                    .into_any_element()
+            };
+
+            let can_dismiss = *is_preview;
+            let mut footer_row = div().flex().items_center().gap_2();
+
+            if can_dismiss {
+                footer_row = footer_row.child(modal_button(
+                    "update-modal-close",
+                    None,
+                    t.modal_close,
+                    false,
+                    false,
+                    is_hovered(&props.hovered_btn, "update-modal-close"),
+                    ModalAction::DismissUpdateModal,
+                    on_action.clone(),
+                ));
+            } else if !*is_auto {
+                footer_row = footer_row.child(modal_button(
+                    "update-modal-exit",
+                    None,
+                    t.update_modal_exit,
+                    false,
+                    false,
+                    is_hovered(&props.hovered_btn, "update-modal-exit"),
+                    ModalAction::QuitApp,
+                    on_action.clone(),
+                ));
+            }
+
+            if *is_auto {
+                let btn_label = if *is_downloading {
+                    format!("{} {percent}%", t.update_modal_updating)
+                } else {
+                    t.update_modal_update_now.to_string()
+                };
+                if *is_downloading {
+                    let mut dl_btn = div()
+                        .id("update-modal-download-progress")
+                        .h(px(34.0))
+                        .px_4()
+                        .rounded(px(8.0))
+                        .bg(theme::nier_dark())
+                        .text_color(theme::nier_light())
+                        .border_1()
+                        .border_color(theme::nier_dark())
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .opacity(0.75)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(6.0));
+                    if let Some(sp) = slots.try_take("update_btn_spinner") {
+                        dl_btn = dl_btn.child(sp);
+                    }
+                    dl_btn = dl_btn.child(btn_label);
+                    footer_row = footer_row.child(dl_btn);
+                } else {
+                    footer_row = footer_row.child(modal_button(
+                        "update-modal-download",
+                        Some("icons/circle-arrow-down.svg"),
+                        &btn_label,
+                        true,
+                        false,
+                        is_hovered(&props.hovered_btn, "update-modal-download"),
+                        ModalAction::DownloadUpdate,
+                        on_action.clone(),
+                    ));
+                }
+            } else {
+                footer_row = footer_row.child(modal_button(
+                    "update-modal-store",
+                    Some("icons/external-link.svg"),
+                    store_btn_text,
+                    true,
+                    false,
+                    is_hovered(&props.hovered_btn, "update-modal-store"),
+                    ModalAction::OpenUpdateStore,
+                    on_action.clone(),
+                ));
+            }
+
+            let close_action = if can_dismiss {
+                Some(ModalAction::DismissUpdateModal)
+            } else {
+                None
+            };
+
+            hot_large_modal_shell(
+                Some("icons/circle-arrow-down.svg"),
+                title,
+                Some(header_badges),
+                body,
+                Some(footer_row.into_any_element()),
+                close_action,
                 props.close_on_backdrop_click,
                 on_action,
             )
             .into_any_element()
         }
     }
+}
+
+fn animated_spinner(id: &'static str, size_px: f32, color: Hsla) -> AnyElement {
+    svg()
+        .path("icons/spinner.svg")
+        .size(px(size_px))
+        .flex_shrink_0()
+        .text_color(color)
+        .with_animation(
+            id,
+            Animation::new(Duration::from_millis(800)).repeat(),
+            |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
+        )
+        .into_any_element()
+}
+
+/// Converts simple HTML release notes into plain text/Markdown if the input looks like HTML,
+/// otherwise preserves Markdown release notes as-is.
+fn normalize_update_notes(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let looks_like_html = trimmed.contains("</")
+        || trimmed.contains("<br")
+        || trimmed.contains("<p>")
+        || trimmed.contains("<li>");
+    if !looks_like_html {
+        return trimmed.to_string();
+    }
+
+    let mut out = String::with_capacity(trimmed.len());
+    let mut chars = trimmed.chars().peekable();
+    let mut tag_buf = String::new();
+
+    while let Some(c) = chars.next() {
+        if c == '<' {
+            tag_buf.clear();
+            for tc in chars.by_ref() {
+                if tc == '>' {
+                    break;
+                }
+                tag_buf.push(tc);
+            }
+            let tag = tag_buf.trim().to_ascii_lowercase();
+            let tag_name = tag.split_whitespace().next().unwrap_or("");
+            match tag_name {
+                "br" | "br/" | "/p" | "/div" | "/li" | "/h1" | "/h2" | "/h3" | "/h4" | "/ul"
+                | "/ol" => {
+                    if !out.ends_with('\n') && !out.is_empty() {
+                        out.push('\n');
+                    }
+                }
+                "li" => {
+                    if !out.ends_with('\n') && !out.is_empty() {
+                        out.push('\n');
+                    }
+                    out.push_str("- ");
+                }
+                _ => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .trim()
+        .to_string()
 }
 
 fn is_hovered(hovered: &Option<String>, id: &str) -> bool {
@@ -1266,15 +1693,16 @@ fn profile_avatar_badge(icon_path: &str, badge_bg: Hsla, badge_fg: Hsla) -> gpui
 fn hot_large_modal_shell(
     icon_path: Option<&str>,
     title: &str,
+    header_extra: Option<AnyElement>,
     body: AnyElement,
     footer: Option<AnyElement>,
-    close_action: ModalAction,
+    close_action: Option<ModalAction>,
     close_on_backdrop_click: bool,
     on_action: UiCallback<ModalAction>,
 ) -> gpui::Div {
     let title_upper = title.to_uppercase();
 
-    let mut title_left = div().flex_1().min_w_0().flex().items_center().gap_2();
+    let mut title_left = div().flex_1().min_w_0().flex().items_center().gap_2p5();
     if let Some(path) = icon_path {
         title_left = title_left.child(
             svg()
@@ -1286,7 +1714,6 @@ fn hot_large_modal_shell(
     }
     title_left = title_left.child(
         div()
-            .flex_1()
             .min_w_0()
             .truncate()
             .text_base()
@@ -1294,17 +1721,21 @@ fn hot_large_modal_shell(
             .text_color(theme::nier_dark())
             .child(title_upper),
     );
+    if let Some(extra) = header_extra {
+        title_left = title_left.child(extra);
+    }
 
-    let cb_close = on_action.clone();
-    let act_close = close_action.clone();
-    let title_row = div()
+    let mut title_row = div()
         .w_full()
         .flex()
         .items_center()
         .justify_between()
         .gap_3()
-        .child(title_left)
-        .child(
+        .child(title_left);
+
+    if let Some(act_close) = close_action.clone() {
+        let cb_close = on_action.clone();
+        title_row = title_row.child(
             div()
                 .id("large-modal-close-btn")
                 .group("large-modal-close-btn")
@@ -1332,6 +1763,7 @@ fn hot_large_modal_shell(
                         }),
                 ),
         );
+    }
 
     let header = div()
         .w_full()
@@ -1346,7 +1778,7 @@ fn hot_large_modal_shell(
         .child(title_row);
 
     let backdrop_close_action = if close_on_backdrop_click {
-        Some(close_action)
+        close_action
     } else {
         None
     };

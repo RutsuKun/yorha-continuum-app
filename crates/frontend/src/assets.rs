@@ -518,7 +518,7 @@ pub fn restore_and_focus_window(window: &gpui::Window) {
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            BringWindowToTop, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+            BringWindowToTop, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
         };
 
         let Ok(handle) = HasWindowHandle::window_handle(window) else {
@@ -532,6 +532,8 @@ pub fn restore_and_focus_window(window: &gpui::Window) {
         unsafe {
             if IsIconic(hwnd) != 0 {
                 ShowWindow(hwnd, SW_RESTORE);
+            } else {
+                ShowWindow(hwnd, SW_SHOW);
             }
             let _ = BringWindowToTop(hwnd);
             let _ = SetForegroundWindow(hwnd);

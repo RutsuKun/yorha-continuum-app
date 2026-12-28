@@ -1947,7 +1947,6 @@ mod tests {
                 "screens::main_screen",
                 include_str!("screens/main_screen.rs"),
             ),
-            ("screens::splash", include_str!("screens/splash.rs")),
         ] {
             if let Err(diags) = engine.upsert_module(module, src) {
                 panic!("upsert_module({module}) failed: {diags:#?}");
@@ -1967,7 +1966,6 @@ mod tests {
             ("components::pvp", "render_pvp_matches_view"),
             ("components::pvp", "render_pvp_stats_view"),
             ("screens::main_screen", "render_main_screen_view"),
-            ("screens::splash", "render_splash_view"),
         ] {
             let dis = engine.disassemble(module, func);
             assert!(

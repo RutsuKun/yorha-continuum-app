@@ -1,7 +1,8 @@
 //! Cross-platform updater backend:
-//! - Standard Windows & Linux (AppImage/native): `gpui-updater-core` (`StaticManifestSource` / `AppcastSource`)
+//! - Standard Windows & Linux (AppImage/native): `gpui-updater-core` (`StaticManifestSource`)
 //!   with automatic user-wide in-place binary replacement (no manual installer needed).
-//! - Standard macOS: `gpui-updater-sparkle` (`SparkleDriver` delegating to Sparkle 2 `Sparkle.framework`).
+//! - Standard macOS: Sparkle 2 (`SPUUpdater` with custom headless `SPUUserDriver` in `macos_sparkle.rs`),
+//!   falling back to `gpui-updater-core` `AppcastSource` when unbundled; all UI runs in our update modal.
 //! - Nexus Mods build: Nexus Mods v2 GraphQL update checks (`CheckNexusModFileUpdate`).
 //! - Linux Flatpak / Snap / distro-managed: `latest-linux.yml` version check + store deep-link.
 
@@ -131,7 +132,6 @@ impl BackendUpdater {
                     let info = UpdateInfo {
                         version: release.version.to_string(),
                         notes: release.notes.clone(),
-                        mandatory: false,
                         package_type: if cfg!(target_os = "linux") {
                             Some(get_linux_package_type())
                         } else {
@@ -295,7 +295,6 @@ impl BackendUpdater {
         let info = UpdateInfo {
             version: latest_ver.to_string(),
             notes: Some(notes),
-            mandatory: true,
             package_type: None,
             update_action: Some(UpdateAction::Nexus),
             store_url: Some(nexus.mod_page_url.clone()),
@@ -382,7 +381,6 @@ impl BackendUpdater {
         let info = UpdateInfo {
             version,
             notes: None,
-            mandatory: false,
             package_type: Some(pkg),
             update_action: Some(action),
             store_url: Some(store_url),

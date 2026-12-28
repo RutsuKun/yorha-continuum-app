@@ -1,4 +1,4 @@
-use crate::assets::{apply_window_icon, blurred_default_bg};
+use crate::assets::{apply_window_icon, blurred_default_bg, restore_and_focus_window};
 use crate::components::browse::render_browse;
 use crate::components::library::render_library;
 use crate::components::mod_view::render_mod_view;
@@ -8,7 +8,6 @@ use crate::components::top_navigation::render_top_navigation;
 use crate::components::troubleshooting::render_troubleshooting;
 use crate::components::{self as ui, background_image_skeleton, ScrollTrackExt};
 use crate::hot_bridge::{UiCallback, UiSlots};
-use crate::screens::splash::open_splash_window;
 use crate::state::{AppState, CachedImageState};
 use crate::theme;
 use gpui::{
@@ -24,7 +23,7 @@ use yc_backend::config_store::{
     load_screen_state, save_screen_state, DisplayBounds, ScreenState,
 };
 use yc_bridge::ToastKind;
-use yc_shared::{current_release_profile, UpdateStatus};
+use yc_shared::current_release_profile;
 
 const MAIN_WINDOW_WIDTH: f32 = 1050.0;
 const MAIN_WINDOW_HEIGHT: f32 = 550.0;
@@ -49,7 +48,6 @@ pub struct MainScreenProps {
     pub version_text: String,
     pub toasts: Vec<MainToastItem>,
     pub has_open_overlay_menu: bool,
-    pub is_native_updater_blocking: bool,
 }
 
 #[derive(Clone, Debug, HotAction)]
@@ -59,13 +57,11 @@ pub enum MainScreenAction {
     DismissToast(u64),
     SetToastDragging(u64, bool),
     VersionClick,
-    FocusNativeUpdater,
 }
 
 pub struct MainScreen {
     state: Entity<AppState>,
     last_version_click: Option<Instant>,
-    opened_update_splash: bool,
     _bounds_subscription: Subscription,
     last_saved_screen_state: Option<ScreenState>,
     screen_state_save_task: Option<Task<()>>,
@@ -81,7 +77,6 @@ impl MainScreen {
         Self {
             state,
             last_version_click: None,
-            opened_update_splash: false,
             _bounds_subscription: bounds_sub,
             last_saved_screen_state: initial_screen_state,
             screen_state_save_task: None,
@@ -182,11 +177,6 @@ pub fn save_screen_state_now(window: &Window, cx: &App) {
     if let Some(ss) = capture_screen_state(window, cx) {
         let _ = save_screen_state(&ss);
     }
-}
-
-pub fn resolve_saved_display(cx: &App) -> Option<Rc<dyn PlatformDisplay>> {
-    let saved = load_screen_state()?;
-    find_matching_display(&saved, &cx.displays())
 }
 
 fn find_matching_display(
@@ -297,6 +287,8 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
         WindowOptions {
             window_bounds: Some(bounds),
             display_id,
+            focus: true,
+            show: true,
             is_resizable: false,
             titlebar: Some(TitlebarOptions {
                 title: Some(current_release_profile().app_name.into()),
@@ -307,6 +299,22 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
         },
         move |window, cx| {
             apply_window_icon(window);
+            window.activate_window();
+            restore_and_focus_window(window);
+            let win_handle = window.window_handle();
+            cx.spawn(async move |cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                let _ = cx.update(|cx| {
+                    cx.activate(true);
+                    let _ = win_handle.update(cx, |_, win, _| {
+                        win.activate_window();
+                        restore_and_focus_window(win);
+                    });
+                });
+            })
+            .detach();
             let st_close = state.clone();
             window.on_window_should_close(cx, move |win, cx| {
                 save_screen_state_now(win, cx);
@@ -323,45 +331,6 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
 
 impl Render for MainScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let should_open_update_splash = {
-            let state = self.state.read(cx);
-            state.updater_status == UpdateStatus::Available
-                && !state.uses_native_updater_ui(cx)
-                && !self.opened_update_splash
-        };
-        if should_open_update_splash {
-            self.opened_update_splash = true;
-            let st = self.state.clone();
-            let win_handle = window.window_handle();
-            cx.spawn(async move |_, cx| {
-                loop {
-                    cx.background_executor()
-                        .spawn(async {
-                            yc_backend::config_store::wait_for_pending_config_saves();
-                        })
-                        .await;
-
-                    let still_pending = st
-                        .read_with(cx, |s, _| s.has_pending_config_save())
-                        .unwrap_or(false);
-                    if !still_pending {
-                        break;
-                    }
-                    cx.background_executor()
-                        .timer(Duration::from_millis(50))
-                        .await;
-                }
-
-                let _ = cx.update(|cx| {
-                    open_splash_window(st, false, cx);
-                    let _ = win_handle.update(cx, |_, win, _| {
-                        win.remove_window();
-                    });
-                });
-            })
-            .detach();
-        }
-
         let (mod_bg_url, needs_bg_fetch, missing_cover_urls) = {
             let state = self.state.read(cx);
             let is_mod_screen = state.config.current_tab.starts_with("mod-")
@@ -419,7 +388,6 @@ impl Render for MainScreen {
             current_manifest,
             toasts,
             has_open_overlay_menu,
-            is_native_updater_blocking,
         ) = {
             let state = self.state.read(cx);
             let current_tab = state.config.current_tab.clone();
@@ -446,7 +414,6 @@ impl Render for MainScreen {
                 || state.show_mod_menu
                 || state.pvp.show_season_dropdown
                 || state.pvp.search_open;
-            let is_native_updater_blocking = state.is_native_updater_blocking(cx);
             (
                 current_tab,
                 current_sub,
@@ -454,7 +421,6 @@ impl Render for MainScreen {
                 manifest,
                 toasts,
                 has_open_overlay_menu,
-                is_native_updater_blocking,
             )
         };
 
@@ -521,7 +487,6 @@ impl Render for MainScreen {
             version_text: format!("v{}", profile.effective_version()),
             toasts,
             has_open_overlay_menu,
-            is_native_updater_blocking,
         };
 
         let se = self.state.clone();
@@ -560,10 +525,6 @@ impl Render for MainScreen {
             }
             MainScreenAction::VersionClick => {
                 let _ = view.update(cx, |this, cx| this.handle_version_click(cx));
-            }
-            MainScreenAction::FocusNativeUpdater => {
-                window.blur();
-                se.update(cx, |s, cx| s.focus_native_updater(cx));
             }
         });
 
@@ -712,7 +673,6 @@ pub fn render_main_screen_view(
     let cb_blur = on_action.clone();
     let cb_dismiss_left = on_action.clone();
     let cb_dismiss_right = on_action.clone();
-    let cb_focus_updater = on_action.clone();
 
     div()
         .size_full()
@@ -788,30 +748,6 @@ pub fn render_main_screen_view(
         })
         .when_some(modal_overlay, |el, modal| {
             el.child(deferred(modal).with_priority(20))
-        })
-        .when(props.is_native_updater_blocking, |el| {
-            el.child(
-                deferred(
-                    div()
-                        .id("native-updater-lock-overlay")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba(0x00000066))
-                        .occlude()
-                        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            cb_focus_updater.emit(MainScreenAction::FocusNativeUpdater, window, cx);
-                            cx.stop_propagation();
-                        })
-                        .on_mouse_down(MouseButton::Right, |_, _, cx| {
-                            cx.stop_propagation();
-                        })
-                        .on_mouse_down(MouseButton::Middle, |_, _, cx| {
-                            cx.stop_propagation();
-                        }),
-                )
-                .with_priority(40),
-            )
         })
         .when_some(status_badge, |el, badge| {
             el.child(deferred(badge).with_priority(40))

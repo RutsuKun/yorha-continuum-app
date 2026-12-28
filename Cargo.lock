@@ -2427,20 +2427,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpui-updater-sparkle"
-version = "0.4.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70cc2965ad564e45379251b6c0b693e58838d6a8f5f6fe8b8e9306f8c2ccd750"
-dependencies = [
- "block2",
- "gpui-updater-core",
- "objc2",
- "objc2-foundation",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
 name = "gpui_collections"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7694,15 +7680,17 @@ name = "yc-app"
 version = "3.1.1"
 dependencies = [
  "anyhow",
+ "block2",
  "chrono",
  "embed-resource",
  "futures",
  "gpui",
  "gpui-updater",
  "gpui-updater-core",
- "gpui-updater-sparkle",
  "hot-ui",
  "image",
+ "objc2",
+ "objc2-foundation",
  "raw-window-handle",
  "reqwest",
  "serde_json",

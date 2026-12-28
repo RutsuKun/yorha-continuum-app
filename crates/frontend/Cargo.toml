@@ -13,7 +13,6 @@ self-updater = [
     "yc-bridge/self-updater",
     "dep:gpui-updater",
     "dep:gpui-updater-core",
-    "dep:gpui-updater-sparkle",
 ]
 hot-ui = ["hot-ui/dev"]
 
@@ -39,7 +38,9 @@ anyhow.workspace = true
 chrono.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-gpui-updater-sparkle = { workspace = true, optional = true }
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSObject", "NSString", "NSURL"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle.workspace = true

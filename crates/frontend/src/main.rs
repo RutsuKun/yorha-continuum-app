@@ -6,6 +6,8 @@ mod hot_bridge;
 mod http_client;
 mod i18n;
 mod image_cache;
+#[cfg(all(target_os = "macos", feature = "self-updater"))]
+mod macos_sparkle;
 mod screens;
 mod state;
 mod theme;
@@ -90,8 +92,9 @@ fn main() {
                 let feed_url = BackendUpdater::gpui_updater_feed_url();
 
                 // Build gpui-updater Entity:
-                // - macOS: SparkleDriver (Sparkle 2) when running from a .app bundle with Sparkle.framework,
-                //          falling back to AppcastSource.
+                // - macOS: HeadlessSparkleDriver (Sparkle 2 SPUUpdater with custom SPUUserDriver,
+                //          no Sparkle window — rendered through our in-app update modal), falling
+                //          back to AppcastSource when unbundled.
                 // - Windows / Linux: StaticManifestSource for seamless user-wide atomic updates.
                 if profile.is_nexus_build() {
                     None
@@ -99,24 +102,22 @@ fn main() {
                     Some(cx.new(|cx| {
                         #[cfg(target_os = "macos")]
                         {
-                            match gpui_updater_sparkle::SparkleDriver::load(
-                                gpui_updater_sparkle::SparkleOptions::new(),
-                            ) {
+                            match crate::macos_sparkle::HeadlessSparkleDriver::load() {
                                 Ok(Some(sparkle)) => return Updater::with_driver(sparkle, cx),
                                 Ok(None) => {}
                                 Err(err) => {
                                     yc_backend::logging::log_backend(
                                         "WARN",
                                         "updater",
-                                        &format!("SparkleDriver unavailable, falling back to AppcastSource: {err}"),
+                                        &format!("HeadlessSparkleDriver unavailable, falling back to AppcastSource: {err}"),
                                     );
                                 }
                             }
-                            Updater::new(
-                                AppcastSource::new(&feed_url),
-                                EngineConfig::new(current_ver),
-                                cx,
-                            )
+                            let mut cfg = EngineConfig::new(current_ver);
+                            if let Some(pubkey) = read_macos_sparkle_ed25519_public_key() {
+                                cfg = cfg.ed25519_public_key(pubkey);
+                            }
+                            Updater::new(AppcastSource::new(&feed_url), cfg, cx)
                         }
                         #[cfg(not(target_os = "macos"))]
                         {
@@ -146,8 +147,8 @@ fn main() {
             // Always open the main window immediately for instant startup.
             open_main_window(app_state.clone(), cx);
 
-            // Run the update check immediately in the background; MainScreen will open the
-            // update splash window only if an update is actually available.
+            // Run the update check immediately in the background; MainScreen will show the
+            // update modal with the changelog if an update is available.
             let should_check_updates =
                 is_packaged() || std::env::var("FORCE_UPDATE_CHECK").ok().as_deref() == Some("1");
             if should_check_updates {
@@ -158,4 +159,26 @@ fn main() {
         });
 
     bridge_for_shutdown.shutdown();
+}
+
+#[cfg(all(target_os = "macos", feature = "self-updater"))]
+fn read_macos_sparkle_ed25519_public_key() -> Option<String> {
+    if let Ok(key) = std::env::var("SUPublicEDKey") {
+        let trimmed = key.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+
+    let exe = std::env::current_exe().ok()?;
+    let plist_path = exe.parent()?.parent()?.join("Info.plist");
+    let plist = std::fs::read_to_string(plist_path).ok()?;
+    let after_key = plist.split("<key>SUPublicEDKey</key>").nth(1)?;
+    let after_open = after_key.split("<string>").nth(1)?;
+    let value = after_open.split("</string>").next()?.trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
+    }
 }

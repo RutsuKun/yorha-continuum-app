@@ -25,7 +25,6 @@ hot-ui = "0.2"
 raw-window-handle = "0.6"
 gpui-updater = "0.4"
 gpui-updater-core = "0.4"
-gpui-updater-sparkle = "0.4"
 
 # Async & Runtime
 tokio = { version = "1", features = ["full"] }

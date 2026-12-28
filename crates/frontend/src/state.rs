@@ -177,6 +177,13 @@ pub struct AppState {
     pub localized_update_notes: Option<(String, String, String)>,
     pub updater_progress: UpdateProgress,
     pub updater_error: Option<String>,
+    triggered_update_restart: bool,
+    pub show_update_preview_modal: bool,
+    pub update_preview_loading: bool,
+    pub update_preview_notes: Option<String>,
+    pub update_preview_version: Option<String>,
+    pub update_preview_downloading: bool,
+    pub update_preview_percent: i32,
     manual_update_check: bool,
 
     // Toasts
@@ -275,6 +282,13 @@ impl AppState {
             localized_update_notes: None,
             updater_progress: UpdateProgress::default(),
             updater_error: None,
+            triggered_update_restart: false,
+            show_update_preview_modal: false,
+            update_preview_loading: false,
+            update_preview_notes: None,
+            update_preview_version: None,
+            update_preview_downloading: false,
+            update_preview_percent: 0,
             manual_update_check: false,
             toasts: Vec::new(),
             next_toast_id: 1,
@@ -299,18 +313,16 @@ impl AppState {
                         this.updater_status = UpdateStatus::NotAvailable;
                         if this.manual_update_check {
                             this.manual_update_check = false;
-                            if !u.is_driver_backed() {
-                                this.push_up_to_date_toast(cx);
-                            }
+                            this.push_up_to_date_toast(cx);
                         }
                     }
                     gpui_updater::UpdateStatus::Available(ver) => {
                         this.manual_update_check = false;
+                        this.triggered_update_restart = false;
                         let notes = u.available().and_then(|r| r.notes.clone());
                         this.updater_info = Some(UpdateInfo {
                             version: ver.to_string(),
                             notes,
-                            mandatory: false,
                             package_type: None,
                             update_action: Some(yc_shared::UpdateAction::Auto),
                             store_url: None,
@@ -337,11 +349,24 @@ impl AppState {
                     }
                     gpui_updater::UpdateStatus::Staged(_) => {
                         this.updater_status = UpdateStatus::Downloaded;
+                        if !this.triggered_update_restart {
+                            this.triggered_update_restart = true;
+                            this.trigger_update_install(cx);
+                        }
                     }
                     gpui_updater::UpdateStatus::Errored(err) => {
-                        this.manual_update_check = false;
-                        this.updater_error = Some(err.to_string());
+                        let msg = err.to_string();
+                        yc_backend::logging::log_backend(
+                            "WARN",
+                            "updater",
+                            &format!("Update check failed: {msg}"),
+                        );
+                        this.updater_error = Some(msg.clone());
                         this.updater_status = UpdateStatus::Error;
+                        if this.manual_update_check {
+                            this.manual_update_check = false;
+                            this.push_update_check_failed_toast(cx);
+                        }
                     }
                     _ => {}
                 }
@@ -550,9 +575,22 @@ impl AppState {
                     }
                     UpdateStatus::Available => {
                         self.manual_update_check = false;
+                        self.triggered_update_restart = false;
                         self.refresh_localized_update_notes(cx);
                     }
-                    UpdateStatus::Error | UpdateStatus::Exit => {
+                    UpdateStatus::Downloaded => {
+                        if !self.triggered_update_restart {
+                            self.triggered_update_restart = true;
+                            self.trigger_update_install(cx);
+                        }
+                    }
+                    UpdateStatus::Error => {
+                        if self.manual_update_check {
+                            self.manual_update_check = false;
+                            self.push_update_check_failed_toast(cx);
+                        }
+                    }
+                    UpdateStatus::Exit => {
                         self.manual_update_check = false;
                     }
                     _ => {}
@@ -1466,50 +1504,6 @@ impl AppState {
 
     // ─── Updater Controls ───────────────────────────────────────────────────
 
-    /// Returns `true` when an external native updater (e.g. Sparkle 2 on macOS)
-    /// owns the update UI, so the app must not open its own update splash window.
-    pub fn uses_native_updater_ui(&self, cx: &gpui::App) -> bool {
-        #[cfg(feature = "self-updater")]
-        {
-            self.gpui_updater
-                .as_ref()
-                .is_some_and(|updater| updater.read(cx).is_driver_backed())
-        }
-        #[cfg(not(feature = "self-updater"))]
-        {
-            let _ = cx;
-            false
-        }
-    }
-
-    /// Returns `true` while a native updater (Sparkle 2) has an active update
-    /// prompt/download/install so the main window should block user interaction.
-    pub fn is_native_updater_blocking(&self, cx: &gpui::App) -> bool {
-        self.uses_native_updater_ui(cx)
-            && matches!(
-                self.updater_status,
-                UpdateStatus::Available | UpdateStatus::Downloading | UpdateStatus::Downloaded
-            )
-    }
-
-    /// Brings the native updater's window (e.g. Sparkle 2) back to the front.
-    pub fn focus_native_updater(&mut self, cx: &mut Context<Self>) {
-        #[cfg(feature = "self-updater")]
-        {
-            if let Some(updater) = self.gpui_updater.clone() {
-                if updater.read(cx).is_driver_backed() {
-                    updater.update(cx, |u, cx| {
-                        u.download_and_install(cx);
-                    });
-                }
-            }
-        }
-        #[cfg(not(feature = "self-updater"))]
-        {
-            let _ = cx;
-        }
-    }
-
     fn push_up_to_date_toast(&mut self, cx: &mut Context<Self>) {
         let version = current_release_profile().effective_version();
         self.push_toast(
@@ -1521,6 +1515,11 @@ impl AppState {
             ),
             cx,
         );
+    }
+
+    fn push_update_check_failed_toast(&mut self, cx: &mut Context<Self>) {
+        let message = crate::i18n::tr().toast_update_check_failed;
+        self.push_toast(ToastKind::Error, message.to_string(), cx);
     }
 
     pub fn refresh_localized_update_notes(&mut self, cx: &mut Context<Self>) {
@@ -1612,6 +1611,103 @@ impl AppState {
         .detach();
     }
 
+    pub fn open_update_preview_modal(&mut self, cx: &mut Context<Self>) {
+        self.show_update_preview_modal = true;
+        self.update_preview_downloading = false;
+        self.update_preview_percent = 0;
+        self.update_preview_loading = true;
+        self.update_preview_notes = None;
+        self.update_preview_version = None;
+        self.hovered_mod_btn_id = None;
+        cx.notify();
+
+        let locale = crate::i18n::current_locale().code().to_string();
+        let is_packaged = self.environment_info.is_packaged;
+        let bridge = self.bridge.clone();
+        let (tx, rx) = futures::channel::oneshot::channel();
+        self.bridge.spawn(async move {
+            let raw_md = if !is_packaged {
+                read_local_changelog_for_preview(&locale)
+            } else {
+                None
+            };
+            let full_md = match raw_md {
+                Some(md) => Some(md),
+                None => bridge.fetch_changelog(&locale).await.ok(),
+            };
+            let parsed = full_md.and_then(|md| extract_latest_changelog_entry(&md));
+            let _ = tx.send(parsed);
+        });
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(parsed) = rx.await {
+                let _ = this.update(cx, |s, cx| {
+                    s.update_preview_loading = false;
+                    if let Some((ver, body)) = parsed {
+                        s.update_preview_version = Some(ver);
+                        s.update_preview_notes = Some(body);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn close_update_preview_modal(&mut self, cx: &mut Context<Self>) {
+        self.show_update_preview_modal = false;
+        self.update_preview_downloading = false;
+        self.update_preview_percent = 0;
+        self.hovered_mod_btn_id = None;
+        cx.notify();
+    }
+
+    pub fn simulate_update_preview_download(&mut self, cx: &mut Context<Self>) {
+        if self.update_preview_downloading {
+            return;
+        }
+        self.update_preview_downloading = true;
+        self.update_preview_percent = 0;
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            for pct in [15, 35, 60, 85, 100] {
+                cx.background_executor()
+                    .timer(Duration::from_millis(250))
+                    .await;
+                let keep_going = this
+                    .update(cx, |s, cx| {
+                        if !s.show_update_preview_modal || !s.update_preview_downloading {
+                            return false;
+                        }
+                        s.update_preview_percent = pct;
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    return;
+                }
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(400))
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.show_update_preview_modal {
+                    s.update_preview_downloading = false;
+                    s.update_preview_percent = 0;
+                    s.push_toast(
+                        ToastKind::Info,
+                        crate::i18n::tr().update_modal_preview_toast.to_string(),
+                        cx,
+                    );
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub fn trigger_update_check(&mut self, background: bool, cx: &mut Context<Self>) {
         let _ = cx;
         if !background {
@@ -1626,7 +1722,7 @@ impl AppState {
                         #[cfg(target_os = "macos")]
                         if background {
                             if let Some(sparkle) =
-                                u.driver_mut::<gpui_updater_sparkle::SparkleDriver>()
+                                u.driver_mut::<crate::macos_sparkle::HeadlessSparkleDriver>()
                             {
                                 sparkle.check_in_background();
                                 return;
@@ -1696,6 +1792,13 @@ impl AppState {
                         .spawn()
                         .is_ok()
                     {
+                        // Grant foreground activation permission to the relaunched process
+                        // before this window exits so it doesn't open behind other windows.
+                        unsafe {
+                            let _ = windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(
+                                windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY,
+                            );
+                        }
                         cx.quit();
                         return;
                     }
@@ -2314,9 +2417,67 @@ fn upgrade_remote_http_to_https(url: &str) -> String {
     url.to_string()
 }
 
+fn read_local_changelog_for_preview(locale: &str) -> Option<String> {
+    let mut candidates = Vec::new();
+    let dir = std::path::PathBuf::from("changelogs");
+    candidates.push(dir.join(format!("{locale}.md")));
+    if locale != "en" {
+        candidates.push(dir.join("en.md"));
+    }
+    for path in candidates {
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            if !content.trim().is_empty() {
+                return Some(content);
+            }
+        }
+    }
+    None
+}
+
+fn extract_latest_changelog_entry(markdown: &str) -> Option<(String, String)> {
+    let normalized = markdown.replace("\r\n", "\n");
+    let mut version: Option<String> = None;
+    let mut body_lines: Vec<&str> = Vec::new();
+
+    for line in normalized.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("## ") {
+            if version.is_some() {
+                break;
+            }
+            let ver_token = rest
+                .trim()
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c| c == '[' || c == ']')
+                .trim_start_matches('v')
+                .to_string();
+            if !ver_token.is_empty() {
+                version = Some(ver_token);
+            }
+        } else if version.is_some() {
+            body_lines.push(line);
+        }
+    }
+
+    let ver = version?;
+    let body = body_lines.join("\n").trim().to_string();
+    Some((ver, body))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extract_latest_changelog_entry_reads_first_section() {
+        let md = "## 3.1.1 (28.12.2026)\n\n### Features\n\n- Added preview\n\n## 3.0.0 (26.12.2026)\n\n- Older\n";
+        let (ver, body) = extract_latest_changelog_entry(md).expect("entry");
+        assert_eq!(ver, "3.1.1");
+        assert!(body.contains("Added preview"));
+        assert!(!body.contains("Older"));
+    }
 
     #[test]
     fn back_from_mod_returns_to_previous_view() {

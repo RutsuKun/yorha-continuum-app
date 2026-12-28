@@ -29,12 +29,14 @@ pub struct EnvironmentProps {
     pub os_label: String,
     pub cpu_label: String,
     pub mem_label: String,
+    pub runtime_label: String,
     pub channel: String,
 }
 
 #[derive(Clone, Debug, HotValue)]
 pub struct SettingsProps {
     pub is_easter_egg_active: bool,
+    pub can_preview_update: bool,
     pub is_nexus: bool,
     pub is_native_win: bool,
     pub env: EnvironmentProps,
@@ -72,6 +74,7 @@ pub enum SettingsAction {
     DecrementInstances,
     IncrementInstances,
     OpenChangelog,
+    PreviewUpdate,
     CheckUpdates,
 }
 
@@ -197,6 +200,7 @@ pub fn render_settings(
 
         SettingsProps {
             is_easter_egg_active: state.is_easter_egg_active,
+            can_preview_update: !env_info.is_packaged || state.is_easter_egg_active,
             is_nexus,
             is_native_win,
             env: EnvironmentProps {
@@ -210,6 +214,11 @@ pub fn render_settings(
                 os_label,
                 cpu_label,
                 mem_label,
+                runtime_label: if cfg!(feature = "self-updater") {
+                    "Rust + GPUI 0.2.2 + gpui-updater 0.4".to_string()
+                } else {
+                    "Rust + GPUI 0.2.2".to_string()
+                },
                 channel: profile.channel.clone(),
             },
             app_data_path: state.app_data_path.clone(),
@@ -330,6 +339,9 @@ pub fn render_settings(
         SettingsAction::OpenChangelog => {
             se.update(cx, |s, cx| s.open_changelog_modal(false, cx));
         }
+        SettingsAction::PreviewUpdate => {
+            se.update(cx, |s, cx| s.open_update_preview_modal(cx));
+        }
         SettingsAction::CheckUpdates => {
             se.update(cx, |s, cx| s.trigger_update_check(false, cx));
         }
@@ -366,11 +378,7 @@ pub fn render_settings_view(
             .child(env_tile(
                 "icons/terminal-2.svg",
                 t.settings_runtime,
-                if cfg!(feature = "self-updater") {
-                    "Rust + GPUI 0.2.2 + gpui-updater 0.4"
-                } else {
-                    "Rust + GPUI 0.2.2"
-                },
+                &props.env.runtime_label,
             ))
             .child(env_tile("icons/git-branch.svg", t.settings_release_channel, &props.env.channel));
 
@@ -713,7 +721,7 @@ pub fn render_settings_view(
         .child(env_tile(&props.platform_icon, t.settings_platform, &props.platform_slug))
         .child(env_tile("icons/git-merge.svg", t.settings_version, &props.app_version));
 
-    let app_actions = div()
+    let mut app_actions = div()
         .flex()
         .items_center()
         .gap_2()
@@ -724,15 +732,27 @@ pub fn render_settings_view(
             false,
             SettingsAction::OpenChangelog,
             on_action.clone(),
-        ))
-        .child(settings_action_button(
-            "settings-check-updates",
-            "icons/refresh.svg",
-            t.settings_check_updates,
+        ));
+
+    if props.can_preview_update {
+        app_actions = app_actions.child(settings_action_button(
+            "settings-preview-update",
+            "icons/circle-arrow-down.svg",
+            t.settings_preview_update,
             false,
-            SettingsAction::CheckUpdates,
+            SettingsAction::PreviewUpdate,
             on_action.clone(),
         ));
+    }
+
+    app_actions = app_actions.child(settings_action_button(
+        "settings-check-updates",
+        "icons/refresh.svg",
+        t.settings_check_updates,
+        false,
+        SettingsAction::CheckUpdates,
+        on_action.clone(),
+    ));
 
     sections = sections.child(ui::section_card_with_action(
         t.settings_app,
