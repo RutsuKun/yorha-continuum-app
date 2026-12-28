@@ -5,11 +5,15 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 static NIER_FONT_FAMILY: OnceLock<String> = OnceLock::new();
 static UI_FONT_FAMILY: OnceLock<String> = OnceLock::new();
-static BG_PNG_BYTES: LazyLock<Option<Vec<u8>>> = LazyLock::new(load_bg_png_from_disk);
+pub const ASSET_BG_PNG: &[u8] = include_bytes!("../assets/bg.png");
+static BG_PNG_BYTES: LazyLock<Cow<'static, [u8]>> = LazyLock::new(|| {
+    load_bg_png_from_disk()
+        .map(Cow::Owned)
+        .unwrap_or(Cow::Borrowed(ASSET_BG_PNG))
+});
 static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> = LazyLock::new(|| {
-    BG_PNG_BYTES
-        .as_deref()
-        .and_then(build_blurred_render_image)
+    build_blurred_render_image(BG_PNG_BYTES.as_ref())
+        .or_else(|| build_blurred_render_image(ASSET_BG_PNG))
 });
 
 fn load_bg_png_from_disk() -> Option<Vec<u8>> {
@@ -28,7 +32,9 @@ fn load_bg_png_from_disk() -> Option<Vec<u8>> {
     }
     for path in candidates {
         if let Ok(bytes) = std::fs::read(&path) {
-            return Some(bytes);
+            if image::guess_format(&bytes).is_ok() {
+                return Some(bytes);
+            }
         }
     }
     None
@@ -193,7 +199,7 @@ pub struct EmbeddedAssets;
 impl AssetSource for EmbeddedAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         let data = match path {
-            "bg.png" => BG_PNG_BYTES.as_deref().map(Cow::Borrowed),
+            "bg.png" => Some(Cow::Borrowed(BG_PNG_BYTES.as_ref())),
             "app-icon.svg" => Some(Cow::Borrowed(ASSET_APP_ICON_SVG)),
             "icons/layout-grid.svg" => Some(Cow::Borrowed(ICON_LAYOUT_GRID_FILLED)),
             "icons/books.svg" => Some(Cow::Borrowed(ICON_BOOKS)),
@@ -566,5 +572,16 @@ pub fn restore_and_focus_window(window: &gpui::Window) {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = window;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_background_is_always_available_and_decodable() {
+        assert!(!ASSET_BG_PNG.is_empty());
+        assert!(blurred_default_bg().is_some());
     }
 }

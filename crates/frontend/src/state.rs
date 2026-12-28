@@ -1882,23 +1882,25 @@ impl AppState {
                         }
                     }
 
-                    let bytes = if let Some(cached) = crate::image_cache::read_cached(&url_for_fetch)
-                    {
-                        cached
-                    } else {
-                        let fetch_url = upgrade_remote_http_to_https(&url_for_fetch);
-                        let fetched = bridge.runtime_handle().block_on(async {
-                            let resp = reqwest::get(&fetch_url).await.ok()?;
-                            if !resp.status().is_success() {
-                                return None;
-                            }
-                            resp.bytes().await.ok()
-                        })?;
-                        crate::image_cache::write_cached(&url_for_fetch, &fetched);
-                        fetched.to_vec()
-                    };
+                    if let Some(cached) = crate::image_cache::read_cached(&url_for_fetch) {
+                        if let Some((w, h, bgra)) = crate::assets::build_blurred_bgra(&cached) {
+                            crate::image_cache::write_cached_bgra(&url_for_fetch, "bg", w, h, &bgra);
+                            return crate::assets::render_image_from_bgra(w, h, bgra);
+                        }
+                        crate::image_cache::remove_cached(&url_for_fetch);
+                    }
 
-                    let (w, h, bgra) = crate::assets::build_blurred_bgra(&bytes)?;
+                    let fetch_url = upgrade_remote_http_to_https(&url_for_fetch);
+                    let fetched = bridge.runtime_handle().block_on(async {
+                        let resp = reqwest::get(&fetch_url).await.ok()?;
+                        if !resp.status().is_success() {
+                            return None;
+                        }
+                        resp.bytes().await.ok()
+                    })?;
+
+                    let (w, h, bgra) = crate::assets::build_blurred_bgra(&fetched)?;
+                    crate::image_cache::write_cached(&url_for_fetch, &fetched);
                     crate::image_cache::write_cached_bgra(&url_for_fetch, "bg", w, h, &bgra);
                     crate::assets::render_image_from_bgra(w, h, bgra)
                 })
@@ -1944,23 +1946,33 @@ impl AppState {
                         }
                     }
 
-                    let bytes = if let Some(cached) = crate::image_cache::read_cached(&url_for_fetch)
-                    {
-                        cached
-                    } else {
-                        let fetch_url = upgrade_remote_http_to_https(&url_for_fetch);
-                        let fetched = bridge.runtime_handle().block_on(async {
-                            let resp = reqwest::get(&fetch_url).await.ok()?;
-                            if !resp.status().is_success() {
-                                return None;
-                            }
-                            resp.bytes().await.ok()
-                        })?;
-                        crate::image_cache::write_cached(&url_for_fetch, &fetched);
-                        fetched.to_vec()
-                    };
+                    if let Some(cached) = crate::image_cache::read_cached(&url_for_fetch) {
+                        if let Some((w, h, bgra)) =
+                            crate::assets::build_cover_bgra(&cached, 320, 352)
+                        {
+                            crate::image_cache::write_cached_bgra(
+                                &url_for_fetch,
+                                "cover",
+                                w,
+                                h,
+                                &bgra,
+                            );
+                            return crate::assets::render_image_from_bgra(w, h, bgra);
+                        }
+                        crate::image_cache::remove_cached(&url_for_fetch);
+                    }
 
-                    let (w, h, bgra) = crate::assets::build_cover_bgra(&bytes, 320, 352)?;
+                    let fetch_url = upgrade_remote_http_to_https(&url_for_fetch);
+                    let fetched = bridge.runtime_handle().block_on(async {
+                        let resp = reqwest::get(&fetch_url).await.ok()?;
+                        if !resp.status().is_success() {
+                            return None;
+                        }
+                        resp.bytes().await.ok()
+                    })?;
+
+                    let (w, h, bgra) = crate::assets::build_cover_bgra(&fetched, 320, 352)?;
+                    crate::image_cache::write_cached(&url_for_fetch, &fetched);
                     crate::image_cache::write_cached_bgra(&url_for_fetch, "cover", w, h, &bgra);
                     crate::assets::render_image_from_bgra(w, h, bgra)
                 })

@@ -1,8 +1,9 @@
-## 3.0.1
+## 3.0.2
 
 - Moved **Library** to the first position in the top navigation bar for quicker access to your installed mods
 - Matched the mod order in **Library** to the catalog order shown in **Browse mods**
 - Updated the back button on mod pages to return you to the view you came from (**Library** or **Browse mods**)
+- Fixed an issue where the default app background could disappear after updating, and improved image caching reliability
 
 ## 3.0.0
 
