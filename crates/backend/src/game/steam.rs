@@ -324,3 +324,253 @@ pub fn detect_steam_game_path() -> Option<String> {
     }
     None
 }
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MacSteamProcessState {
+    steam_osx: bool,
+    steam_helper: bool,
+    ipc_server: bool,
+}
+
+#[cfg(target_os = "macos")]
+impl MacSteamProcessState {
+    fn is_ready(self) -> bool {
+        self.steam_osx && (self.steam_helper || self.ipc_server)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn detect_macos_steam_state_from_processes<I, S, P>(procs: I) -> MacSteamProcessState
+where
+    I: IntoIterator<Item = (S, Option<P>)>,
+    S: AsRef<str>,
+    P: AsRef<str>,
+{
+    let mut state = MacSteamProcessState {
+        steam_osx: false,
+        steam_helper: false,
+        ipc_server: false,
+    };
+    for (name, exe_path) in procs {
+        let lower = name.as_ref().to_ascii_lowercase();
+        if lower == "steam_osx" {
+            state.steam_osx = true;
+        } else if lower.starts_with("steam helper") || lower.starts_with("steamwebhelper") {
+            state.steam_helper = true;
+        } else if lower == "ipcserver" {
+            let is_steam_ipc = exe_path
+                .as_ref()
+                .map(|p| p.as_ref().to_ascii_lowercase().contains("steam"))
+                .unwrap_or(true);
+            if is_steam_ipc {
+                state.ipc_server = true;
+            }
+        }
+        if state.is_ready() {
+            break;
+        }
+    }
+    state
+}
+
+#[cfg(target_os = "macos")]
+fn macos_steam_process_state() -> MacSteamProcessState {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+    );
+    detect_macos_steam_state_from_processes(sys.processes().values().map(|p| {
+        let name = p.name().to_string_lossy().into_owned();
+        let exe = p.exe().map(|path| path.to_string_lossy().into_owned());
+        (name, exe)
+    }))
+}
+
+#[cfg(target_os = "macos")]
+fn launch_macos_steam() -> anyhow::Result<()> {
+    use std::process::{Command, Stdio};
+
+    let open_attempts: &[&[&str]] = &[
+        &["-g", "-b", "com.valvesoftware.steam", "--args", "-silent"],
+        &["-g", "-a", "Steam", "--args", "-silent"],
+    ];
+
+    for args in open_attempts {
+        if let Ok(status) = Command::new("open")
+            .args(*args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+        {
+            if status.success() {
+                return Ok(());
+            }
+        }
+    }
+
+    let mut app_candidates = vec![PathBuf::from("/Applications/Steam.app")];
+    if let Some(home) = dirs::home_dir() {
+        app_candidates.push(home.join("Applications/Steam.app"));
+    }
+    for app in app_candidates {
+        if app.exists() {
+            if let Ok(status) = Command::new("open")
+                .arg("-g")
+                .arg(&app)
+                .args(["--args", "-silent"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+            {
+                if status.success() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    for root in discover_native_steam_roots() {
+        let steam_osx = root.join("Steam.AppBundle/Steam/Contents/MacOS/steam_osx");
+        if steam_osx.is_file() {
+            if Command::new(&steam_osx)
+                .arg("-silent")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+    }
+
+    Err(anyhow::anyhow!(
+        "Could not launch Steam. Please start Steam manually and try again."
+    ))
+}
+
+/// Ensures the native macOS Steam client is running and ready before launching NotProton.
+#[cfg(target_os = "macos")]
+pub fn ensure_macos_steam_running<F>(on_starting: F) -> anyhow::Result<()>
+where
+    F: FnOnce(),
+{
+    use crate::logging::log_backend;
+    use std::time::{Duration, Instant};
+
+    const STEAM_READY_TIMEOUT: Duration = Duration::from_secs(30);
+    const STEAM_POLL_INTERVAL: Duration = Duration::from_millis(500);
+    const STEAM_IPC_GRACE_DELAY: Duration = Duration::from_secs(3);
+
+    let initial = macos_steam_process_state();
+    if initial.is_ready() {
+        return Ok(());
+    }
+
+    on_starting();
+
+    if !initial.steam_osx {
+        log_backend(
+            "INFO",
+            "steam",
+            "Native macOS Steam is not running; launching Steam before NotProton",
+        );
+        launch_macos_steam()?;
+    } else {
+        log_backend(
+            "INFO",
+            "steam",
+            "Native macOS Steam is starting up; waiting for client readiness before NotProton",
+        );
+    }
+
+    let started = Instant::now();
+    while started.elapsed() < STEAM_READY_TIMEOUT {
+        std::thread::sleep(STEAM_POLL_INTERVAL);
+        if macos_steam_process_state().is_ready() {
+            log_backend(
+                "INFO",
+                "steam",
+                &format!(
+                    "Native macOS Steam became ready after {:.1}s; waiting {:.0}s for IPC initialization",
+                    started.elapsed().as_secs_f32(),
+                    STEAM_IPC_GRACE_DELAY.as_secs_f32(),
+                ),
+            );
+            std::thread::sleep(STEAM_IPC_GRACE_DELAY);
+            return Ok(());
+        }
+    }
+
+    let final_state = macos_steam_process_state();
+    if final_state.steam_osx {
+        log_backend(
+            "WARN",
+            "steam",
+            "Timed out waiting for native macOS Steam to finish initializing",
+        );
+        Err(anyhow::anyhow!(
+            "Steam did not finish starting in time. Please sign in to Steam if prompted and try again."
+        ))
+    } else {
+        log_backend(
+            "WARN",
+            "steam",
+            "Timed out waiting for native macOS Steam process to appear",
+        );
+        Err(anyhow::anyhow!(
+            "Steam failed to start. Please launch Steam manually and try again."
+        ))
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_steam_osx_helper_and_ipcserver_readiness() {
+        let none = detect_macos_steam_state_from_processes([
+            ("Finder", Option::<&str>::None),
+            ("Dock", None),
+        ]);
+        assert!(!none.steam_osx);
+        assert!(!none.steam_helper);
+        assert!(!none.ipc_server);
+        assert!(!none.is_ready());
+
+        let bootstrapping =
+            detect_macos_steam_state_from_processes([("steam_osx", Option::<&str>::None)]);
+        assert!(bootstrapping.steam_osx);
+        assert!(!bootstrapping.steam_helper);
+        assert!(!bootstrapping.ipc_server);
+        assert!(!bootstrapping.is_ready());
+
+        let ready_helper = detect_macos_steam_state_from_processes([
+            ("steam_osx", Option::<&str>::None),
+            ("Steam Helper", None),
+        ]);
+        assert!(ready_helper.steam_osx);
+        assert!(ready_helper.steam_helper);
+        assert!(ready_helper.is_ready());
+
+        let ready_ipc = detect_macos_steam_state_from_processes([
+            ("steam_osx", None),
+            (
+                "ipcserver",
+                Some("/Users/test/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/ipcserver"),
+            ),
+        ]);
+        assert!(ready_ipc.steam_osx);
+        assert!(ready_ipc.ipc_server);
+        assert!(ready_ipc.is_ready());
+    }
+}

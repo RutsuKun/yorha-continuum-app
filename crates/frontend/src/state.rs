@@ -583,6 +583,13 @@ impl AppState {
             BackendEvent::ActivateWindow => {
                 Self::activate_and_focus_windows(cx);
             }
+            BackendEvent::StartingSteam => {
+                self.push_toast(
+                    ToastKind::Info,
+                    crate::i18n::tr().toast_starting_steam.to_string(),
+                    cx,
+                );
+            }
             BackendEvent::Toast { kind, message } => {
                 self.push_toast(kind, message, cx);
             }

@@ -3,7 +3,9 @@ use crate::game::runtime::{
     classify_wine_runtime, detect_wine_app_data_path, resolve_wine_prefix, to_wine_path,
 };
 #[cfg(not(target_os = "windows"))]
-use crate::game::steam::{discover_steam_roots, NIER_AUTOMATA_APP_ID};
+use crate::game::steam::{
+    discover_native_steam_roots, discover_steam_roots, NIER_AUTOMATA_APP_ID,
+};
 use crate::logging::log_backend;
 use anyhow::{anyhow, Result};
 #[cfg(not(target_os = "windows"))]
@@ -20,6 +22,25 @@ pub fn run_game(
     wine_path: Option<&str>,
     extra_launcher_args: &[String],
 ) -> Result<std::process::Child> {
+    run_game_with_hooks(
+        launcher_exe_path,
+        game_exe_path,
+        wine_path,
+        extra_launcher_args,
+        || {},
+    )
+}
+
+pub fn run_game_with_hooks<F>(
+    launcher_exe_path: &str,
+    game_exe_path: &str,
+    wine_path: Option<&str>,
+    extra_launcher_args: &[String],
+    on_steam_starting: F,
+) -> Result<std::process::Child>
+where
+    F: FnOnce(),
+{
     let launcher_path = Path::new(launcher_exe_path);
     let game_path = Path::new(game_exe_path);
     let launcher_dir = launcher_path
@@ -47,7 +68,7 @@ pub fn run_game(
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         const DETACHED_PROCESS: u32 = 0x00000008;
 
-        let _ = wine_path;
+        let _ = (wine_path, on_steam_starting);
         let mut cmd = Command::new(launcher_path);
         cmd.arg("run")
             .arg("--nier-path")
@@ -84,6 +105,7 @@ pub fn run_game(
 
         match runtime.source {
             WineRuntimeSource::Proton => {
+                let _ = on_steam_starting;
                 let compat_data = game_exe_path
                     .find("steamapps")
                     .map(|idx| {
@@ -110,6 +132,11 @@ pub fn run_game(
                     .current_dir(launcher_dir);
             }
             WineRuntimeSource::NotProton => {
+                #[cfg(target_os = "macos")]
+                crate::game::steam::ensure_macos_steam_running(on_steam_starting)?;
+                #[cfg(not(target_os = "macos"))]
+                let _ = on_steam_starting;
+
                 let compat_data = game_exe_path
                     .find("steamapps")
                     .map(|idx| {
@@ -119,7 +146,11 @@ pub fn run_game(
                         )
                     })
                     .unwrap_or_default();
-                if let Some(steam_root) = discover_steam_roots().first() {
+                if let Some(steam_root) = discover_native_steam_roots()
+                    .into_iter()
+                    .next()
+                    .or_else(|| discover_steam_roots().into_iter().next())
+                {
                     let mac_bundle = steam_root.join("Steam.AppBundle/Steam/Contents/MacOS");
                     if mac_bundle.exists() {
                         cmd.env("STEAM_COMPAT_CLIENT_INSTALL_PATH", mac_bundle);
@@ -143,6 +174,7 @@ pub fn run_game(
                     .current_dir(launcher_dir);
             }
             WineRuntimeSource::Crossover => {
+                let _ = on_steam_starting;
                 if let Some(prefix) = resolve_wine_prefix(Some(game_exe_path), Some(wp)) {
                     let bottle_name = prefix
                         .file_name()
@@ -163,6 +195,7 @@ pub fn run_game(
                 }
             }
             _ => {
+                let _ = on_steam_starting;
                 if let Some(prefix) = resolve_wine_prefix(Some(game_exe_path), Some(wp)) {
                     cmd.env("WINEPREFIX", prefix);
                 }

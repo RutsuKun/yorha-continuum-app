@@ -20,7 +20,7 @@ use yc_backend::electron_migration::{
 };
 use yc_backend::game::{
     detect_game_path_for_wine_runtime, detect_steam_game_path, detect_wine_app_data_path,
-    detect_wine_candidates, detect_wine_runtime, run_game,
+    detect_wine_candidates, detect_wine_runtime, run_game_with_hooks,
     verify_game_in_wine_runtime, GameStatusMonitor,
 };
 use yc_backend::http_api::{HttpApiClient, StoredAuthSession};
@@ -480,11 +480,12 @@ impl BackendBridge {
         extra_args: &[String],
     ) -> Result<()> {
         let launcher_path = app_data_dir().join(launcher_file);
-        let child = run_game(
+        let child = run_game_with_hooks(
             &launcher_path.to_string_lossy(),
             game_exe_path,
             wine_path,
             extra_args,
+            || self.emit_event(BackendEvent::StartingSteam),
         )?;
         self.inner.game_monitor.track_child(child);
         Ok(())

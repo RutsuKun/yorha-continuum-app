@@ -29,6 +29,7 @@ pub enum BackendEvent {
     },
     LaunchModRequested(String),
     ActivateWindow,
+    StartingSteam,
     Toast {
         kind: ToastKind,
         message: String,
