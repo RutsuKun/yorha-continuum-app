@@ -298,6 +298,11 @@ impl HeadlessSparkleDriver {
 
     pub fn check_in_background(&self) {
         if let Some(session) = &self.session {
+            // SAFETY: `canCheckForUpdates` is a BOOL property on SPUUpdater.
+            let can_check: bool = unsafe { msg_send![&session.updater, canCheckForUpdates] };
+            if !can_check {
+                return;
+            }
             // SAFETY: `-[SPUUpdater checkForUpdatesInBackground]` takes no arguments and returns void.
             let () = unsafe { msg_send![&session.updater, checkForUpdatesInBackground] };
         }

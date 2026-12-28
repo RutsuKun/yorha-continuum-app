@@ -6,6 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const MOD_RELEASE_POLL_INTERVAL: Duration = Duration::from_secs(60);
+const APP_UPDATE_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+fn is_periodic_update_channel(channel: &str) -> bool {
+    matches!(channel, "stable" | "beta")
+}
 use yc_bridge::{
     BackendBridge, BackendEvent, LegacyElectronInstallation, ToastKind, TroubleshootingReport,
 };
@@ -277,7 +282,7 @@ impl AppState {
             pvp_search_focus: cx.focus_handle(),
             pvp_leaderboard_scroll: ScrollHandle::new(),
             pvp_matches_scroll: ScrollHandle::new(),
-            updater_status: UpdateStatus::Checking,
+            updater_status: UpdateStatus::NotAvailable,
             updater_info: None,
             localized_update_notes: None,
             updater_progress: UpdateProgress::default(),
@@ -530,6 +535,33 @@ impl AppState {
                             && state.mod_busy_label.is_none()
                         {
                             state.refresh_selected_mod_releases(cx);
+                        }
+                    });
+                    if alive.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+
+        // Periodically check for app updates on stable and beta channels so
+        // long-running sessions are notified of new releases without restarting.
+        let should_poll_app_updates = (yc_backend::platform::is_packaged()
+            || std::env::var("FORCE_UPDATE_CHECK").ok().as_deref() == Some("1"))
+            && is_periodic_update_channel(&current_release_profile().channel);
+        if should_poll_app_updates {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(APP_UPDATE_POLL_INTERVAL)
+                        .await;
+                    let alive = this.update(cx, |state, cx| {
+                        if matches!(
+                            state.updater_status,
+                            UpdateStatus::NotAvailable | UpdateStatus::Error
+                        ) {
+                            state.trigger_update_check(true, cx);
                         }
                     });
                     if alive.is_err() {
@@ -2491,5 +2523,14 @@ mod tests {
         assert_eq!(resolve_back_from_mod_target(None, true), "library");
         assert_eq!(resolve_back_from_mod_target(None, false), "browse");
         assert_eq!(resolve_back_from_mod_target(Some("mod-other"), true), "library");
+    }
+
+    #[test]
+    fn periodic_update_channel_matches_only_stable_and_beta() {
+        assert!(is_periodic_update_channel("stable"));
+        assert!(is_periodic_update_channel("beta"));
+        assert!(!is_periodic_update_channel("dev"));
+        assert!(!is_periodic_update_channel("nexus"));
+        assert!(!is_periodic_update_channel(""));
     }
 }

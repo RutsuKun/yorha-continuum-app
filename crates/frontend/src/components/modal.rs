@@ -110,6 +110,18 @@ pub enum ModalAction {
     HoverBtn(String, bool),
 }
 
+fn should_show_live_update_modal(
+    updater_status: &UpdateStatus,
+    is_game_opened: bool,
+    is_game_initializing: bool,
+) -> bool {
+    match updater_status {
+        UpdateStatus::Downloading | UpdateStatus::Downloaded => true,
+        UpdateStatus::Available => !is_game_opened && !is_game_initializing,
+        _ => false,
+    }
+}
+
 pub fn render_modals(
     state_entity: Entity<AppState>,
     window: &mut Window,
@@ -120,9 +132,10 @@ pub fn render_modals(
         let hovered_btn = state.hovered_mod_btn_id.clone();
         let mut slots = UiSlots::new();
 
-        let has_live_update_modal = matches!(
-            state.updater_status,
-            UpdateStatus::Available | UpdateStatus::Downloading | UpdateStatus::Downloaded
+        let has_live_update_modal = should_show_live_update_modal(
+            &state.updater_status,
+            state.is_game_opened,
+            state.is_game_initializing,
         );
 
         let modal = if let Some(msg) = &state.initialization_message {
@@ -2086,4 +2099,62 @@ fn modal_button(
     }
 
     btn.child(label.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_update_modal_is_suppressed_while_game_is_running() {
+        assert!(should_show_live_update_modal(
+            &UpdateStatus::Available,
+            false,
+            false
+        ));
+        assert!(!should_show_live_update_modal(
+            &UpdateStatus::Available,
+            true,
+            false
+        ));
+        assert!(!should_show_live_update_modal(
+            &UpdateStatus::Available,
+            false,
+            true
+        ));
+        assert!(!should_show_live_update_modal(
+            &UpdateStatus::Available,
+            true,
+            true
+        ));
+    }
+
+    #[test]
+    fn live_update_modal_remains_visible_during_active_download() {
+        assert!(should_show_live_update_modal(
+            &UpdateStatus::Downloading,
+            true,
+            false
+        ));
+        assert!(should_show_live_update_modal(
+            &UpdateStatus::Downloaded,
+            true,
+            false
+        ));
+        assert!(!should_show_live_update_modal(
+            &UpdateStatus::NotAvailable,
+            false,
+            false
+        ));
+        assert!(!should_show_live_update_modal(
+            &UpdateStatus::Checking,
+            false,
+            false
+        ));
+        assert!(!should_show_live_update_modal(
+            &UpdateStatus::Error,
+            false,
+            false
+        ));
+    }
 }
