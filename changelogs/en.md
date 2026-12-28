@@ -1,3 +1,10 @@
+## 3.3.0 (28.12.2026)
+
+### Features
+
+- Added periodic background update checks on the `stable` and `beta` channels so running apps detect new versions automatically without needing a restart
+- Deferred showing the update modal while the game is running and automatically display it once the game closes
+
 ## 3.2.0 (28.12.2026)
 
 ### Features

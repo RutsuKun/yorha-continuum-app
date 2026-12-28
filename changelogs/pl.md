@@ -1,3 +1,10 @@
+## 3.3.0 (28.12.2026)
+
+### Nowe funkcje
+
+- Dodano okresowe sprawdzanie aktualizacji w tle dla kanałów `stable` i `beta`, dzięki czemu otwarta aplikacja automatycznie wykrywa nowe wersje bez konieczności ponownego uruchamiania
+- Wstrzymano wyświetlanie okna aktualizacji podczas gdy gra jest uruchomiona — okno pojawia się automatycznie po zamknięciu gry
+
 ## 3.2.0 (28.12.2026)
 
 ### Nowe funkcje

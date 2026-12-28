@@ -1,3 +1,10 @@
+## 3.3.0 (28.12.2026)
+
+### Neue Funktionen
+
+- Periodische Update-Prüfungen im Hintergrund für die Kanäle `stable` und `beta` hinzugefügt, sodass laufende Apps neue Versionen automatisch ohne Neustart erkennen
+- Das Update-Modal wird nicht angezeigt, während das Spiel läuft, und erscheint automatisch, sobald das Spiel geschlossen wird
+
 ## 3.2.0 (28.12.2026)
 
 ### Neue Funktionen
