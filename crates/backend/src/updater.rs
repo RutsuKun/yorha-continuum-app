@@ -13,7 +13,7 @@ use anyhow::Result;
 use gpui_updater_core::{AppcastSource, EngineConfig, StaticManifestSource, UpdateEngine, UpdateSource};
 use semver::Version;
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use parking_lot::Mutex;
 use yc_shared::{
     current_release_profile, LinuxPackageType, UpdateAction, UpdateInfo, UpdateProgress,
@@ -564,11 +564,23 @@ async fn fetch_remote_changelog_raw(
         langs.push("en");
     }
 
+    let cache_buster = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
     let mut last_err = "Failed to fetch changelog.".to_string();
     for target_lang in langs {
         for base in CHANGELOG_RAW_BASES {
-            let url = format!("{base}/{target_lang}.md");
-            match client.get(&url).header("User-Agent", user_agent).send().await {
+            let url = format!("{base}/{target_lang}.md?t={cache_buster}");
+            match client
+                .get(&url)
+                .header("User-Agent", user_agent)
+                .header("Cache-Control", "no-cache")
+                .header("Pragma", "no-cache")
+                .send()
+                .await
+            {
                 Ok(resp) if resp.status().is_success() => match resp.text().await {
                     Ok(text) if !text.trim().is_empty() => return Ok(text),
                     Ok(_) => {
