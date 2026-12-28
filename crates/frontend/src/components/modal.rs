@@ -75,7 +75,6 @@ pub enum ModalAction {
     SelectWine(Option<String>),
     CloseWineModal,
     UninstallLegacyElectron,
-    CloseLegacyElectronModal,
     UseDiscordProfile,
     PickProfileAvatar,
     RemoveProfileAvatar,
@@ -341,11 +340,10 @@ pub fn render_modals(
 
         let has_modal = !matches!(modal, ActiveModal::None);
         let close_on_backdrop_click = match &modal {
-            ActiveModal::None | ActiveModal::Initialization { .. } => false,
+            ActiveModal::None
+            | ActiveModal::Initialization { .. }
+            | ActiveModal::LegacyElectron { .. } => false,
             ActiveModal::WineSelect { .. } | ActiveModal::Info { .. } => true,
-            ActiveModal::LegacyElectron {
-                is_uninstalling, ..
-            } => !*is_uninstalling,
             ActiveModal::Profile(prof) => !prof.is_saving,
         };
         (
@@ -381,16 +379,6 @@ pub fn render_modals(
             se.update(cx, |s, cx| {
                 s.hovered_mod_btn_id = None;
                 s.uninstall_legacy_electron_versions(cx);
-            });
-        }
-        ModalAction::CloseLegacyElectronModal => {
-            se.update(cx, |s, cx| {
-                if !s.is_uninstalling_legacy_electron {
-                    s.show_legacy_electron_modal = false;
-                    s.legacy_electron_error = None;
-                    s.hovered_mod_btn_id = None;
-                    cx.notify();
-                }
             });
         }
         ModalAction::UseDiscordProfile => {
@@ -757,16 +745,6 @@ pub fn render_modals_view(
                 .items_center()
                 .gap_2()
                 .child(modal_button(
-                    "legacy-electron-later",
-                    None,
-                    t.modal_legacy_electron_later,
-                    false,
-                    *is_uninstalling,
-                    is_hovered(&props.hovered_btn, "legacy-electron-later"),
-                    ModalAction::CloseLegacyElectronModal,
-                    on_action.clone(),
-                ))
-                .child(modal_button(
                     "legacy-electron-uninstall",
                     Some("icons/trash-outline.svg"),
                     uninstall_label,
@@ -778,12 +756,6 @@ pub fn render_modals_view(
                 ))
                 .into_any_element();
 
-            let close_action = if *is_uninstalling {
-                None
-            } else {
-                Some(ModalAction::CloseLegacyElectronModal)
-            };
-
             hot_modal_shell(
                 Some("icons/alert-triangle.svg"),
                 t.modal_legacy_electron_title,
@@ -791,7 +763,7 @@ pub fn render_modals_view(
                 540.0,
                 body.into_any_element(),
                 Some(footer),
-                close_action,
+                None,
                 props.close_on_backdrop_click,
                 on_action,
             )
