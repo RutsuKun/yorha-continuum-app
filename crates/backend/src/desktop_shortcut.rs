@@ -1,6 +1,12 @@
 use anyhow::{anyhow, Result};
 use std::path::PathBuf;
 
+#[cfg(target_os = "windows")]
+const EMBEDDED_NAMS_ICON_ICO: &[u8] = include_bytes!("../../../build/nams-icons/win/icon.ico");
+
+#[cfg(target_os = "macos")]
+const EMBEDDED_NAMS_ICON_ICNS: &[u8] = include_bytes!("../../../build/nams-icons/mac/icon.icns");
+
 fn sanitize_shortcut_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -25,7 +31,7 @@ pub fn create_desktop_shortcut(mod_id: &str, shortcut_name: &str) -> Result<Stri
     #[cfg(target_os = "windows")]
     {
         let lnk_path = desktop_dir()?.join(format!("{safe_name}.lnk"));
-        let icon_path = find_nams_icon_windows().unwrap_or_else(|| exe_path.clone());
+        let icon_path = resolve_nams_icon_windows().unwrap_or_else(|| exe_path.clone());
         let working_dir = exe_path
             .parent()
             .map(PathBuf::from)
@@ -84,6 +90,8 @@ pub fn create_desktop_shortcut(mod_id: &str, shortcut_name: &str) -> Result<Stri
 
         if let Some(icns) = find_nams_icon_macos() {
             let _ = std::fs::copy(icns, resources_dir.join("AppIcon.icns"));
+        } else {
+            let _ = std::fs::write(resources_dir.join("AppIcon.icns"), EMBEDDED_NAMS_ICON_ICNS);
         }
 
         return Ok(app_dir.to_string_lossy().to_string());
@@ -197,6 +205,32 @@ fn find_nams_icon_windows() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
+#[cfg(target_os = "windows")]
+fn ensure_embedded_nams_icon_at(target_path: &std::path::Path) -> Option<PathBuf> {
+    if let Some(parent) = target_path.parent() {
+        std::fs::create_dir_all(parent).ok()?;
+    }
+    let needs_write = match std::fs::read(target_path) {
+        Ok(existing) => existing != EMBEDDED_NAMS_ICON_ICO,
+        Err(_) => true,
+    };
+    if needs_write {
+        std::fs::write(target_path, EMBEDDED_NAMS_ICON_ICO).ok()?;
+    }
+    Some(target_path.to_path_buf())
+}
+
+#[cfg(target_os = "windows")]
+fn resolve_nams_icon_windows() -> Option<PathBuf> {
+    if let Some(on_disk) = find_nams_icon_windows() {
+        return Some(on_disk);
+    }
+    let extracted = crate::platform::app_data_dir()
+        .join("icons")
+        .join("nams-icon.ico");
+    ensure_embedded_nams_icon_at(&extracted)
+}
+
 #[cfg(target_os = "macos")]
 fn find_nams_icon_macos() -> Option<PathBuf> {
     let mut candidates = Vec::new();
@@ -209,4 +243,28 @@ fn find_nams_icon_macos() -> Option<PathBuf> {
         candidates.push(cwd.join("build/nams-icons/mac/icon.icns"));
     }
     candidates.into_iter().find(|p| p.exists())
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn extracts_embedded_windows_nams_icon() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!(
+            "yc-nams-icon-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let target = dir.join("icons").join("nams-icon.ico");
+
+        let resolved = ensure_embedded_nams_icon_at(&target).expect("should extract icon");
+        assert_eq!(resolved, target);
+        assert_eq!(
+            std::fs::read(&target).expect("read extracted icon"),
+            EMBEDDED_NAMS_ICON_ICO
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
