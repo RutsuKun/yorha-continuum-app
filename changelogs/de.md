@@ -1,3 +1,14 @@
+## 3.2.0 (28.12.2026)
+
+### Neue Funktionen
+
+- Der separate Update-Startbildschirm wurde durch ein integriertes Update-Modal in der App ersetzt, das das übersetzte Änderungsprotokoll und den Live-Download-Fortschritt anzeigt
+- **Nur macOS:** Updates werden jetzt direkt im Update-Modal in der App mit Sparkle im Hintergrund angezeigt und installiert, wodurch das native Sparkle-Fenster ersetzt wird
+
+### Fehlerbehebungen
+
+- Behoben, dass das Hauptfenster beim Start und nach dem Neustart nach einem Update im Hintergrund geöffnet wurde
+
 ## 3.1.1 (28.12.2026)
 
 ### Neue Funktionen

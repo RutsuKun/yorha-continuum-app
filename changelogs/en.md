@@ -1,3 +1,14 @@
+## 3.2.0 (28.12.2026)
+
+### Features
+
+- Replaced the separate update splash screen with an integrated in-app update modal displaying the localized changelog and live download progress
+- **macOS only:** Updates now display and install directly inside the in-app update modal using Sparkle under the hood, replacing the native Sparkle window
+
+### Bug Fixes
+
+- Fixed the main window opening in the background on startup and after restarting from an update
+
 ## 3.1.1 (28.12.2026)
 
 ### Features

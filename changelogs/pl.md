@@ -1,3 +1,14 @@
+## 3.2.0 (28.12.2026)
+
+### Nowe funkcje
+
+- Zastąpiono osobny ekran startowy aktualizacji zintegrowanym oknem aktualizacji wewnątrz aplikacji, wyświetlającym przetłumaczoną listę zmian i postęp pobierania na żywo
+- **Tylko macOS:** Aktualizacje wyświetlają się i instalują teraz bezpośrednio w oknie aktualizacji wewnątrz aplikacji z wykorzystaniem Sparkle pod spodem, zastępując natywne okno Sparkle
+
+### Poprawki błędów
+
+- Naprawiono otwieranie się głównego okna w tle przy uruchamianiu aplikacji oraz po restarcie po aktualizacji
+
 ## 3.1.1 (28.12.2026)
 
 ### Nowe funkcje
