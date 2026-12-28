@@ -1134,10 +1134,6 @@ async function buildWindows({
         await fsp.rm(stageDir, { recursive: true, force: true });
         await fsp.mkdir(path.join(stageDir, "resources"), { recursive: true });
         await fsp.copyFile(exeSrc, path.join(stageDir, exeName));
-        const bgPngSrc = path.join(projectRoot, "crates", "frontend", "assets", "bg.png");
-        if (fs.existsSync(bgPngSrc)) {
-          await fsp.copyFile(bgPngSrc, path.join(stageDir, "resources", "bg.png"));
-        }
         await fsp.cp(nexusModsDir, path.join(stageDir, "resources", "nexus-mods"), {
           recursive: true,
         });
@@ -1501,10 +1497,6 @@ async function buildMacOS({
       });
 
       await fsp.copyFile(iconSrc, path.join(resourcesDir, "icon.icns"));
-      const bgPngSrc = path.join(projectRoot, "crates", "frontend", "assets", "bg.png");
-      if (fs.existsSync(bgPngSrc)) {
-        await fsp.copyFile(bgPngSrc, path.join(resourcesDir, "bg.png"));
-      }
 
       if (isNexus) {
         await fsp.cp(nexusModsDir, path.join(resourcesDir, "nexus-mods"), { recursive: true });

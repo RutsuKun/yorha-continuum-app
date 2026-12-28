@@ -6,39 +6,8 @@ use std::sync::{Arc, LazyLock, OnceLock};
 static NIER_FONT_FAMILY: OnceLock<String> = OnceLock::new();
 static UI_FONT_FAMILY: OnceLock<String> = OnceLock::new();
 pub const ASSET_BG_PNG: &[u8] = include_bytes!("../assets/bg.png");
-static BG_PNG_BYTES: LazyLock<Cow<'static, [u8]>> = LazyLock::new(|| {
-    load_bg_png_from_disk()
-        .map(Cow::Owned)
-        .unwrap_or(Cow::Borrowed(ASSET_BG_PNG))
-});
-static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> = LazyLock::new(|| {
-    build_blurred_render_image(BG_PNG_BYTES.as_ref())
-        .or_else(|| build_blurred_render_image(ASSET_BG_PNG))
-});
-
-fn load_bg_png_from_disk() -> Option<Vec<u8>> {
-    let mut candidates = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("resources").join("bg.png"));
-            candidates.push(dir.join("../Resources").join("bg.png"));
-            candidates.push(dir.join("bg.png"));
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("crates/frontend/assets/bg.png"));
-        candidates.push(cwd.join("assets/bg.png"));
-        candidates.push(cwd.join("resources/bg.png"));
-    }
-    for path in candidates {
-        if let Ok(bytes) = std::fs::read(&path) {
-            if image::guess_format(&bytes).is_ok() {
-                return Some(bytes);
-            }
-        }
-    }
-    None
-}
+static BLURRED_DEFAULT_BG: LazyLock<Option<Arc<RenderImage>>> =
+    LazyLock::new(|| build_blurred_render_image(ASSET_BG_PNG));
 
 pub const FONT_BENGUIAT_BOOK: &[u8] =
     include_bytes!("../assets/fonts/ITCBenguiatStdBookCn.otf");
@@ -199,7 +168,7 @@ pub struct EmbeddedAssets;
 impl AssetSource for EmbeddedAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         let data = match path {
-            "bg.png" => Some(Cow::Borrowed(BG_PNG_BYTES.as_ref())),
+            "bg.png" => Some(Cow::Borrowed(ASSET_BG_PNG)),
             "app-icon.svg" => Some(Cow::Borrowed(ASSET_APP_ICON_SVG)),
             "icons/layout-grid.svg" => Some(Cow::Borrowed(ICON_LAYOUT_GRID_FILLED)),
             "icons/books.svg" => Some(Cow::Borrowed(ICON_BOOKS)),
