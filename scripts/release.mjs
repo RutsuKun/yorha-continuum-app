@@ -30,6 +30,7 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Works both while inside `gpui_rewrite/` and after moving all files to the repository root.
@@ -1298,10 +1299,336 @@ function escapeAppleScriptString(str) {
   return String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-async function createMacDmg({ appBundle, appBundleName, volumeName, iconSrc, dmgPath }) {
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, "ascii");
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+
+function drawDmgLabelPills(pngPath, pills) {
+  const buf = fs.readFileSync(pngPath);
+  if (buf.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") {
+    return;
+  }
+
+  let pos = 8;
+  let w = 0;
+  let h = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idatParts = [];
+  let physChunk = null;
+
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString("ascii", pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === "IHDR") {
+      w = data.readUInt32BE(0);
+      h = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+    } else if (type === "IDAT") {
+      idatParts.push(data);
+    } else if (type === "pHYs") {
+      physChunk = Buffer.from(data);
+    }
+    pos += 12 + len;
+  }
+
+  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
+  if (!w || !h || bitDepth !== 8 || !bpp) {
+    return;
+  }
+
+  const raw = zlib.inflateSync(Buffer.concat(idatParts));
+  const stride = 1 + w * bpp;
+  const px = Buffer.alloc(w * h * bpp);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * stride];
+    for (let x = 0; x < w * bpp; x++) {
+      const v = raw[y * stride + 1 + x];
+      const a = x >= bpp ? px[y * w * bpp + x - bpp] : 0;
+      const b = y > 0 ? px[(y - 1) * w * bpp + x] : 0;
+      const c = x >= bpp && y > 0 ? px[(y - 1) * w * bpp + x - bpp] : 0;
+      let out = v;
+      if (f === 1) out = (v + a) & 255;
+      else if (f === 2) out = (v + b) & 255;
+      else if (f === 3) out = (v + ((a + b) >> 1)) & 255;
+      else if (f === 4) out = (v + paeth(a, b, c)) & 255;
+      px[y * w * bpp + x] = out;
+    }
+  }
+
+  for (const pill of pills) {
+    const halfW = pill.w / 2;
+    const halfH = pill.h / 2;
+    const r = Math.min(pill.r, halfW, halfH);
+    const minX = Math.max(0, Math.floor(pill.cx - halfW - 2));
+    const maxX = Math.min(w - 1, Math.ceil(pill.cx + halfW + 2));
+    const minY = Math.max(0, Math.floor(pill.cy - halfH - 2));
+    const maxY = Math.min(h - 1, Math.ceil(pill.cy + halfH + 2));
+
+    for (let y = minY; y <= maxY; y++) {
+      const dy = Math.abs(y + 0.5 - pill.cy) - (halfH - r);
+      for (let x = minX; x <= maxX; x++) {
+        const dx = Math.abs(x + 0.5 - pill.cx) - (halfW - r);
+        const dist =
+          Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r;
+        const cov = Math.max(0, Math.min(1, 0.5 - dist));
+        if (cov <= 0) continue;
+
+        const idx = (y * w + x) * bpp;
+        // Frosted light lavender-white pill with subtle crisp border
+        const isBorder = dist > -2.0;
+        const fillAlpha = (isBorder ? 0.94 : 0.88) * cov;
+        const fr = isBorder ? 250 : 234;
+        const fg = isBorder ? 250 : 236;
+        const fb = isBorder ? 255 : 248;
+
+        px[idx] = Math.round(px[idx] * (1 - fillAlpha) + fr * fillAlpha);
+        px[idx + 1] = Math.round(px[idx + 1] * (1 - fillAlpha) + fg * fillAlpha);
+        px[idx + 2] = Math.round(px[idx + 2] * (1 - fillAlpha) + fb * fillAlpha);
+        if (bpp === 4) {
+          px[idx + 3] = 255;
+        }
+      }
+    }
+  }
+
+  const outRaw = Buffer.alloc(h * (1 + w * bpp));
+  for (let y = 0; y < h; y++) {
+    outRaw[y * (1 + w * bpp)] = 0;
+    px.copy(outRaw, y * (1 + w * bpp) + 1, y * w * bpp, (y + 1) * w * bpp);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = colorType;
+
+  const chunks = [
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    pngChunk("IHDR", ihdr),
+  ];
+  if (physChunk) chunks.push(pngChunk("pHYs", physChunk));
+  chunks.push(pngChunk("IDAT", zlib.deflateSync(outRaw, { level: 6 })));
+  chunks.push(pngChunk("IEND", Buffer.alloc(0)));
+  fs.writeFileSync(pngPath, Buffer.concat(chunks));
+}
+
+function prepareDmgBackground(
+  srcPath,
+  workDir,
+  destDir,
+  width = 672,
+  height = 482,
+  verticalShiftPt = 27,
+  labelPills = [],
+) {
+  const probe = spawnSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", srcPath], {
+    encoding: "utf8",
+  });
+  if (probe.status !== 0) {
+    return null;
+  }
+
+  const wMatch = probe.stdout.match(/pixelWidth:\s*(\d+)/);
+  const hMatch = probe.stdout.match(/pixelHeight:\s*(\d+)/);
+  const srcW = wMatch ? Number.parseInt(wMatch[1], 10) : 0;
+  const srcH = hMatch ? Number.parseInt(hMatch[1], 10) : 0;
+  if (!srcW || !srcH) {
+    return null;
+  }
+
+  const targetRatio = width / height;
+  const srcRatio = srcW / srcH;
+  let cropW = srcW;
+  let cropH = srcH;
+  if (srcRatio > targetRatio) {
+    cropW = Math.max(1, Math.round(srcH * targetRatio));
+  } else if (srcRatio < targetRatio) {
+    cropH = Math.max(1, Math.round(srcW / targetRatio));
+  }
+
+  const croppedPng = path.join(workDir, "bg-cropped.png");
+  const bg2xRawPng = path.join(workDir, "bg-2x-raw.png");
+  const bg2xPaddedPng = path.join(workDir, "bg-2x-padded.png");
+  const bg2xPng = path.join(workDir, "bg-2x.png");
+  const bg1xPng = path.join(workDir, "bg-1x.png");
+
+  runCmd("sips", [
+    "-s",
+    "format",
+    "png",
+    "-c",
+    String(cropH),
+    String(cropW),
+    srcPath,
+    "--out",
+    croppedPng,
+  ]);
+  runCmd("sips", [
+    "-z",
+    String(height * 2),
+    String(width * 2),
+    "-s",
+    "dpiWidth",
+    "144",
+    "-s",
+    "dpiHeight",
+    "144",
+    croppedPng,
+    "--out",
+    verticalShiftPt > 0 ? bg2xRawPng : bg2xPng,
+  ]);
+
+  if (verticalShiftPt > 0) {
+    const shiftPx = Math.round(verticalShiftPt * 2);
+    // Add 2 extra px so cropOffset + targetHeight < paddedHeight (works around a sips edge-crop no-op)
+    runCmd("sips", [
+      "--padToHeightWidth",
+      String(height * 2 + shiftPx * 2 + 2),
+      String(width * 2),
+      "--padColor",
+      "05020f",
+      bg2xRawPng,
+      "--out",
+      bg2xPaddedPng,
+    ]);
+    runCmd("sips", [
+      "--cropOffset",
+      String(shiftPx * 2 + 1),
+      "0",
+      "--cropToHeightWidth",
+      String(height * 2),
+      String(width * 2),
+      "-s",
+      "dpiWidth",
+      "144",
+      "-s",
+      "dpiHeight",
+      "144",
+      bg2xPaddedPng,
+      "--out",
+      bg2xPng,
+    ]);
+  }
+
+  if (labelPills.length > 0) {
+    drawDmgLabelPills(
+      bg2xPng,
+      labelPills.map((p) => ({
+        cx: p.cx * 2,
+        cy: p.cy * 2,
+        w: p.w * 2,
+        h: p.h * 2,
+        r: p.r * 2,
+      })),
+    );
+  }
+
+  runCmd("sips", [
+    "-z",
+    String(height),
+    String(width),
+    "-s",
+    "dpiWidth",
+    "72",
+    "-s",
+    "dpiHeight",
+    "72",
+    bg2xPng,
+    "--out",
+    bg1xPng,
+  ]);
+
+  fs.mkdirSync(destDir, { recursive: true });
+  if (commandExists("tiffutil")) {
+    const outTiff = path.join(destDir, "background.tiff");
+    runCmd("tiffutil", ["-cathidpicheck", bg1xPng, bg2xPng, "-out", outTiff]);
+    return "background.tiff";
+  }
+
+  const outPng = path.join(destDir, "background.png");
+  fs.copyFileSync(bg2xPng, outPng);
+  return "background.png";
+}
+
+function setMacCustomIconFlag(targetPath) {
+  let buf = Buffer.alloc(32, 0);
+  const existing = spawnSync("xattr", ["-px", "com.apple.FinderInfo", targetPath], {
+    encoding: "utf8",
+  });
+  if (existing.status === 0 && existing.stdout) {
+    const hex = existing.stdout.replace(/\s+/g, "");
+    if (hex.length >= 64) {
+      buf = Buffer.from(hex.slice(0, 64), "hex");
+    }
+  }
+  // Set kHasCustomIcon (0x0400) in Finder flags (bytes 8..9, big-endian)
+  buf[8] |= 0x04;
+  spawnSync("xattr", ["-wx", "com.apple.FinderInfo", buf.toString("hex"), targetPath], {
+    stdio: "ignore",
+  });
+  spawnSync("SetFile", ["-a", "C", targetPath], { stdio: "ignore" });
+}
+
+function setMacFileIcon(filePath, iconPath) {
+  if (!iconPath || !fs.existsSync(iconPath) || !fs.existsSync(filePath)) {
+    return;
+  }
+  const jxa = `
+ObjC.import("AppKit");
+const ws = $.NSWorkspace.sharedWorkspace;
+const img = $.NSImage.alloc.initWithContentsOfFile(${JSON.stringify(iconPath)});
+if (img) {
+  ws.setIconForFileOptions(img, ${JSON.stringify(filePath)}, 0);
+}
+`;
+  spawnSync("osascript", ["-l", "JavaScript", "-e", jxa], {
+    stdio: "ignore",
+    timeout: 10000,
+  });
+}
+
+async function createMacDmg({
+  appBundle,
+  appBundleName,
+  volumeName,
+  iconSrc,
+  backgroundSrc,
+  dmgPath,
+}) {
   const dmgWorkDir = await fsp.mkdtemp(path.join(os.tmpdir(), "yorha-dmg-"));
   const dmgStageDir = path.join(dmgWorkDir, "stage");
   const rwDmgPath = path.join(dmgWorkDir, "temp.dmg");
+  const windowWidth = 672;
+  const windowHeight = 482;
+  const titlebarHeight = 28;
+  let bgFileName = null;
   let attachedDevice = null;
 
   try {
@@ -1310,6 +1637,26 @@ async function createMacDmg({ appBundle, appBundleName, volumeName, iconSrc, dmg
     await fsp.symlink("/Applications", path.join(dmgStageDir, "Applications"));
     if (iconSrc && fs.existsSync(iconSrc)) {
       await fsp.copyFile(iconSrc, path.join(dmgStageDir, ".VolumeIcon.icns"));
+    }
+    if (backgroundSrc && fs.existsSync(backgroundSrc)) {
+      const bgDir = path.join(dmgStageDir, ".background");
+      const leftPillWidth = Math.min(186, Math.max(124, Math.round(appBundleName.length * 7.6 + 22)));
+      const labelPills = [
+        { cx: 206, cy: 272, w: leftPillWidth, h: 24, r: 12 },
+        { cx: 473, cy: 272, w: 108, h: 24, r: 12 },
+      ];
+      bgFileName = prepareDmgBackground(
+        backgroundSrc,
+        dmgWorkDir,
+        bgDir,
+        windowWidth,
+        windowHeight,
+        27,
+        labelPills,
+      );
+      if (bgFileName) {
+        console.log(`[DMG] Using background image: ${backgroundSrc} (${bgFileName})`);
+      }
     }
 
     runCmd("hdiutil", [
@@ -1348,11 +1695,21 @@ async function createMacDmg({ appBundle, appBundleName, volumeName, iconSrc, dmg
     }
 
     if (mountPoint) {
-      if (iconSrc && fs.existsSync(path.join(mountPoint, ".VolumeIcon.icns"))) {
-        spawnSync("SetFile", ["-a", "C", mountPoint], { stdio: "ignore" });
+      const mountedVolIcon = path.join(mountPoint, ".VolumeIcon.icns");
+      if (iconSrc && fs.existsSync(mountedVolIcon)) {
+        spawnSync("chflags", ["hidden", mountedVolIcon], { stdio: "ignore" });
+        setMacCustomIconFlag(mountPoint);
+      }
+      const mountedBgDir = path.join(mountPoint, ".background");
+      if (fs.existsSync(mountedBgDir)) {
+        spawnSync("chflags", ["hidden", mountedBgDir], { stdio: "ignore" });
+        spawnSync("SetFile", ["-a", "V", mountedBgDir], { stdio: "ignore" });
       }
 
       const mountedVolName = path.basename(mountPoint);
+      const bgClause = bgFileName
+        ? `    set background picture of viewOptions to file ".background:${escapeAppleScriptString(bgFileName)}"\n`
+        : "";
       const appleScript = `
 tell application "Finder"
   tell disk "${escapeAppleScriptString(mountedVolName)}"
@@ -1360,15 +1717,20 @@ tell application "Finder"
     set current view of container window to icon view
     set toolbar visible of container window to false
     set statusbar visible of container window to false
-    set the bounds of container window to {200, 120, 740, 480}
+    set the bounds of container window to {200, 120, ${200 + windowWidth}, ${120 + windowHeight + titlebarHeight}}
     set viewOptions to the icon view options of container window
     set arrangement of viewOptions to not arranged
-    set icon size of viewOptions to 96
+    set icon size of viewOptions to 92
     set text size of viewOptions to 13
-    set position of item "${escapeAppleScriptString(appBundleName)}" of container window to {145, 175}
-    set position of item "Applications" of container window to {395, 175}
+    set label position of viewOptions to bottom
+    set shows icon preview of viewOptions to true
+    set shows item info of viewOptions to false
+${bgClause}    set position of item "${escapeAppleScriptString(appBundleName)}" of container window to {206, 211}
+    set position of item "Applications" of container window to {473, 211}
+    close
+    open
     update without registering applications
-    delay 1
+    delay 2
     close
   end tell
 end tell
@@ -1413,6 +1775,9 @@ end tell
       "-o",
       dmgPath,
     ]);
+    if (iconSrc && fs.existsSync(iconSrc)) {
+      setMacFileIcon(dmgPath, iconSrc);
+    }
   } finally {
     if (attachedDevice) {
       spawnSync("hdiutil", ["detach", "-force", attachedDevice], { stdio: "ignore" });
@@ -1453,6 +1818,15 @@ async function buildMacOS({
   if (!iconSrc) {
     throw new Error(`macOS icon not found: build/${profile.iconDirectory}/mac/icon.icns`);
   }
+
+  const dmgBackgroundSrc = resolveExistingPath(
+    path.join("build", profile.iconDirectory, "dmg-installer-background.png"),
+    path.join("build", profile.iconDirectory, "dmg-installer-background.jpg"),
+    path.join("build", profile.iconDirectory, "dmg-installer-background.jpeg"),
+    path.join("build", "icons", "dmg-installer-background.png"),
+    path.join("build", "icons", "dmg-installer-background.jpg"),
+    path.join("build", "icons", "dmg-installer-background.jpeg"),
+  );
 
   const signIdentity = process.env.CODESIGN_IDENTITY?.trim() || "-";
   const signArgs = ["--force", "--sign", signIdentity];
@@ -1562,6 +1936,7 @@ ${sparklePlist}
         appBundleName: `${profile.productName}.app`,
         volumeName: profile.productName,
         iconSrc,
+        backgroundSrc: dmgBackgroundSrc,
         dmgPath,
       });
 
