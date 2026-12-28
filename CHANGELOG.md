@@ -1,4 +1,4 @@
-## 3.0.2
+## 3.0.3
 
 - Moved **Library** to the first position in the top navigation bar for quicker access to your installed mods
 - Matched the mod order in **Library** to the catalog order shown in **Browse mods**
