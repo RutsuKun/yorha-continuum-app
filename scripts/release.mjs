@@ -1596,24 +1596,6 @@ function setMacCustomIconFlag(targetPath) {
   spawnSync("SetFile", ["-a", "C", targetPath], { stdio: "ignore" });
 }
 
-function setMacFileIcon(filePath, iconPath) {
-  if (!iconPath || !fs.existsSync(iconPath) || !fs.existsSync(filePath)) {
-    return;
-  }
-  const jxa = `
-ObjC.import("AppKit");
-const ws = $.NSWorkspace.sharedWorkspace;
-const img = $.NSImage.alloc.initWithContentsOfFile(${JSON.stringify(iconPath)});
-if (img) {
-  ws.setIconForFileOptions(img, ${JSON.stringify(filePath)}, 0);
-}
-`;
-  spawnSync("osascript", ["-l", "JavaScript", "-e", jxa], {
-    stdio: "ignore",
-    timeout: 10000,
-  });
-}
-
 async function createMacDmg({
   appBundle,
   appBundleName,
@@ -1775,9 +1757,6 @@ end tell
       "-o",
       dmgPath,
     ]);
-    if (iconSrc && fs.existsSync(iconSrc)) {
-      setMacFileIcon(dmgPath, iconSrc);
-    }
   } finally {
     if (attachedDevice) {
       spawnSync("hdiutil", ["detach", "-force", attachedDevice], { stdio: "ignore" });
