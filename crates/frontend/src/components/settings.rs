@@ -218,9 +218,9 @@ pub fn render_settings(
                 cpu_label,
                 mem_label,
                 runtime_label: if cfg!(feature = "self-updater") {
-                    "Rust + GPUI 0.2.2 + gpui-updater 0.4".to_string()
+                    "Rust + GPUI 0.3.0 + gpui-updater 0.5".to_string()
                 } else {
-                    "Rust + GPUI 0.2.2".to_string()
+                    "Rust + GPUI 0.3.0".to_string()
                 },
                 channel: profile.channel.clone(),
             },

@@ -1,6 +1,6 @@
 use gpui::{
     point, px, size, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, TextAlign, TextRun,
+    InspectorElementId, LayoutId, Pixels, SharedString, Size, TextAlign, TextRun, TruncateFrom,
     Window, WrappedLine,
 };
 use std::cell::RefCell;
@@ -32,14 +32,6 @@ struct ClampedTextState {
     line_height: Pixels,
     lines: Vec<WrappedLine>,
     measured_size: Size<Pixels>,
-}
-
-impl IntoElement for ClampedText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for ClampedText {
@@ -236,11 +228,12 @@ fn build_truncated_text(
                 let mut wrapper = window.text_system().line_wrapper(text_style.font(), font_size);
                 let with_suffix = format!("{last_part}{suffix}");
                 let mut runs: Vec<TextRun> = vec![text_style.to_run(with_suffix.len())];
-                let truncated = wrapper.truncate_line(
+                let (truncated, _) = wrapper.truncate_line(
                     SharedString::from(with_suffix),
                     wrap_width,
                     suffix,
                     &mut runs,
+                    TruncateFrom::End,
                 );
                 out.push_str(&truncated);
                 return SharedString::from(out);
@@ -263,11 +256,12 @@ fn build_truncated_text(
             let remainder = para[last_line_start..].trim_start();
             let mut wrapper = window.text_system().line_wrapper(text_style.font(), font_size);
             let mut runs: Vec<TextRun> = vec![text_style.to_run(remainder.len())];
-            let truncated = wrapper.truncate_line(
+            let (truncated, _) = wrapper.truncate_line(
                 SharedString::from(remainder.to_string()),
                 wrap_width,
                 suffix,
                 &mut runs,
+                TruncateFrom::End,
             );
             let cleaned = if let Some(prefix) = truncated.strip_suffix(suffix) {
                 format!("{}{suffix}", prefix.trim_end())

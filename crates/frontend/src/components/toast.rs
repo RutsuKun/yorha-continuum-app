@@ -182,14 +182,6 @@ pub struct SwipeToastPrepaint {
     hitbox: Hitbox,
 }
 
-impl IntoElement for SwipeableToast {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for SwipeableToast {
     type RequestLayoutState = SwipeToastLayoutState;
     type PrepaintState = SwipeToastPrepaint;

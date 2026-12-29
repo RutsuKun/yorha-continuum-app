@@ -20,11 +20,12 @@ yc-backend = { path = "crates/backend" }
 yc-bridge = { path = "crates/bridge" }
 
 # GPUI & Updater
-gpui = "0.2.2"
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
 hot-ui = "0.2"
 raw-window-handle = "0.6"
-gpui-updater = "0.4"
-gpui-updater-core = "0.4"
+gpui-updater = "0.5"
+gpui-updater-core = "0.5"
 
 # Async & Runtime
 tokio = { version = "1", features = ["full"] }

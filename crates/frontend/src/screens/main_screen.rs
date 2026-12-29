@@ -151,7 +151,7 @@ pub fn capture_screen_state(window: &Window, cx: &App) -> Option<ScreenState> {
         .as_ref()
         .and_then(|d| d.uuid().ok())
         .map(|u| u.to_string());
-    let display_id = display.as_ref().map(|d| u32::from(d.id()));
+    let display_id = display.as_ref().map(|d| u64::from(d.id()) as u32);
     let display_bounds = display.as_ref().map(|d| {
         let db = d.bounds();
         DisplayBounds {
@@ -192,7 +192,7 @@ fn find_matching_display(
         }
     }
     if let Some(target_id) = saved.display_id {
-        if let Some(d) = displays.iter().find(|d| u32::from(d.id()) == target_id) {
+        if let Some(d) = displays.iter().find(|d| u64::from(d.id()) as u32 == target_id) {
             return Some(d.clone());
         }
     }
@@ -230,7 +230,7 @@ fn restore_main_window_placement(cx: &App) -> (Option<DisplayId>, WindowBounds) 
             return (Some(display.id()), WindowBounds::Windowed(bounds));
         }
     }
-    (None, WindowBounds::centered(win_size, cx))
+    (None, WindowBounds::centered(None, win_size, cx))
 }
 
 pub fn close_main_window_when_saved(
@@ -258,9 +258,7 @@ pub fn close_main_window_when_saved(
                 })
                 .await;
 
-            let still_pending = state
-                .read_with(cx, |s, _| s.has_pending_config_save())
-                .unwrap_or(false);
+            let still_pending = state.read_with(cx, |s, _| s.has_pending_config_save());
             if !still_pending {
                 break;
             }
@@ -283,7 +281,7 @@ pub fn close_main_window_when_saved(
 
 pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
     let (display_id, bounds) = restore_main_window_placement(cx);
-    let _ = cx.open_window(
+    let task = cx.open_window(
         WindowOptions {
             window_bounds: Some(bounds),
             display_id,
@@ -327,6 +325,17 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             cx.new(|cx| MainScreen::new(state, window, cx))
         },
     );
+    cx.spawn(async move |_| {
+        if let Err(err) = task.await {
+            eprintln!("[yc-app] Failed to open main window: {err:#}");
+            yc_backend::logging::log_backend(
+                "ERROR",
+                "window",
+                &format!("Failed to open main window: {err:#}"),
+            );
+        }
+    })
+    .detach();
 }
 
 impl Render for MainScreen {
@@ -507,7 +516,7 @@ impl Render for MainScreen {
             MainScreenAction::BlurRootSearch => {
                 let search_focused = se.read(cx).pvp_search_focus.is_focused(window);
                 if search_focused {
-                    window.blur();
+                    window.blur(cx);
                     se.update(cx, |s, cx| {
                         s.pvp.search_open = false;
                         cx.notify();
@@ -516,7 +525,7 @@ impl Render for MainScreen {
             }
             MainScreenAction::DismissAllMenus => {
                 if se.read(cx).pvp_search_focus.is_focused(window) {
-                    window.blur();
+                    window.blur(cx);
                 }
                 se.update(cx, |s, cx| {
                     s.show_account_menu = false;
@@ -706,7 +715,7 @@ pub fn render_main_screen_view(
                 .w_full()
                 .relative()
                 .overflow_hidden()
-                .child(bg_layer)
+                .child(div().absolute().inset_0().size_full().child(bg_layer))
                 .child(div().absolute().inset_0().bg(theme::overlay_darken()))
                 .child(if props.is_fixed_pvp_view {
                     div()
@@ -747,7 +756,7 @@ pub fn render_main_screen_view(
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                    .on_scroll(|_, _, cx| cx.stop_propagation())
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cb_dismiss_left.emit(MainScreenAction::DismissAllMenus, window, cx);
                         cx.stop_propagation();

@@ -1,7 +1,7 @@
 use gpui::{
     div, prelude::*, px, Animation, AnimationExt, AnyElement, App, Bounds, DispatchPhase, Element,
-    ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement,
-    LayoutId, MouseMoveEvent, Pixels, Rgba, SharedString, Window,
+    ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
+    MouseMoveEvent, Pixels, Rgba, SharedString, Window,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -334,14 +334,6 @@ struct HoverSurfacePrepaint {
     hitbox: Hitbox,
 }
 
-impl IntoElement for HoverSurfaceElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for HoverSurfaceElement {
     type RequestLayoutState = HoverSurfaceLayoutState;
     type PrepaintState = HoverSurfacePrepaint;
@@ -500,14 +492,6 @@ struct ColorTransitionElement {
     radius_l_px: f32,
     radius_r_px: f32,
     child: Option<AnyElement>,
-}
-
-impl IntoElement for ColorTransitionElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for ColorTransitionElement {

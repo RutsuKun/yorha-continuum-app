@@ -377,7 +377,7 @@ fn build_search_input_box(
         .gap_2()
         .cursor_text()
         .on_mouse_down(MouseButton::Left, move |_, win, cx| {
-            win.focus(&focus_handle);
+            win.focus(&focus_handle, cx);
             se_click.update(cx, |s, cx| {
                 s.pvp.show_season_dropdown = false;
                 if !s.pvp.search_query.trim().is_empty() {
@@ -404,7 +404,7 @@ fn build_search_input_box(
                     cx.stop_propagation();
                 }
                 "escape" => {
-                    win.blur();
+                    win.blur(cx);
                     se_key.update(cx, |s, cx| {
                         s.pvp.search_open = false;
                         cx.notify();
@@ -686,7 +686,7 @@ fn handle_common_pvp_action(
             name,
             target_sub_tab,
         } => {
-            window.blur();
+            window.blur(cx);
             let sub = static_pvp_sub_tab(&target_sub_tab);
             se.update(cx, |s, cx| {
                 s.hovered_mod_btn_id = None;
@@ -733,7 +733,7 @@ fn handle_common_pvp_action(
             });
         }
         PvpAction::ToggleSeasonDropdown => {
-            window.blur();
+            window.blur(cx);
             se.update(cx, |s, cx| {
                 s.pvp.search_open = false;
                 s.pvp.show_season_dropdown = !s.pvp.show_season_dropdown;

@@ -1,9 +1,9 @@
 use crate::theme;
 use gpui::{
     div, fill, point, prelude::*, px, rgba, size, AnyElement, App, Bounds, Corners, DispatchPhase,
-    Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Position,
-    ScrollHandle, ScrollWheelEvent, SharedString, Style, Window,
+    Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Position, ScrollEvent,
+    ScrollHandle, SharedString, Style, Window,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -84,14 +84,6 @@ pub struct ScrollbarPrepaint {
     viewport_hitbox: Option<Hitbox>,
 }
 
-impl IntoElement for VerticalScrollbar {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for VerticalScrollbar {
     type RequestLayoutState = ();
     type PrepaintState = ScrollbarPrepaint;
@@ -163,11 +155,11 @@ impl Element for VerticalScrollbar {
         // scroll independently before an outer `overflow_y_scroll` consumes the event.
         if let Some(vp_hitbox) = prepaint.viewport_hitbox.clone() {
             let handle = self.scroll_handle.clone();
-            window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase != DispatchPhase::Capture || !vp_hitbox.is_hovered(window) {
                     return;
                 }
-                let max_y = f32::from(handle.max_offset().height);
+                let max_y = f32::from(handle.max_offset().y);
                 if max_y <= 0.5 {
                     return;
                 }
@@ -187,7 +179,7 @@ impl Element for VerticalScrollbar {
             });
         }
 
-        let max_y = f32::from(self.scroll_handle.max_offset().height);
+        let max_y = f32::from(self.scroll_handle.max_offset().y);
         let viewport_h = f32::from(self.scroll_handle.bounds().size.height);
         let track_h = f32::from(bounds.size.height);
         if max_y <= 1.0 || viewport_h <= 1.0 || track_h <= 8.0 {

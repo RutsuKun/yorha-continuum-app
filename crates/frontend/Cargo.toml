@@ -25,6 +25,7 @@ yc-shared.workspace = true
 yc-backend = { workspace = true, default-features = false }
 yc-bridge = { workspace = true, default-features = false }
 gpui.workspace = true
+gpui_platform.workspace = true
 hot-ui.workspace = true
 gpui-updater = { workspace = true, optional = true }
 gpui-updater-core = { workspace = true, optional = true }

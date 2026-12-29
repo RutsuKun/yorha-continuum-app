@@ -361,7 +361,7 @@ pub fn render_modals(
                 .when(is_saving, |el| el.opacity(0.6))
                 .on_mouse_down(MouseButton::Left, move |_, win, cx| {
                     if !is_saving {
-                        win.focus(&focus_handle);
+                        win.focus(&focus_handle, cx);
                     }
                     cx.stop_propagation();
                 })
@@ -1863,7 +1863,7 @@ fn hot_large_modal_shell(
             cx.stop_propagation();
         })
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .flex()
         .items_center()
         .justify_center()
@@ -2037,7 +2037,7 @@ fn hot_modal_shell(
             cx.stop_propagation();
         })
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .flex()
         .items_center()
         .justify_center()

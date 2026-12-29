@@ -1,7 +1,6 @@
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use gpui::http_client::{self, AsyncBody, HttpClient, RedirectPolicy, Response, Url};
-use std::any::type_name;
 
 /// GPUI `HttpClient` backed by `reqwest` executing on the backend Tokio runtime,
 /// enabling `gpui::img("https://...")` for user avatars and remote mod imagery.
@@ -32,10 +31,6 @@ impl ReqwestHttpClient {
 }
 
 impl HttpClient for ReqwestHttpClient {
-    fn type_name(&self) -> &'static str {
-        type_name::<Self>()
-    }
-
     fn user_agent(&self) -> Option<&http_client::http::HeaderValue> {
         None
     }

@@ -17,7 +17,7 @@ use crate::assets::{register_embedded_fonts, EmbeddedAssets};
 use crate::http_client::ReqwestHttpClient;
 use crate::screens::main_screen::open_main_window;
 use crate::state::AppState;
-use gpui::{AppContext, Application};
+use gpui::AppContext;
 #[cfg(all(target_os = "macos", feature = "self-updater"))]
 use gpui_updater::AppcastSource;
 #[cfg(all(not(target_os = "macos"), feature = "self-updater"))]
@@ -64,14 +64,14 @@ fn main() {
 
     let http_client = std::sync::Arc::new(ReqwestHttpClient::new(bridge.runtime_handle()));
 
-    Application::new()
+    gpui_platform::application()
         .with_assets(EmbeddedAssets)
         .with_http_client(http_client)
         .run(move |cx| {
             register_embedded_fonts(cx);
             crate::hot_bridge::init(cx);
 
-            cx.on_window_closed(|cx| {
+            cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
                 }
