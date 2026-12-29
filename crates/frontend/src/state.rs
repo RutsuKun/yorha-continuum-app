@@ -407,6 +407,7 @@ impl AppState {
                     Ok(init) => {
                         state.config = init.config;
                         crate::i18n::set_preference(&state.config.language);
+                        crate::animations::set_preference(state.config.animations_enabled);
                         let sync_bridge = state.bridge.clone();
                         let sync_lang = state.config.language.clone();
                         state.bridge.spawn(async move {
@@ -776,6 +777,19 @@ impl AppState {
             return;
         }
         let _ = self.bridge.save_config(&self.config);
+    }
+
+    pub fn animations_enabled(&self) -> bool {
+        self.config
+            .effective_animations_enabled(crate::animations::system_enabled())
+    }
+
+    pub fn toggle_animations(&mut self, cx: &mut Context<Self>) {
+        let next = !self.animations_enabled();
+        self.config.animations_enabled = Some(next);
+        crate::animations::set_preference(Some(next));
+        self.save_config();
+        cx.notify();
     }
 
     pub fn uninstall_legacy_electron_versions(&mut self, cx: &mut Context<Self>) {

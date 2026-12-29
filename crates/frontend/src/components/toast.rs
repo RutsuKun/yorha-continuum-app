@@ -88,6 +88,14 @@ fn trigger_dismiss(
     }
 
     let dir = if s.offset_x >= 0.0 { 1.0 } else { -1.0 };
+    if !crate::animations::is_enabled() {
+        s.offset_x = dir * DISMISS_TARGET_OFFSET_PX;
+        s.anim = None;
+        s.dismissed = true;
+        window.refresh();
+        return;
+    }
+
     s.offset_x = dir * s.offset_x.abs().min(DISMISS_DISTANCE_PX);
     s.anim = Some(SwipeAnim {
         kind: SwipeAnimKind::DismissOut,
@@ -120,7 +128,7 @@ fn finish_drag(
 
     (on_drag_change)(false, window, cx);
 
-    if s.offset_x.abs() > 0.5 {
+    if crate::animations::is_enabled() && s.offset_x.abs() > 0.5 {
         s.anim = Some(SwipeAnim {
             kind: SwipeAnimKind::SnapBack,
             from_x: s.offset_x,
@@ -237,6 +245,11 @@ impl Element for SwipeableToast {
                 } else {
                     window.request_animation_frame();
                 }
+            }
+
+            if s.dismissed && !s.dismiss_emitted {
+                s.dismiss_emitted = true;
+                emit_dismiss = true;
             }
 
             let is_dismissing = s.dismissed

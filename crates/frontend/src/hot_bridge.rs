@@ -36,6 +36,9 @@ mod inner {
     };
 
     use crate::components::{
+        animated_card_entrance, animated_color_transition, animated_color_transition_lr,
+        animated_dropdown, animated_fade_in, animated_hover_surface, animated_hover_surface_lr,
+        animated_modal_backdrop, animated_modal_card, animated_page, animated_toast_entrance,
         cover_image_skeleton, nested_scroll_box, nier_button, nier_chip, render_markdown,
         role_badges, section_card, section_card_with_action, swipeable_toast, vertical_scrollbar,
         vertical_scrollbar_light, ButtonVariant, ScrollTrackExt,
@@ -1818,6 +1821,144 @@ mod inner {
                         eprintln!("[hot-ui] swipeable_toast on_drag_change error: {err}");
                     }
                 },
+            )))
+        });
+        table.register_fn("ui::animated_page", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_page")?;
+            let fill_height = match args.get(1) {
+                Some(RtVal::Data(HotVal::Bool(b))) => *b,
+                _ => return Err("animated_page expects bool at arg #1".to_string()),
+            };
+            let content_val = args
+                .into_iter()
+                .nth(2)
+                .ok_or_else(|| "animated_page expects content element at arg #2".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_page(id, fill_height, content)))
+        });
+        table.register_fn("ui::animated_fade_in", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_fade_in")?;
+            let duration_ms = expect_u32(&args, 1, "animated_fade_in")? as u64;
+            let content_val = args
+                .into_iter()
+                .nth(2)
+                .ok_or_else(|| "animated_fade_in expects content element at arg #2".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_fade_in(id, duration_ms, content)))
+        });
+        table.register_fn("ui::animated_modal_backdrop", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_modal_backdrop")?;
+            let content_val = args
+                .into_iter()
+                .nth(1)
+                .ok_or_else(|| "animated_modal_backdrop expects content element at arg #1".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_modal_backdrop(id, content)))
+        });
+        table.register_fn("ui::animated_modal_card", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_modal_card")?;
+            let fill_size = match args.get(1) {
+                Some(RtVal::Data(HotVal::Bool(b))) => *b,
+                _ => return Err("animated_modal_card expects bool at arg #1".to_string()),
+            };
+            let content_val = args
+                .into_iter()
+                .nth(2)
+                .ok_or_else(|| "animated_modal_card expects content element at arg #2".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_modal_card(id, fill_size, content)))
+        });
+        table.register_fn("ui::animated_dropdown", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_dropdown")?;
+            let content_val = args
+                .into_iter()
+                .nth(1)
+                .ok_or_else(|| "animated_dropdown expects content element at arg #1".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_dropdown(id, content)))
+        });
+        table.register_fn("ui::animated_toast_entrance", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_toast_entrance")?;
+            let content_val = args
+                .into_iter()
+                .nth(1)
+                .ok_or_else(|| "animated_toast_entrance expects content element at arg #1".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_toast_entrance(id, content)))
+        });
+        table.register_fn("ui::animated_card_entrance", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_card_entrance")?;
+            let index = expect_usize(&args, 1, "animated_card_entrance")?;
+            let content_val = args
+                .into_iter()
+                .nth(2)
+                .ok_or_else(|| "animated_card_entrance expects content element at arg #2".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_card_entrance(id, index, content)))
+        });
+        table.register_fn("ui::animated_hover_surface", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_hover_surface")?;
+            let normal_bg = expect_color(&args, 1, "animated_hover_surface")?;
+            let hover_bg = expect_color(&args, 2, "animated_hover_surface")?;
+            let radius_px = expect_f32(&args, 3, "animated_hover_surface")?;
+            let content_val = args
+                .into_iter()
+                .nth(4)
+                .ok_or_else(|| "animated_hover_surface expects content element at arg #4".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_hover_surface(
+                id, normal_bg, hover_bg, radius_px, content,
+            )))
+        });
+        table.register_fn("ui::animated_hover_surface_lr", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_hover_surface_lr")?;
+            let normal_bg = expect_color(&args, 1, "animated_hover_surface_lr")?;
+            let hover_bg = expect_color(&args, 2, "animated_hover_surface_lr")?;
+            let radius_l_px = expect_f32(&args, 3, "animated_hover_surface_lr")?;
+            let radius_r_px = expect_f32(&args, 4, "animated_hover_surface_lr")?;
+            let content_val = args
+                .into_iter()
+                .nth(5)
+                .ok_or_else(|| "animated_hover_surface_lr expects content element at arg #5".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_hover_surface_lr(
+                id,
+                normal_bg,
+                hover_bg,
+                radius_l_px,
+                radius_r_px,
+                content,
+            )))
+        });
+        table.register_fn("ui::animated_color_transition", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_color_transition")?;
+            let target_bg = expect_color(&args, 1, "animated_color_transition")?;
+            let radius_px = expect_f32(&args, 2, "animated_color_transition")?;
+            let content_val = args
+                .into_iter()
+                .nth(3)
+                .ok_or_else(|| "animated_color_transition expects content element at arg #3".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_color_transition(
+                id, target_bg, radius_px, content,
+            )))
+        });
+        table.register_fn("ui::animated_color_transition_lr", |args, ctx| {
+            let id = expect_string(&args, 0, "animated_color_transition_lr")?;
+            let target_bg = expect_color(&args, 1, "animated_color_transition_lr")?;
+            let radius_l_px = expect_f32(&args, 2, "animated_color_transition_lr")?;
+            let radius_r_px = expect_f32(&args, 3, "animated_color_transition_lr")?;
+            let content_val = args
+                .into_iter()
+                .nth(4)
+                .ok_or_else(|| "animated_color_transition_lr expects content element at arg #4".to_string())?;
+            let content = ctx.backend.into_element(content_val, ctx)?;
+            Ok(RtVal::Element(animated_color_transition_lr(
+                id,
+                target_bg,
+                radius_l_px,
+                radius_r_px,
+                content,
             )))
         });
     }

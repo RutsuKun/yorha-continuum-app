@@ -1278,10 +1278,7 @@ fn render_search_popover(
     if props.is_open {
         let mut popover = div()
             .id("pvp-search-popover")
-            .absolute()
-            .top(px(44.0))
-            .right_0()
-            .w(px(288.0))
+            .w_full()
             .rounded(px(12.0))
             .bg(theme::nier_light())
             .text_color(theme::nier_dark())
@@ -1517,7 +1514,20 @@ fn render_search_popover(
             }
         }
 
-        wrapper = wrapper.child(deferred(popover).with_priority(15));
+        wrapper = wrapper.child(
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(44.0))
+                    .right_0()
+                    .w(px(288.0))
+                    .child(ui::animated_dropdown(
+                        "pvp-search-popover-anim",
+                        popover.into_any_element(),
+                    )),
+            )
+            .with_priority(15),
+        );
     }
 
     wrapper
@@ -1668,10 +1678,7 @@ fn render_pvp_filters(
     if props.show_season_dropdown {
         let mut menu = div()
             .id("pvp-season-dropdown-menu")
-            .absolute()
-            .top(px(44.0))
-            .right_0()
-            .w(px(208.0))
+            .w_full()
             .max_h(px(280.0))
             .overflow_y_scroll()
             .rounded(px(12.0))
@@ -1807,7 +1814,20 @@ fn render_pvp_filters(
             menu = menu.child(season_row);
         }
 
-        season_wrap = season_wrap.child(deferred(menu).with_priority(15));
+        season_wrap = season_wrap.child(
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(44.0))
+                    .right_0()
+                    .w(px(208.0))
+                    .child(ui::animated_dropdown(
+                        "pvp-season-dropdown-anim",
+                        menu.into_any_element(),
+                    )),
+            )
+            .with_priority(15),
+        );
     }
 
     let cb_refresh = on_action.clone();

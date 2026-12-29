@@ -435,32 +435,44 @@ impl Render for MainScreen {
         let is_fixed_pvp_view = current_tab == "mod-nao-pvp"
             && matches!(current_sub.as_str(), "leaderboard" | "matches" | "stats");
 
-        let body_content = if current_tab == "settings" || current_sub == "settings" {
-            render_settings(self.state.clone(), window, cx)
-        } else if current_tab == "troubleshooting" || current_sub == "troubleshooting" {
-            render_troubleshooting(self.state.clone(), window, cx)
-        } else if current_tab == "browse" {
-            render_browse(self.state.clone(), window, cx)
-        } else if current_tab == "library" {
-            render_library(self.state.clone(), window, cx)
-        } else if let Some(manifest) = current_manifest {
-            render_mod_view(self.state.clone(), &manifest, window, cx)
-        } else {
-            render_browse(self.state.clone(), window, cx)
-        };
+        let (body_content, fill_height) =
+            if current_tab == "settings" || current_sub == "settings" {
+                (render_settings(self.state.clone(), window, cx), false)
+            } else if current_tab == "troubleshooting" || current_sub == "troubleshooting" {
+                (render_troubleshooting(self.state.clone(), window, cx), false)
+            } else if current_tab == "browse" {
+                (render_browse(self.state.clone(), window, cx), false)
+            } else if current_tab == "library" {
+                (render_library(self.state.clone(), window, cx), false)
+            } else if let Some(manifest) = current_manifest {
+                let fill = is_fixed_pvp_view || current_sub != "videos";
+                (render_mod_view(self.state.clone(), &manifest, window, cx), fill)
+            } else {
+                (render_browse(self.state.clone(), window, cx), false)
+            };
+        let body_content = ui::animated_page(
+            format!("page-{current_tab}-{current_sub}"),
+            fill_height,
+            body_content,
+        );
 
         let top_nav = render_top_navigation(self.state.clone(), window, cx);
         let modal_overlay = render_modals(self.state.clone(), window, cx);
 
+        let bg_anim_key = mod_bg_url.as_deref().unwrap_or("default-bg");
         let bg_layer = if is_mod_bg_loading {
             background_image_skeleton()
         } else if let Some(render_img) = active_bg_image {
-            img(ImageSource::Render(render_img))
-                .object_fit(ObjectFit::Cover)
-                .absolute()
-                .inset_0()
-                .size_full()
-                .into_any_element()
+            ui::animated_fade_in(
+                format!("bg-fade-{bg_anim_key}"),
+                240,
+                img(ImageSource::Render(render_img))
+                    .object_fit(ObjectFit::Cover)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .into_any_element(),
+            )
         } else {
             img(ImageSource::Resource(Resource::Embedded("bg.png".into())))
                 .object_fit(ObjectFit::Cover)
@@ -623,19 +635,22 @@ pub fn render_main_screen_view(
             )
             .into_any_element();
 
-        toast_layer = toast_layer.child(ui::swipeable_toast(
-            SharedString::from(format!("toast-{toast_id}")),
-            toast_card,
-            move |window, cx| {
-                cb_swipe_dismiss.emit(MainScreenAction::DismissToast(toast_id), window, cx);
-            },
-            move |dragging, window, cx| {
-                cb_swipe_drag.emit(
-                    MainScreenAction::SetToastDragging(toast_id, dragging),
-                    window,
-                    cx,
-                );
-            },
+        toast_layer = toast_layer.child(ui::animated_toast_entrance(
+            SharedString::from(format!("toast-enter-{toast_id}")),
+            ui::swipeable_toast(
+                SharedString::from(format!("toast-{toast_id}")),
+                toast_card,
+                move |window, cx| {
+                    cb_swipe_dismiss.emit(MainScreenAction::DismissToast(toast_id), window, cx);
+                },
+                move |dragging, window, cx| {
+                    cb_swipe_drag.emit(
+                        MainScreenAction::SetToastDragging(toast_id, dragging),
+                        window,
+                        cx,
+                    );
+                },
+            ),
         ));
     }
 

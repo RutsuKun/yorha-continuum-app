@@ -92,6 +92,144 @@ pub fn sync_macos_app_language(language_pref: &str) {
 #[cfg(not(target_os = "macos"))]
 pub fn sync_macos_app_language(_language_pref: &str) {}
 
+/// Detects whether OS-level UI animations are enabled.
+///
+/// - **Windows**: Queries `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)` (tied to
+///   Settings → Accessibility → Visual effects → Animation effects).
+/// - **macOS**: Checks `com.apple.universalaccess` `reduceMotion` (`1` = disabled).
+/// - **Linux**: Checks GNOME `gsettings`, KDE `kdeglobals`, and GTK `settings.ini`.
+///
+/// Defaults to `true` if the platform preference cannot be determined.
+pub fn system_animations_enabled() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn SystemParametersInfoW(
+                ui_action: u32,
+                ui_param: u32,
+                pv_param: *mut std::ffi::c_void,
+                f_win_ini: u32,
+            ) -> i32;
+        }
+        let mut enabled: i32 = 1;
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                (&mut enabled as *mut i32).cast::<std::ffi::c_void>(),
+                0,
+            )
+        };
+        if ok != 0 {
+            return enabled != 0;
+        }
+        true
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(output) = std::process::Command::new("defaults")
+            .args(["read", "com.apple.universalaccess", "reduceMotion"])
+            .output()
+        {
+            if output.status.success() {
+                let val = String::from_utf8_lossy(&output.stdout).trim().to_ascii_lowercase();
+                if val == "1" || val == "true" {
+                    return false;
+                }
+                if val == "0" || val == "false" {
+                    return true;
+                }
+            }
+        }
+        true
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        // 1. GNOME / GTK desktop interface setting
+        if let Ok(output) = std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .output()
+        {
+            if output.status.success() {
+                let val = String::from_utf8_lossy(&output.stdout).trim().to_ascii_lowercase();
+                if val == "false" {
+                    return false;
+                }
+                if val == "true" {
+                    return true;
+                }
+            }
+        }
+
+        // 2. KDE Plasma ~/.config/kdeglobals (AnimationDurationFactor=0)
+        if let Some(config_dir) = dirs::config_dir() {
+            let kde_globals = config_dir.join("kdeglobals");
+            if let Ok(content) = std::fs::read_to_string(&kde_globals) {
+                if let Some(disabled) = parse_kde_animations_disabled(&content) {
+                    return !disabled;
+                }
+            }
+
+            // 3. GTK 4 / GTK 3 settings.ini (gtk-enable-animations=0 / false)
+            for rel in ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"] {
+                let ini_path = config_dir.join(rel);
+                if let Ok(content) = std::fs::read_to_string(&ini_path) {
+                    if let Some(enabled) = parse_gtk_animations_enabled(&content) {
+                        return enabled;
+                    }
+                }
+            }
+        }
+
+        true
+    }
+}
+
+#[cfg(any(test, all(not(target_os = "windows"), not(target_os = "macos"))))]
+fn parse_kde_animations_disabled(content: &str) -> Option<bool> {
+    let mut in_kde_section = false;
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_kde_section = trimmed.eq_ignore_ascii_case("[KDE]");
+            continue;
+        }
+        if in_kde_section {
+            if let Some((key, val)) = trimmed.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("AnimationDurationFactor") {
+                    if let Ok(factor) = val.trim().parse::<f32>() {
+                        return Some(factor <= 0.0);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(any(test, all(not(target_os = "windows"), not(target_os = "macos"))))]
+fn parse_gtk_animations_enabled(content: &str) -> Option<bool> {
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if let Some((key, val)) = trimmed.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("gtk-enable-animations") {
+                let v = val.trim().to_ascii_lowercase();
+                if v == "0" || v == "false" {
+                    return Some(false);
+                }
+                if v == "1" || v == "true" {
+                    return Some(true);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn get_environment_info() -> EnvironmentInfo {
     let profile = current_release_profile();
     // Use System::new() instead of System::new_all() so sysinfo doesn't enumerate all
@@ -444,4 +582,38 @@ fn dir_size_excluding_old_exe(dir: &std::path::Path) -> u64 {
         }
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_kde_animation_duration_factor() {
+        let disabled = "[General]\nfoo=bar\n[KDE]\nAnimationDurationFactor=0\n";
+        assert_eq!(parse_kde_animations_disabled(disabled), Some(true));
+
+        let enabled = "[KDE]\nAnimationDurationFactor=0.5\n";
+        assert_eq!(parse_kde_animations_disabled(enabled), Some(false));
+
+        let absent = "[General]\nAnimationDurationFactor=0\n";
+        assert_eq!(parse_kde_animations_disabled(absent), None);
+    }
+
+    #[test]
+    fn parses_gtk_enable_animations() {
+        assert_eq!(
+            parse_gtk_animations_enabled("[Settings]\ngtk-enable-animations = 0\n"),
+            Some(false)
+        );
+        assert_eq!(
+            parse_gtk_animations_enabled("[Settings]\ngtk-enable-animations = false\n"),
+            Some(false)
+        );
+        assert_eq!(
+            parse_gtk_animations_enabled("[Settings]\ngtk-enable-animations = true\n"),
+            Some(true)
+        );
+        assert_eq!(parse_gtk_animations_enabled("[Settings]\n"), None);
+    }
 }

@@ -99,11 +99,15 @@ pub fn render_library(
                 Some(CachedImageState::Loaded(render_img)) => {
                     slots = slots.with(
                         cover_slot.clone(),
-                        img(ImageSource::Render(render_img))
-                            .size_full()
-                            .rounded_l(px(14.0))
-                            .object_fit(ObjectFit::Fill)
-                            .into_any_element(),
+                        ui::animated_fade_in(
+                            format!("lib-cover-fade-{mod_id}"),
+                            220,
+                            img(ImageSource::Render(render_img))
+                                .size_full()
+                                .rounded_l(px(14.0))
+                                .object_fit(ObjectFit::Fill)
+                                .into_any_element(),
+                        ),
                     );
                     LibraryCoverState::Loaded
                 }
@@ -223,13 +227,16 @@ pub fn render_library_view(
                             .text_color(rgba(0xf5f2e4c7))
                             .child(t.library_empty_subtitle),
                     )
-                    .child(
+                    .child(ui::animated_hover_surface(
+                        "library-empty-browse-bg",
+                        theme::nier_dark(),
+                        theme::nier_dark_hover(),
+                        999.0,
                         div()
                             .id("library-empty-browse")
                             .h(px(36.0))
                             .px_4()
                             .rounded_full()
-                            .bg(theme::nier_dark())
                             .text_color(theme::nier_light())
                             .text_sm()
                             .font_weight(FontWeight::BOLD)
@@ -237,28 +244,32 @@ pub fn render_library_view(
                             .flex()
                             .items_center()
                             .justify_center()
-                            .hover(|s| s.bg(theme::nier_dark_hover()))
                             .on_click(move |_, window, cx| {
                                 cb.emit(LibraryAction::BrowseMods, window, cx);
                             })
-                            .child(t.library_empty_action),
-                    ),
+                            .child(t.library_empty_action)
+                            .into_any_element(),
+                    )),
             )
             .into_any_element();
     }
 
     let mut grid = div().w_full().grid().grid_cols(2).gap(px(18.0));
 
-    for (installed, manifest) in ordered_library_mods(&props.installed_mods, &props.catalog_mods) {
+    for (card_idx, (installed, manifest)) in
+        ordered_library_mods(&props.installed_mods, &props.catalog_mods)
+            .into_iter()
+            .enumerate()
+    {
         let cover_img = match manifest {
             Some(m) => slots.try_take(&m.cover_slot),
             None => None,
         };
-        grid = grid.child(render_library_card(
-            installed,
-            manifest,
-            cover_img,
-            on_action.clone(),
+        let card = render_library_card(installed, manifest, cover_img, on_action.clone());
+        grid = grid.child(ui::animated_card_entrance(
+            SharedString::from(format!("lib-card-anim-{}", installed.id)),
+            card_idx,
+            card.into_any_element(),
         ));
     }
 
@@ -467,63 +478,75 @@ fn render_library_card(
         );
     }
 
-    let view_btn = div()
-        .id(SharedString::from(format!("lib-view-{mod_id}")))
-        .h(px(32.0))
-        .px(px(14.0))
-        .rounded_full()
-        .bg(theme::nier_dark())
-        .text_color(theme::nier_light())
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .hover(|s| s.bg(theme::nier_dark_hover()))
-        .on_click(move |_, window, cx| {
-            cb_view.emit(LibraryAction::OpenMod(mod_id.clone()), window, cx);
-        })
-        .child(
-            svg()
-                .path("icons/arrow-right.svg")
-                .size(px(15.0))
-                .flex_shrink_0()
-                .text_color(theme::nier_light()),
-        )
-        .child(i18n::tr().library_view);
+    let view_btn_bg_id = SharedString::from(format!("lib-view-bg-{mod_id}"));
+    let view_btn = ui::animated_hover_surface(
+        view_btn_bg_id,
+        theme::nier_dark(),
+        theme::nier_dark_hover(),
+        999.0,
+        div()
+            .id(SharedString::from(format!("lib-view-{mod_id}")))
+            .h(px(32.0))
+            .px(px(14.0))
+            .rounded_full()
+            .text_color(theme::nier_light())
+            .text_sm()
+            .font_weight(FontWeight::BOLD)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .on_click(move |_, window, cx| {
+                cb_view.emit(LibraryAction::OpenMod(mod_id.clone()), window, cx);
+            })
+            .child(
+                svg()
+                    .path("icons/arrow-right.svg")
+                    .size(px(15.0))
+                    .flex_shrink_0()
+                    .text_color(theme::nier_light()),
+            )
+            .child(i18n::tr().library_view)
+            .into_any_element(),
+    );
 
-    let uninstall_btn = div()
-        .id(SharedString::from(format!("lib-uninstall-{mod_id_uninst}")))
-        .h(px(32.0))
-        .px(px(14.0))
-        .rounded_full()
-        .bg(theme::nier_dark())
-        .text_color(theme::nier_light())
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .hover(|s| s.bg(theme::danger_bg()))
-        .on_click(move |_, window, cx| {
-            cb_uninst.emit(
-                LibraryAction::UninstallMod(mod_id_uninst.clone()),
-                window,
-                cx,
-            );
-        })
-        .child(
-            svg()
-                .path("icons/trash.svg")
-                .size(px(15.0))
-                .flex_shrink_0()
-                .text_color(theme::nier_light()),
-        )
-        .child(i18n::tr().library_uninstall);
+    let uninstall_btn_bg_id = SharedString::from(format!("lib-uninstall-bg-{mod_id_uninst}"));
+    let uninstall_btn = ui::animated_hover_surface(
+        uninstall_btn_bg_id,
+        theme::nier_dark(),
+        theme::danger_bg(),
+        999.0,
+        div()
+            .id(SharedString::from(format!("lib-uninstall-{mod_id_uninst}")))
+            .h(px(32.0))
+            .px(px(14.0))
+            .rounded_full()
+            .text_color(theme::nier_light())
+            .text_sm()
+            .font_weight(FontWeight::BOLD)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .on_click(move |_, window, cx| {
+                cb_uninst.emit(
+                    LibraryAction::UninstallMod(mod_id_uninst.clone()),
+                    window,
+                    cx,
+                );
+            })
+            .child(
+                svg()
+                    .path("icons/trash.svg")
+                    .size(px(15.0))
+                    .flex_shrink_0()
+                    .text_color(theme::nier_light()),
+            )
+            .child(i18n::tr().library_uninstall)
+            .into_any_element(),
+    );
 
     div()
         .w_full()

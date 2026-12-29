@@ -1081,21 +1081,19 @@ pub fn render_modals_view(
                 );
 
             if prof.has_discord {
-                preview = preview.child(
-                    modal_button(
-                        "profile-use-discord",
-                        Some("icons/brand-discord-filled.svg"),
-                        i18n::tr().modal_use_discord,
-                        false,
-                        prof.is_saving,
-                        is_hovered(&props.hovered_btn, "profile-use-discord"),
-                        ModalAction::UseDiscordProfile,
-                        on_action.clone(),
-                    )
-                    .h(px(32.0))
-                    .px(px(10.0))
-                    .text_xs(),
-                );
+                preview = preview.child(modal_button_sized(
+                    "profile-use-discord",
+                    Some("icons/brand-discord-filled.svg"),
+                    i18n::tr().modal_use_discord,
+                    false,
+                    prof.is_saving,
+                    is_hovered(&props.hovered_btn, "profile-use-discord"),
+                    32.0,
+                    10.0,
+                    true,
+                    ModalAction::UseDiscordProfile,
+                    on_action.clone(),
+                ));
             }
 
             let input_el = match slots.try_take("profile_name_input") {
@@ -1167,21 +1165,19 @@ pub fn render_modals_view(
                 .child(upload_btn);
 
             if has_avatar {
-                avatar_actions = avatar_actions.child(
-                    modal_button(
-                        "profile-remove-avatar",
-                        Some("icons/trash-outline.svg"),
-                        i18n::tr().modal_remove,
-                        false,
-                        prof.is_saving,
-                        is_hovered(&props.hovered_btn, "profile-remove-avatar"),
-                        ModalAction::RemoveProfileAvatar,
-                        on_action.clone(),
-                    )
-                    .h(px(36.0))
-                    .px_3()
-                    .text_xs(),
-                );
+                avatar_actions = avatar_actions.child(modal_button_sized(
+                    "profile-remove-avatar",
+                    Some("icons/trash-outline.svg"),
+                    i18n::tr().modal_remove,
+                    false,
+                    prof.is_saving,
+                    is_hovered(&props.hovered_btn, "profile-remove-avatar"),
+                    36.0,
+                    12.0,
+                    true,
+                    ModalAction::RemoveProfileAvatar,
+                    on_action.clone(),
+                ));
             }
 
             let avatar_helper = match &prof.pending_avatar_name {
@@ -1605,17 +1601,22 @@ pub fn render_modals_view(
 }
 
 fn animated_spinner(id: &'static str, size_px: f32, color: Hsla) -> AnyElement {
-    svg()
+    let icon = svg()
         .path("icons/spinner.svg")
         .size(px(size_px))
         .flex_shrink_0()
-        .text_color(color)
-        .with_animation(
+        .text_color(color);
+
+    if crate::animations::is_enabled() {
+        icon.with_animation(
             id,
             Animation::new(Duration::from_millis(800)).repeat(),
             |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
         )
         .into_any_element()
+    } else {
+        icon.into_any_element()
+    }
 }
 
 /// Converts simple HTML release notes into plain text/Markdown if the input looks like HTML,
@@ -1712,7 +1713,7 @@ fn hot_large_modal_shell(
     close_action: Option<ModalAction>,
     close_on_backdrop_click: bool,
     on_action: UiCallback<ModalAction>,
-) -> gpui::Div {
+) -> AnyElement {
     let title_upper = title.to_uppercase();
 
     let mut title_left = div().flex_1().min_w_0().flex().items_center().gap_2p5();
@@ -1796,8 +1797,58 @@ fn hot_large_modal_shell(
         None
     };
 
+    let backdrop_id = SharedString::from(format!("large-modal-backdrop-{title}"));
+    let card_id = SharedString::from(format!("large-modal-card-{title}"));
+    let card = div()
+        .w_full()
+        .h_full()
+        .max_w(px(1080.0))
+        .max_h(px(760.0))
+        .rounded(px(16.0))
+        .overflow_hidden()
+        .bg(theme::nier_light())
+        .text_color(theme::nier_dark())
+        .flex()
+        .flex_col()
+        .shadow_lg()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(header)
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .w_full()
+                .min_h_0()
+                .child(
+                    div()
+                        .id("changelog-modal-body-scroll")
+                        .size_full()
+                        .p_5()
+                        .pr(px(22.0))
+                        .overflow_y_scroll()
+                        .track_scroll_id("changelog-modal-body-scroll")
+                        .child(body),
+                )
+                .child(ui::vertical_scrollbar_light("changelog-modal-body-scroll")),
+        )
+        .when_some(footer, |el, f| {
+            el.child(
+                div()
+                    .flex_shrink_0()
+                    .px_4()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(rgba(0x4e4b4226))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .child(f),
+            )
+        });
+
     let cb_backdrop = on_action.clone();
-    div()
+    let overlay = div()
         .absolute()
         .inset_0()
         .pt(px(44.0))
@@ -1816,55 +1867,13 @@ fn hot_large_modal_shell(
         .flex()
         .items_center()
         .justify_center()
-        .child(
-            div()
-                .w_full()
-                .h_full()
-                .max_w(px(1080.0))
-                .max_h(px(760.0))
-                .rounded(px(16.0))
-                .overflow_hidden()
-                .bg(theme::nier_light())
-                .text_color(theme::nier_dark())
-                .flex()
-                .flex_col()
-                .shadow_lg()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(header)
-                .child(
-                    div()
-                        .relative()
-                        .flex_1()
-                        .w_full()
-                        .min_h_0()
-                        .child(
-                            div()
-                                .id("changelog-modal-body-scroll")
-                                .size_full()
-                                .p_5()
-                                .pr(px(22.0))
-                                .overflow_y_scroll()
-                                .track_scroll_id("changelog-modal-body-scroll")
-                                .child(body),
-                        )
-                        .child(ui::vertical_scrollbar_light("changelog-modal-body-scroll")),
-                )
-                .when_some(footer, |el, f| {
-                    el.child(
-                        div()
-                            .flex_shrink_0()
-                            .px_4()
-                            .py_3()
-                            .border_t_1()
-                            .border_color(rgba(0x4e4b4226))
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap_2()
-                            .child(f),
-                    )
-                }),
-        )
+        .child(ui::animated_modal_card(
+            card_id,
+            true,
+            card.into_any_element(),
+        ));
+
+    ui::animated_modal_backdrop(backdrop_id, overlay.into_any_element())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1878,7 +1887,7 @@ fn hot_modal_shell(
     close_action: Option<ModalAction>,
     close_on_backdrop_click: bool,
     on_action: UiCallback<ModalAction>,
-) -> gpui::Div {
+) -> AnyElement {
     let title_upper = title.to_uppercase();
 
     let mut title_left = div().flex_1().min_w_0().flex().items_center().gap_2();
@@ -1968,8 +1977,55 @@ fn hot_modal_shell(
         );
     }
 
+    let backdrop_id = SharedString::from(format!("modal-backdrop-{title}"));
+    let card_id = SharedString::from(format!("modal-card-{title}"));
+    let card = div()
+        .w(px(width))
+        .max_w(px(900.0))
+        .max_h(px(500.0))
+        .rounded(px(16.0))
+        .overflow_hidden()
+        .bg(theme::nier_light())
+        .text_color(theme::nier_dark())
+        .flex()
+        .flex_col()
+        .shadow_lg()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(header)
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .min_h_0()
+                .child(
+                    div()
+                        .id("modal-body-scroll")
+                        .w_full()
+                        .max_h(px(340.0))
+                        .p_5()
+                        .overflow_y_scroll()
+                        .track_scroll_id("modal-body-scroll")
+                        .child(body),
+                )
+                .child(ui::vertical_scrollbar_light("modal-body-scroll")),
+        )
+        .when_some(footer, |el, f| {
+            el.child(
+                div()
+                    .px_4()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(rgba(0x4e4b4226))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .child(f),
+            )
+        });
+
     let cb_backdrop = on_action.clone();
-    div()
+    let overlay = div()
         .absolute()
         .inset_0()
         .bg(rgba(0x00000099))
@@ -1985,52 +2041,13 @@ fn hot_modal_shell(
         .flex()
         .items_center()
         .justify_center()
-        .child(
-            div()
-                .w(px(width))
-                .max_w(px(900.0))
-                .max_h(px(500.0))
-                .rounded(px(16.0))
-                .overflow_hidden()
-                .bg(theme::nier_light())
-                .text_color(theme::nier_dark())
-                .flex()
-                .flex_col()
-                .shadow_lg()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(header)
-                .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .min_h_0()
-                        .child(
-                            div()
-                                .id("modal-body-scroll")
-                                .w_full()
-                                .max_h(px(340.0))
-                                .p_5()
-                                .overflow_y_scroll()
-                                .track_scroll_id("modal-body-scroll")
-                                .child(body),
-                        )
-                        .child(ui::vertical_scrollbar_light("modal-body-scroll")),
-                )
-                .when_some(footer, |el, f| {
-                    el.child(
-                        div()
-                            .px_4()
-                            .py_3()
-                            .border_t_1()
-                            .border_color(rgba(0x4e4b4226))
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap_2()
-                            .child(f),
-                    )
-                }),
-        )
+        .child(ui::animated_modal_card(
+            card_id,
+            false,
+            card.into_any_element(),
+        ));
+
+    ui::animated_modal_backdrop(backdrop_id, overlay.into_any_element())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2043,7 +2060,26 @@ fn modal_button(
     hovered: bool,
     action: ModalAction,
     on_action: UiCallback<ModalAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
+    modal_button_sized(
+        id, icon_path, label, dark, disabled, hovered, 34.0, 16.0, false, action, on_action,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn modal_button_sized(
+    id: &str,
+    icon_path: Option<&str>,
+    label: &str,
+    dark: bool,
+    disabled: bool,
+    hovered: bool,
+    height_px: f32,
+    pad_x_px: f32,
+    compact_text: bool,
+    action: ModalAction,
+    on_action: UiCallback<ModalAction>,
+) -> AnyElement {
     let active_hover = hovered && !disabled;
     let (bg, fg, border): (Hsla, Hsla, Hsla) = match (dark, active_hover) {
         (true, false) => (theme::nier_dark(), theme::nier_light(), theme::nier_dark()),
@@ -2064,14 +2100,14 @@ fn modal_button(
     let cb_hover = on_action.clone();
     let mut btn = div()
         .id(SharedString::from(id.to_string()))
-        .h(px(34.0))
-        .px_4()
+        .h(px(height_px))
+        .px(px(pad_x_px))
         .rounded(px(8.0))
-        .bg(bg)
         .text_color(fg)
         .border_1()
         .border_color(border)
-        .text_sm()
+        .when(compact_text, |el| el.text_xs())
+        .when(!compact_text, |el| el.text_sm())
         .font_weight(FontWeight::SEMIBOLD)
         .flex()
         .items_center()
@@ -2098,7 +2134,14 @@ fn modal_button(
         );
     }
 
-    btn.child(label.to_string())
+    btn = btn.child(label.to_string());
+
+    ui::animated_color_transition(
+        SharedString::from(format!("modal-btn-bg-{id}")),
+        bg,
+        8.0,
+        btn.into_any_element(),
+    )
 }
 
 #[cfg(test)]

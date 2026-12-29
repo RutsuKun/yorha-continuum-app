@@ -559,7 +559,7 @@ fn nav_btn(
     fg: Hsla,
     action: TopNavAction,
     on_action: UiCallback<TopNavAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let is_inverted = !active && hovered;
     let effective_bg: Hsla = if active {
         theme::active_nav_tint()
@@ -572,12 +572,11 @@ fn nav_btn(
 
     let id_hover = id.to_string();
     let cb_hover = on_action.clone();
-    div()
+    let btn = div()
         .id(SharedString::from(id.to_string()))
         .h(px(32.0))
         .px(px(12.0))
         .rounded(px(16.0))
-        .bg(effective_bg)
         .text_color(effective_fg)
         .text_sm()
         .font_weight(FontWeight::BOLD)
@@ -598,7 +597,14 @@ fn nav_btn(
                 .flex_shrink_0()
                 .text_color(effective_fg),
         )
-        .child(label.to_string())
+        .child(label.to_string());
+
+    ui::animated_color_transition(
+        SharedString::from(format!("nav-bg-{id}")),
+        effective_bg,
+        16.0,
+        btn.into_any_element(),
+    )
 }
 
 fn nav_back_btn(
@@ -606,9 +612,9 @@ fn nav_back_btn(
     fg: Hsla,
     action: TopNavAction,
     on_action: UiCallback<TopNavAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let id_str = SharedString::from(id.to_string());
-    div()
+    let btn = div()
         .id(id_str.clone())
         .group(id_str.clone())
         .w(px(32.0))
@@ -620,7 +626,6 @@ fn nav_back_btn(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(|s| s.bg(theme::nier_light()))
         .on_click(move |_, window, cx| {
             on_action.emit(action.clone(), window, cx);
         })
@@ -630,7 +635,15 @@ fn nav_back_btn(
                 .size(px(16.0))
                 .text_color(fg)
                 .group_hover(id_str, |s| s.text_color(theme::nier_dark())),
-        )
+        );
+
+    ui::animated_hover_surface(
+        SharedString::from(format!("nav-back-bg-{id}")),
+        rgba(0x00000000).into(),
+        theme::nier_light(),
+        999.0,
+        btn.into_any_element(),
+    )
 }
 
 fn windows_native_control_btn(
@@ -718,7 +731,7 @@ fn dropdown_menu_item(
     danger: bool,
     action: TopNavAction,
     on_action: UiCallback<TopNavAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let (bg, fg): (Hsla, Hsla) = if hovered {
         if danger {
             (theme::danger_bg(), theme::white())
@@ -731,12 +744,11 @@ fn dropdown_menu_item(
 
     let id_hover = id.to_string();
     let cb_hover = on_action.clone();
-    div()
+    let item = div()
         .id(SharedString::from(id.to_string()))
         .px_2()
         .py(px(6.0))
         .rounded(px(6.0))
-        .bg(bg)
         .text_color(fg)
         .text_sm()
         .font_weight(FontWeight::BOLD)
@@ -757,7 +769,14 @@ fn dropdown_menu_item(
                 .flex_shrink_0()
                 .text_color(fg),
         )
-        .child(label.to_string())
+        .child(label.to_string());
+
+    ui::animated_color_transition(
+        SharedString::from(format!("nav-menu-bg-{id}")),
+        bg,
+        6.0,
+        item.into_any_element(),
+    )
 }
 
 fn render_account_area(
@@ -767,30 +786,33 @@ fn render_account_area(
 ) -> gpui::Div {
     if !props.logged_in {
         let cb = on_action.clone();
-        return div().child(
-            div()
-                .id("nav-login-btn")
-                .group("nav-login-btn")
-                .w(px(40.0))
-                .h(px(32.0))
-                .rounded_full()
-                .bg(theme::nier_light())
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::nier_dark()))
-                .on_click(move |_, window, cx| {
-                    cb.emit(TopNavAction::StartAuthSignIn, window, cx);
-                })
-                .child(
-                    svg()
-                        .path("icons/key.svg")
-                        .size(px(16.0))
-                        .text_color(theme::nier_dark())
-                        .group_hover("nav-login-btn", |s| s.text_color(theme::nier_light())),
-                ),
-        );
+        let login_btn = div()
+            .id("nav-login-btn")
+            .group("nav-login-btn")
+            .w(px(40.0))
+            .h(px(32.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .on_click(move |_, window, cx| {
+                cb.emit(TopNavAction::StartAuthSignIn, window, cx);
+            })
+            .child(
+                svg()
+                    .path("icons/key.svg")
+                    .size(px(16.0))
+                    .text_color(theme::nier_dark())
+                    .group_hover("nav-login-btn", |s| s.text_color(theme::nier_light())),
+            );
+        return div().child(ui::animated_hover_surface(
+            "nav-login-btn-bg",
+            theme::nier_light(),
+            theme::nier_dark(),
+            999.0,
+            login_btn.into_any_element(),
+        ));
     }
 
     let avatar_inner = div()
@@ -856,45 +878,46 @@ fn render_account_area(
 
     let cb_hover = on_action.clone();
     let cb_toggle = on_action.clone();
-    let mut container = div().relative().child(
-        div()
-            .id("nav-account-trigger")
-            .h(px(32.0))
-            .pl_0()
-            .pr(px(12.0))
-            .rounded(px(16.0))
-            .bg(account_bg)
-            .border_2()
-            .border_color(fg)
-            .text_color(account_fg)
-            .text_sm()
-            .font_weight(FontWeight::BOLD)
-            .cursor_pointer()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .on_hover(move |is_hovered, window, cx| {
-                cb_hover.emit(
-                    TopNavAction::Hover("nav-account-trigger".to_string(), *is_hovered),
-                    window,
-                    cx,
-                );
-            })
-            .on_click(move |_, window, cx| {
-                cb_toggle.emit(TopNavAction::ToggleAccountMenu, window, cx);
-            })
-            .child(avatar_wrapper)
-            .child(props.display_name.clone()),
-    );
+    let account_trigger = div()
+        .id("nav-account-trigger")
+        .h(px(32.0))
+        .pl_0()
+        .pr(px(12.0))
+        .rounded(px(16.0))
+        .border_2()
+        .border_color(fg)
+        .text_color(account_fg)
+        .text_sm()
+        .font_weight(FontWeight::BOLD)
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .on_hover(move |is_hovered, window, cx| {
+            cb_hover.emit(
+                TopNavAction::Hover("nav-account-trigger".to_string(), *is_hovered),
+                window,
+                cx,
+            );
+        })
+        .on_click(move |_, window, cx| {
+            cb_toggle.emit(TopNavAction::ToggleAccountMenu, window, cx);
+        })
+        .child(avatar_wrapper)
+        .child(props.display_name.clone());
+
+    let mut container = div().relative().child(ui::animated_color_transition(
+        "nav-account-trigger-bg",
+        account_bg,
+        16.0,
+        account_trigger.into_any_element(),
+    ));
 
     if props.show_account_menu {
         let t = i18n::tr();
         let mut menu = div()
             .id("nav-account-dropdown")
-            .absolute()
-            .top(px(38.0))
-            .right_0()
-            .w(px(230.0))
+            .w_full()
             .rounded(px(12.0))
             .bg(theme::nier_light())
             .text_color(theme::nier_dark())
@@ -1001,7 +1024,20 @@ fn render_account_area(
                 );
         }
 
-        container = container.child(deferred(menu).with_priority(10));
+        container = container.child(
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(38.0))
+                    .right_0()
+                    .w(px(230.0))
+                    .child(ui::animated_dropdown(
+                        "nav-account-dropdown-anim",
+                        menu.into_any_element(),
+                    )),
+            )
+            .with_priority(10),
+        );
     }
 
     container

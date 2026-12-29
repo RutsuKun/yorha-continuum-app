@@ -98,11 +98,15 @@ pub fn render_browse(
                 Some(CachedImageState::Loaded(render_img)) => {
                     slots = slots.with(
                         cover_slot.clone(),
-                        img(ImageSource::Render(render_img))
-                            .size_full()
-                            .rounded_l(px(14.0))
-                            .object_fit(ObjectFit::Fill)
-                            .into_any_element(),
+                        ui::animated_fade_in(
+                            format!("browse-cover-fade-{mod_id}"),
+                            220,
+                            img(ImageSource::Render(render_img))
+                                .size_full()
+                                .rounded_l(px(14.0))
+                                .object_fit(ObjectFit::Fill)
+                                .into_any_element(),
+                        ),
                     );
                     BrowseCoverState::Loaded
                 }
@@ -211,18 +215,25 @@ pub fn render_browse_view(
 
     let mut grid = div().w_full().grid().grid_cols(2).gap(px(18.0));
 
+    let mut card_idx: usize = 0;
     for catalog_mod in &props.catalog_mods {
         if catalog_mod.hidden && !props.is_easter_egg_active {
             continue;
         }
         let is_installed = is_mod_installed(&props.installed_mod_ids, &catalog_mod.mod_id);
         let cover_img = slots.try_take(&catalog_mod.cover_slot);
-        grid = grid.child(render_browse_card(
+        let card = render_browse_card(
             catalog_mod,
             is_installed,
             cover_img,
             on_action.clone(),
+        );
+        grid = grid.child(ui::animated_card_entrance(
+            SharedString::from(format!("browse-card-anim-{}", catalog_mod.mod_id)),
+            card_idx,
+            card.into_any_element(),
         ));
+        card_idx += 1;
     }
 
     page = page.child(grid);
@@ -325,36 +336,42 @@ fn render_browse_card(
         .text_color(theme::nier_card_desc())
         .child(ui::clamped_text(card_item.description.clone(), 3));
 
-    let action_btn = div()
-        .id(btn_id)
-        .h(px(32.0))
-        .px(px(14.0))
-        .rounded_full()
-        .bg(theme::nier_dark())
-        .text_color(theme::nier_light())
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .hover(|s| s.bg(theme::nier_dark_hover()))
-        .on_click(move |_, window, cx| {
-            on_action.emit(BrowseAction::OpenMod(mod_id.clone()), window, cx);
-        })
-        .child(
-            svg()
-                .path("icons/arrow-right.svg")
-                .size(px(15.0))
-                .flex_shrink_0()
-                .text_color(theme::nier_light()),
-        )
-        .child(if is_installed {
-            i18n::tr().browse_manage
-        } else {
-            i18n::tr().browse_view
-        });
+    let action_btn_bg_id = SharedString::from(format!("browse-btn-bg-{}", card_item.mod_id));
+    let action_btn = ui::animated_hover_surface(
+        action_btn_bg_id,
+        theme::nier_dark(),
+        theme::nier_dark_hover(),
+        999.0,
+        div()
+            .id(btn_id)
+            .h(px(32.0))
+            .px(px(14.0))
+            .rounded_full()
+            .text_color(theme::nier_light())
+            .text_sm()
+            .font_weight(FontWeight::BOLD)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .on_click(move |_, window, cx| {
+                on_action.emit(BrowseAction::OpenMod(mod_id.clone()), window, cx);
+            })
+            .child(
+                svg()
+                    .path("icons/arrow-right.svg")
+                    .size(px(15.0))
+                    .flex_shrink_0()
+                    .text_color(theme::nier_light()),
+            )
+            .child(if is_installed {
+                i18n::tr().browse_manage
+            } else {
+                i18n::tr().browse_view
+            })
+            .into_any_element(),
+    );
 
     div()
         .id(card_id)

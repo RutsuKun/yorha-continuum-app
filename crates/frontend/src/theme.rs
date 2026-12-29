@@ -7,7 +7,7 @@ pub fn nier_dark() -> Hsla {
 }
 
 pub fn nier_dark_hover() -> Hsla {
-    rgba(0x4e4b42e6).into()
+    rgba(0x656156ff).into()
 }
 
 pub fn nier_light() -> Hsla {

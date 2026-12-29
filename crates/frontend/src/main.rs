@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod animations;
 mod assets;
 mod components;
 mod hot_bridge;
@@ -49,6 +50,7 @@ fn main() {
 
     // Start backend services (logging, legacy Electron background cleanup, Discord RPC, game monitor)
     i18n::init_from_preference(yc_shared::DEFAULT_LANGUAGE);
+    animations::init_from_system(bridge.system_animations_enabled());
     bridge.bootstrap();
 
     // Queue initial `--launch-mod` if invoked from a desktop shortcut

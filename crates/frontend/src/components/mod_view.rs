@@ -821,7 +821,7 @@ fn manifest_link_pill(
     hovered: bool,
     action: ModViewAction,
     on_action: UiCallback<ModViewAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let is_icon_only = label.is_empty();
     let bg = if hovered {
         theme::nier_dark()
@@ -841,11 +841,9 @@ fn manifest_link_pill(
         .h(px(32.0))
         .px(if is_icon_only { px(8.0) } else { px(12.0) })
         .rounded_full()
-        .bg(bg)
         .text_color(fg)
         .text_xs()
         .font_weight(FontWeight::BOLD)
-        .shadow_md()
         .cursor_pointer()
         .flex()
         .items_center()
@@ -872,7 +870,16 @@ fn manifest_link_pill(
         btn = btn.child(label.to_string());
     }
 
-    btn
+    div()
+        .rounded_full()
+        .shadow_md()
+        .child(ui::animated_color_transition(
+            SharedString::from(format!("link-pill-bg-{id}")),
+            bg,
+            999.0,
+            btn.into_any_element(),
+        ))
+        .into_any_element()
 }
 
 fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>) -> gpui::Div {
@@ -1152,9 +1159,6 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
         .w(px(250.0))
         .h(px(56.0))
         .px(px(10.0))
-        .rounded_l(px(8.0))
-        .rounded_r(px(0.0))
-        .bg(primary_bg)
         .text_color(primary_fg)
         .flex()
         .items_center()
@@ -1195,21 +1199,25 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                 }),
         );
 
+    let primary_btn_animated = ui::animated_color_transition_lr(
+        "mod-primary-action-bg",
+        primary_bg,
+        8.0,
+        0.0,
+        primary_btn.into_any_element(),
+    );
+
     let cb_menu_toggle = on_action.clone();
     let menu_btn = div()
         .id("mod-menu-toggle")
         .w(px(56.0))
         .h(px(56.0))
-        .rounded_l(px(0.0))
-        .rounded_r(px(8.0))
-        .bg(theme::nier_dark())
         .flex()
         .items_center()
         .justify_center()
         .when(props.menu_disabled, |el| el.opacity(0.55))
         .when(!props.menu_disabled, |el| {
             el.cursor_pointer()
-                .hover(|s| s.bg(theme::nier_dark_hover()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation();
                 })
@@ -1224,20 +1232,35 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
                 .text_color(theme::nier_light()),
         );
 
+    let menu_btn_animated = if props.menu_disabled {
+        div()
+            .rounded_l(px(0.0))
+            .rounded_r(px(8.0))
+            .bg(theme::nier_dark())
+            .child(menu_btn)
+            .into_any_element()
+    } else {
+        ui::animated_hover_surface_lr(
+            "mod-menu-toggle-bg",
+            theme::nier_dark(),
+            theme::nier_dark_hover(),
+            0.0,
+            8.0,
+            menu_btn.into_any_element(),
+        )
+    };
+
     let mut action_group = div()
         .relative()
         .flex()
         .items_center()
-        .child(primary_btn)
-        .child(menu_btn);
+        .child(primary_btn_animated)
+        .child(menu_btn_animated);
 
     if props.show_mod_menu && !props.menu_disabled {
         let mut menu = div()
             .id("mod-manage-dropdown")
-            .absolute()
-            .bottom(px(64.0))
-            .right_0()
-            .w(px(210.0))
+            .w_full()
             .rounded(px(12.0))
             .bg(theme::nier_light())
             .text_color(theme::nier_dark())
@@ -1369,7 +1392,20 @@ fn render_manage_bar(props: &ModViewProps, on_action: UiCallback<ModViewAction>)
             on_action.clone(),
         ));
 
-        action_group = action_group.child(deferred(menu).with_priority(10));
+        action_group = action_group.child(
+            deferred(
+                div()
+                    .absolute()
+                    .bottom(px(64.0))
+                    .right_0()
+                    .w(px(210.0))
+                    .child(ui::animated_dropdown(
+                        "mod-manage-dropdown-anim",
+                        menu.into_any_element(),
+                    )),
+            )
+            .with_priority(10),
+        );
     }
 
     right_col = right_col.child(action_group);
@@ -1393,7 +1429,7 @@ fn mod_menu_item(
     disabled: bool,
     action: ModViewAction,
     on_action: UiCallback<ModViewAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let active_hover = hovered && !disabled;
     let bg: Hsla = if active_hover {
         theme::nier_dark()
@@ -1408,12 +1444,11 @@ fn mod_menu_item(
 
     let hover_id = id.to_string();
     let cb_hover = on_action.clone();
-    div()
+    let item = div()
         .id(SharedString::from(id.to_string()))
         .px_3()
         .py(px(8.0))
         .rounded(px(6.0))
-        .bg(bg)
         .text_sm()
         .font_weight(FontWeight::BOLD)
         .text_color(fg)
@@ -1441,7 +1476,14 @@ fn mod_menu_item(
                 .flex_shrink_0()
                 .text_color(fg),
         )
-        .child(label.to_string())
+        .child(label.to_string());
+
+    ui::animated_color_transition(
+        SharedString::from(format!("mod-menu-bg-{id}")),
+        bg,
+        6.0,
+        item.into_any_element(),
+    )
 }
 
 /// Circular download progress indicator matching the React `<DownloadProgressIndicator />`
@@ -1452,17 +1494,22 @@ fn render_download_progress_indicator(
     color: Hsla,
 ) -> AnyElement {
     let Some(pct) = percent else {
-        return svg()
+        let spinner = svg()
             .path("icons/spinner.svg")
             .size(px(18.0))
             .flex_shrink_0()
-            .text_color(color)
-            .with_animation(
-                "mod-download-spinner",
-                Animation::new(Duration::from_millis(800)).repeat(),
-                |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
-            )
-            .into_any_element();
+            .text_color(color);
+        return if crate::animations::is_enabled() {
+            spinner
+                .with_animation(
+                    "mod-download-spinner",
+                    Animation::new(Duration::from_millis(800)).repeat(),
+                    |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
+                )
+                .into_any_element()
+        } else {
+            spinner.into_any_element()
+        };
     };
 
     let fraction = (pct.clamp(0.0, 100.0) / 100.0) as f32;

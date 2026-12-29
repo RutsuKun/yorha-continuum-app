@@ -58,12 +58,15 @@ pub struct SettingsProps {
     pub config_dump: String,
     pub language: String,
     pub show_language_menu: bool,
+    pub animations_enabled: bool,
+    pub animations_following_system: bool,
 }
 
 #[derive(Clone, Debug, HotAction)]
 pub enum SettingsAction {
     ToggleLanguageMenu,
     SelectLanguage(String),
+    ToggleAnimations,
     OpenAppData,
     OpenWineAppData,
     DetectGame,
@@ -243,6 +246,8 @@ pub fn render_settings(
             config_dump,
             language: state.config.language.clone(),
             show_language_menu: state.show_language_menu,
+            animations_enabled: state.animations_enabled(),
+            animations_following_system: state.config.animations_enabled.is_none(),
         }
     };
 
@@ -256,6 +261,9 @@ pub fn render_settings(
         }
         SettingsAction::SelectLanguage(code) => {
             se.update(cx, |s, cx| s.set_language(code, cx));
+        }
+        SettingsAction::ToggleAnimations => {
+            se.update(cx, |s, cx| s.toggle_animations(cx));
         }
         SettingsAction::OpenAppData => {
             let s = se.read(cx);
@@ -393,13 +401,16 @@ pub fn render_settings_view(
     // 2. Language
     let current_lang_label = i18n::label_for_preference(&props.language);
     let lang_selector_cb = on_action.clone();
-    let mut lang_selector = div().relative().flex_shrink_0().child(
+    let mut lang_selector = div().relative().flex_shrink_0().child(ui::animated_hover_surface(
+        "settings-language-trigger-bg",
+        theme::nier_dark(),
+        theme::nier_dark_hover(),
+        999.0,
         div()
             .id("settings-language-trigger")
             .h(px(28.0))
             .px_3()
             .rounded_full()
-            .bg(theme::nier_dark())
             .text_color(theme::nier_light())
             .text_xs()
             .font_weight(FontWeight::BOLD)
@@ -407,7 +418,6 @@ pub fn render_settings_view(
             .flex()
             .items_center()
             .gap(px(6.0))
-            .hover(|s| s.bg(theme::nier_dark_hover()))
             .on_click(move |_, window, cx| {
                 lang_selector_cb.emit(SettingsAction::ToggleLanguageMenu, window, cx);
             })
@@ -418,16 +428,14 @@ pub fn render_settings_view(
                     .size(px(13.0))
                     .flex_shrink_0()
                     .text_color(theme::nier_light()),
-            ),
-    );
+            )
+            .into_any_element(),
+    ));
 
     if props.show_language_menu {
         let mut menu = div()
             .id("settings-language-dropdown")
-            .absolute()
-            .top(px(34.0))
-            .right_0()
-            .w(px(190.0))
+            .w_full()
             .rounded(px(10.0))
             .bg(theme::nier_light())
             .border_1()
@@ -446,18 +454,22 @@ pub fn render_settings_view(
             let selected = props.language == choice.code;
             let code_owned = choice.code.to_string();
             let cb_item = on_action.clone();
-            menu = menu.child(
+            let normal_bg: gpui::Hsla = if selected {
+                rgba(0x4e4b4226).into()
+            } else {
+                rgba(0x00000000).into()
+            };
+            menu = menu.child(ui::animated_hover_surface(
+                SharedString::from(format!("settings-lang-bg-{}", choice.code)),
+                normal_bg,
+                rgba(0x4e4b4226).into(),
+                6.0,
                 div()
                     .id(SharedString::from(format!("settings-lang-{}", choice.code)))
                     .w_full()
                     .px_2p5()
                     .py(px(6.0))
                     .rounded(px(6.0))
-                    .bg(if selected {
-                        rgba(0x4e4b4226)
-                    } else {
-                        rgba(0x00000000)
-                    })
                     .text_color(theme::nier_dark())
                     .text_xs()
                     .font_weight(if selected {
@@ -470,7 +482,6 @@ pub fn render_settings_view(
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .hover(|s| s.bg(rgba(0x4e4b421f)))
                     .on_click(move |_, window, cx| {
                         cb_item.emit(SettingsAction::SelectLanguage(code_owned.clone()), window, cx);
                     })
@@ -483,48 +494,105 @@ pub fn render_settings_view(
                                 .flex_shrink_0()
                                 .text_color(theme::nier_dark()),
                         )
-                    }),
-            );
+                    })
+                    .into_any_element(),
+            ));
         }
 
-        lang_selector = lang_selector.child(deferred(menu).with_priority(30));
+        lang_selector = lang_selector.child(deferred(
+            div()
+                .absolute()
+                .top(px(34.0))
+                .right_0()
+                .w(px(190.0))
+                .child(ui::animated_dropdown(
+                    "settings-language-dropdown-anim",
+                    menu.into_any_element(),
+                )),
+        ).with_priority(30));
     }
 
-    sections = sections.child(ui::section_card(
-        t.settings_language_section,
-        "icons/book.svg",
-        "",
-        info_row(
+    // 2. Application (Language + Animations)
+    let anim_toggle_icon = if props.animations_enabled {
+        "icons/toggle-right-filled.svg"
+    } else {
+        "icons/toggle-left.svg"
+    };
+    let anim_status_text = if props.animations_enabled {
+        t.settings_enabled
+    } else {
+        t.settings_disabled
+    };
+    let anim_value = if props.animations_following_system {
+        div()
+            .mt(px(2.0))
+            .flex()
+            .items_center()
+            .gap_2()
+            .min_w_0()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::nier_dark())
+                    .child(anim_status_text),
+            )
+            .child(badge_pill(&t.settings_animations_system_default.to_uppercase()))
+            .into_any_element()
+    } else {
+        text_value(anim_status_text)
+    };
+
+    let has_app_data = !props.app_data_path.is_empty();
+    let mut app_settings_col = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(info_row(
             "icons/book.svg",
             t.settings_language_label,
             text_value(current_lang_label),
             vec![lang_selector.into_any_element()],
-        ),
-    ));
-
-    // 3. Storage
-    let has_app_data = !props.app_data_path.is_empty();
-    let mut storage_col = div().w_full().flex().flex_col().gap_2().child(info_row(
-        "icons/folder-open.svg",
-        t.settings_app_data_path,
-        if has_app_data {
-            text_value(&props.app_data_path)
-        } else {
-            empty_value(t.settings_not_available)
-        },
-        vec![settings_action_button(
-            "settings-open-appdata",
+        ))
+        .child(info_row(
             "icons/eye-filled.svg",
-            t.settings_open,
-            !has_app_data,
-            SettingsAction::OpenAppData,
-            on_action.clone(),
-        )],
-    ));
+            t.settings_animations,
+            anim_value,
+            vec![settings_action_button(
+                "settings-animations-toggle",
+                anim_toggle_icon,
+                if props.animations_enabled {
+                    t.settings_on
+                } else {
+                    t.settings_off
+                },
+                false,
+                SettingsAction::ToggleAnimations,
+                on_action.clone(),
+            )],
+        ))
+        .child(info_row(
+            "icons/folder-open.svg",
+            t.settings_app_data_path,
+            if has_app_data {
+                text_value(&props.app_data_path)
+            } else {
+                empty_value(t.settings_not_available)
+            },
+            vec![settings_action_button(
+                "settings-open-appdata",
+                "icons/eye-filled.svg",
+                t.settings_open,
+                !has_app_data,
+                SettingsAction::OpenAppData,
+                on_action.clone(),
+            )],
+        ));
 
     if !props.is_native_win {
         let has_wine_app_data = !props.wine_app_data_path.is_empty();
-        storage_col = storage_col.child(info_row(
+        app_settings_col = app_settings_col.child(info_row(
             "icons/folder-open.svg",
             &props.wine_app_data_label,
             if has_wine_app_data {
@@ -542,11 +610,12 @@ pub fn render_settings_view(
             )],
         ));
     }
+
     sections = sections.child(ui::section_card(
-        t.settings_storage,
-        "icons/folder-open.svg",
+        t.settings_application_section,
+        "icons/app-window.svg",
         "",
-        storage_col.into_any_element(),
+        app_settings_col.into_any_element(),
     ));
 
     // 4. Game
@@ -711,7 +780,7 @@ pub fn render_settings_view(
         installed_body.into_any_element(),
     ));
 
-    // 6. App
+    // 6. App version
     let app_grid = div()
         .w_full()
         .grid()
@@ -755,8 +824,8 @@ pub fn render_settings_view(
     ));
 
     sections = sections.child(ui::section_card_with_action(
-        t.settings_app,
-        "icons/app-window.svg",
+        t.settings_app_version,
+        "icons/git-merge.svg",
         "",
         app_actions.into_any_element(),
         app_grid.into_any_element(),
@@ -965,7 +1034,6 @@ fn settings_action_button(
         .px_3()
         .flex_shrink_0()
         .rounded_full()
-        .bg(theme::nier_dark())
         .text_color(theme::nier_light())
         .text_xs()
         .font_weight(FontWeight::BOLD)
@@ -983,14 +1051,24 @@ fn settings_action_button(
         .child(label.to_string());
 
     if disabled {
-        base.opacity(0.5).cursor_default().into_any_element()
+        base.bg(theme::nier_dark())
+            .opacity(0.5)
+            .cursor_default()
+            .into_any_element()
     } else {
-        base.cursor_pointer()
-            .hover(|s| s.bg(theme::nier_dark_hover()))
+        let btn = base
+            .cursor_pointer()
             .on_click(move |_, window, cx| {
                 on_action.emit(action.clone(), window, cx);
             })
-            .into_any_element()
+            .into_any_element();
+        ui::animated_hover_surface(
+            SharedString::from(format!("settings-btn-hover-{id}")),
+            theme::nier_dark(),
+            theme::nier_dark_hover(),
+            999.0,
+            btn,
+        )
     }
 }
 
@@ -1007,7 +1085,6 @@ fn settings_compact_icon_btn(
         .h(px(28.0))
         .flex_shrink_0()
         .rounded_full()
-        .bg(theme::nier_dark())
         .flex()
         .items_center()
         .justify_center()
@@ -1019,14 +1096,24 @@ fn settings_compact_icon_btn(
         );
 
     if disabled {
-        base.opacity(0.5).cursor_default().into_any_element()
+        base.bg(theme::nier_dark())
+            .opacity(0.5)
+            .cursor_default()
+            .into_any_element()
     } else {
-        base.cursor_pointer()
-            .hover(|s| s.bg(theme::nier_dark_hover()))
+        let btn = base
+            .cursor_pointer()
             .on_click(move |_, window, cx| {
                 on_action.emit(action.clone(), window, cx);
             })
-            .into_any_element()
+            .into_any_element();
+        ui::animated_hover_surface(
+            SharedString::from(format!("settings-icon-hover-{id}")),
+            theme::nier_dark(),
+            theme::nier_dark_hover(),
+            999.0,
+            btn,
+        )
     }
 }
 

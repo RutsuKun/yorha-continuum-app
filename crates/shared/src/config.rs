@@ -37,6 +37,8 @@ pub struct AppConfig {
     pub run_all_mods: bool,
     #[serde(default = "default_instances_count")]
     pub game_instances_count: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animations_enabled: Option<bool>,
     #[serde(default)]
     pub installed: InstalledItems,
 }
@@ -62,12 +64,19 @@ impl Default for AppConfig {
             wine_path: None,
             run_all_mods: false,
             game_instances_count: 1,
+            animations_enabled: None,
             installed: InstalledItems::default(),
         }
     }
 }
 
 impl AppConfig {
+    /// Returns whether animations are effectively enabled, falling back to the
+    /// OS-level preference when the user has not explicitly overridden it.
+    pub fn effective_animations_enabled(&self, system_enabled: bool) -> bool {
+        self.animations_enabled.unwrap_or(system_enabled)
+    }
+
     pub fn normalize(&mut self, is_nexus: bool) {
         if is_nexus && self.current_tab != "mod-nao-pvp" && self.current_tab != "settings" {
             self.current_tab = "mod-nao-pvp".to_string();
@@ -105,5 +114,28 @@ impl AppConfig {
             _ => DEFAULT_LANGUAGE.to_string(),
         };
         self.game_instances_count = self.game_instances_count.clamp(1, 5);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn animations_enabled_defaults_to_system_and_persists_override() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.animations_enabled, None);
+        assert!(cfg.effective_animations_enabled(true));
+        assert!(!cfg.effective_animations_enabled(false));
+
+        cfg.animations_enabled = Some(true);
+        assert!(cfg.effective_animations_enabled(false));
+
+        cfg.animations_enabled = Some(false);
+        assert!(!cfg.effective_animations_enabled(true));
+
+        let json = serde_json::to_string(&cfg).unwrap();
+        let parsed: AppConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.animations_enabled, Some(false));
     }
 }

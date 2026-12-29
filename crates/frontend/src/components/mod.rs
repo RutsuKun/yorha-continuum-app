@@ -16,6 +16,11 @@ pub mod toast;
 pub mod top_navigation;
 pub mod troubleshooting;
 
+pub use crate::animations::{
+    animated_card_entrance, animated_color_transition, animated_color_transition_lr,
+    animated_dropdown, animated_fade_in, animated_hover_surface, animated_hover_surface_lr,
+    animated_modal_backdrop, animated_modal_card, animated_page, animated_toast_entrance,
+};
 pub use button::{nier_button, ButtonVariant};
 pub use chip::nier_chip;
 pub use clamped_text::clamped_text;

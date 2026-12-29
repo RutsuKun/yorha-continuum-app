@@ -28,6 +28,7 @@ use yc_backend::logging::{initialize_logging, log_backend};
 use yc_backend::nexus_bundle::get_nexus_bundled_manifest;
 use yc_backend::platform::{
     app_data_dir, get_environment_info, get_os_type, sync_windows_uninstall_registry_in_background,
+    system_animations_enabled,
 };
 use yc_backend::updater::{BackendUpdater, UpdaterBackendEvent};
 use yc_shared::{
@@ -183,6 +184,10 @@ impl BackendBridge {
 
     pub fn environment_info(&self) -> EnvironmentInfo {
         get_environment_info()
+    }
+
+    pub fn system_animations_enabled(&self) -> bool {
+        system_animations_enabled()
     }
 
     pub fn detect_legacy_electron_installations(&self) -> Vec<LegacyElectronInstallation> {

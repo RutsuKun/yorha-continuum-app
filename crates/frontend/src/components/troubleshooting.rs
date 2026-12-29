@@ -808,13 +808,12 @@ fn action_pill_btn(
     disabled: bool,
     action: TroubleshootingAction,
     on_action: UiCallback<TroubleshootingAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let base = div()
         .id(SharedString::from(id.to_string()))
         .h(px(28.0))
         .px_3()
         .rounded_full()
-        .bg(theme::nier_dark())
         .text_color(theme::nier_light())
         .text_xs()
         .font_weight(FontWeight::BOLD)
@@ -833,13 +832,22 @@ fn action_pill_btn(
         .child(label.to_string());
 
     if disabled {
-        base.opacity(0.5).cursor_default()
+        base.bg(theme::nier_dark())
+            .opacity(0.5)
+            .cursor_default()
+            .into_any_element()
     } else {
-        base.cursor_pointer()
-            .hover(|s| s.bg(theme::nier_dark_hover()))
-            .on_click(move |_, window, cx| {
-                on_action.emit(action.clone(), window, cx);
-            })
+        ui::animated_hover_surface(
+            SharedString::from(format!("ts-btn-bg-{id}")),
+            theme::nier_dark(),
+            theme::nier_dark_hover(),
+            999.0,
+            base.cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    on_action.emit(action.clone(), window, cx);
+                })
+                .into_any_element(),
+        )
     }
 }
 
@@ -849,7 +857,7 @@ fn select_pill_btn(
     selected: bool,
     action: TroubleshootingAction,
     on_action: UiCallback<TroubleshootingAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let (bg, fg, hover_bg): (Hsla, Hsla, Hsla) = if selected {
         (
             theme::nier_dark(),
@@ -864,30 +872,35 @@ fn select_pill_btn(
         )
     };
 
-    div()
-        .id(SharedString::from(id.to_string()))
-        .h(px(28.0))
-        .px_3()
-        .rounded_full()
-        .bg(bg)
-        .text_color(fg)
-        .border_1()
-        .border_color(if selected {
-            theme::nier_dark()
-        } else {
-            rgba(0x4e4b424d).into()
-        })
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .hover(move |s| s.bg(hover_bg))
-        .on_click(move |_, window, cx| {
-            on_action.emit(action.clone(), window, cx);
-        })
-        .child(label.to_string())
+    ui::animated_hover_surface(
+        SharedString::from(format!("ts-pill-bg-{id}")),
+        bg,
+        hover_bg,
+        999.0,
+        div()
+            .id(SharedString::from(id.to_string()))
+            .h(px(28.0))
+            .px_3()
+            .rounded_full()
+            .text_color(fg)
+            .border_1()
+            .border_color(if selected {
+                theme::nier_dark()
+            } else {
+                rgba(0x4e4b424d).into()
+            })
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_click(move |_, window, cx| {
+                on_action.emit(action.clone(), window, cx);
+            })
+            .child(label.to_string())
+            .into_any_element(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -899,12 +912,11 @@ fn folder_card_btn(
     disabled: bool,
     action: TroubleshootingAction,
     on_action: UiCallback<TroubleshootingAction>,
-) -> gpui::Stateful<gpui::Div> {
+) -> AnyElement {
     let base = div()
         .id(SharedString::from(id.to_string()))
         .w_full()
         .min_w_0()
-        .bg(theme::nier_light())
         .border_1()
         .border_color(rgba(0x4e4b4244))
         .px_3()
@@ -954,13 +966,22 @@ fn folder_card_btn(
         );
 
     if disabled {
-        base.opacity(0.5).cursor_default()
+        base.bg(theme::nier_light())
+            .opacity(0.5)
+            .cursor_default()
+            .into_any_element()
     } else {
-        base.cursor_pointer()
-            .hover(|s| s.bg(rgba(0xded9c5ff)))
-            .on_click(move |_, window, cx| {
-                on_action.emit(action.clone(), window, cx);
-            })
+        ui::animated_hover_surface(
+            SharedString::from(format!("ts-folder-bg-{id}")),
+            theme::nier_light(),
+            rgba(0xded9c5ff).into(),
+            8.0,
+            base.cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    on_action.emit(action.clone(), window, cx);
+                })
+                .into_any_element(),
+        )
     }
 }
 
