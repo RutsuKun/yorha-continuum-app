@@ -1,3 +1,14 @@
+## 3.4.0 (29.12.2026)
+
+### Neue Funktionen
+
+- Flüssige UI-Animationen für Seitenübergänge, Karten, Modals, Dropdown-Menüs, Benachrichtigungen und Hover-Effekte hinzugefügt
+- Automatische Erkennung der Animations- und Bewegungseinstellungen des Betriebssystems sowie einen manuellen Schalter in den **Einstellungen** hinzugefügt
+
+### Fehlerbehebungen
+
+- **Nur Windows:** Unscharfe Schriftdarstellung durch das Upgrade auf GPUI 0.3.0 mit nativem Windows-ClearType-Subpixel-Rendering behoben
+
 ## 3.3.0 (29.12.2026)
 
 ### Neue Funktionen

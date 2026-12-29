@@ -1,3 +1,14 @@
+## 3.4.0 (29.12.2026)
+
+### Nowe funkcje
+
+- Dodano płynne animacje interfejsu dla przejść między stronami, kart, okien modalnych, menu rozwijanych, powiadomień oraz stanów najechania
+- Dodano automatyczne wykrywanie systemowych ustawień animacji/ruchu wraz z ręcznym przełącznikiem w zakładce **Ustawienia**
+
+### Poprawki błędów
+
+- **Tylko Windows:** Naprawiono niewyraźne renderowanie czcionek poprzez aktualizację do GPUI 0.3.0 z natywnym podpikselowym wygładzaniem ClearType
+
 ## 3.3.0 (29.12.2026)
 
 ### Nowe funkcje

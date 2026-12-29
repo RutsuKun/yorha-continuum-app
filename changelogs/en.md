@@ -1,3 +1,14 @@
+## 3.4.0 (29.12.2026)
+
+### Features
+
+- Added smooth UI animations for page transitions, cards, modals, dropdowns, toast notifications, and hover surfaces
+- Added automatic detection of operating system animation/motion preferences, along with a manual toggle in **Settings**
+
+### Bug Fixes
+
+- **Windows only:** Fixed blurry font rendering by upgrading to GPUI 0.3.0 with native Windows ClearType subpixel text rendering
+
 ## 3.3.0 (29.12.2026)
 
 ### Features
