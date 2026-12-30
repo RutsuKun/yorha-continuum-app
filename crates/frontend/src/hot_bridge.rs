@@ -2081,7 +2081,38 @@ mod tests {
                 "components::top_navigation",
                 include_str!("components/top_navigation.rs"),
             ),
-            ("components::modal", include_str!("components/modal.rs")),
+            (
+                "components::modals::base",
+                include_str!("components/modals/base.rs"),
+            ),
+            (
+                "components::modals::initialization",
+                include_str!("components/modals/initialization.rs"),
+            ),
+            (
+                "components::modals::wine_select",
+                include_str!("components/modals/wine_select.rs"),
+            ),
+            (
+                "components::modals::legacy_electron",
+                include_str!("components/modals/legacy_electron.rs"),
+            ),
+            (
+                "components::modals::profile",
+                include_str!("components/modals/profile.rs"),
+            ),
+            (
+                "components::modals::info",
+                include_str!("components/modals/info.rs"),
+            ),
+            (
+                "components::modals::changelog",
+                include_str!("components/modals/changelog.rs"),
+            ),
+            (
+                "components::modals::update",
+                include_str!("components/modals/update.rs"),
+            ),
             ("components::mod_view", include_str!("components/mod_view.rs")),
             ("components::pvp", include_str!("components/pvp.rs")),
             (
@@ -2100,7 +2131,27 @@ mod tests {
             ("components::settings", "render_settings_view"),
             ("components::troubleshooting", "render_troubleshooting_view"),
             ("components::top_navigation", "render_top_navigation_view"),
-            ("components::modal", "render_modals_view"),
+            ("components::modals::base", "render_modal_base_view"),
+            ("components::modals::base", "render_large_modal_base_view"),
+            (
+                "components::modals::initialization",
+                "render_initialization_body_view",
+            ),
+            (
+                "components::modals::wine_select",
+                "render_wine_select_body_view",
+            ),
+            (
+                "components::modals::legacy_electron",
+                "render_legacy_electron_body_view",
+            ),
+            ("components::modals::profile", "render_profile_body_view"),
+            ("components::modals::info", "render_info_body_view"),
+            (
+                "components::modals::changelog",
+                "render_changelog_body_view",
+            ),
+            ("components::modals::update", "render_update_body_view"),
             ("components::mod_view", "render_mod_view_inner"),
             ("components::mod_view", "render_videos_tab_view"),
             ("components::pvp", "render_pvp_leaderboard_view"),

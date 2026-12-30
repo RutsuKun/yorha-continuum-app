@@ -5,7 +5,7 @@ pub mod clamped_text;
 pub mod library;
 pub mod markdown;
 pub mod mod_view;
-pub mod modal;
+pub mod modals;
 pub mod pvp;
 pub mod role_badges;
 pub mod scrollbar;
