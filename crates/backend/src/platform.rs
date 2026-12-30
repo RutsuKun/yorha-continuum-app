@@ -64,34 +64,6 @@ pub fn get_linux_package_type() -> LinuxPackageType {
     LinuxPackageType::Native
 }
 
-/// Synchronizes macOS per-app `AppleLanguages` in `NSUserDefaults` (`<CFBundleIdentifier>.plist`)
-/// so native macOS frameworks like Sparkle 2 follow the user's selected app language (takes effect
-/// on next app launch). Does not modify system-wide language or any other app.
-#[cfg(target_os = "macos")]
-pub fn sync_macos_app_language(language_pref: &str) {
-    let app_id = current_release_profile().app_id.clone();
-    if app_id.trim().is_empty() {
-        return;
-    }
-    let trimmed = language_pref.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("system") {
-        let _ = std::process::Command::new("defaults")
-            .args(["delete", &app_id, "AppleLanguages"])
-            .status();
-    } else {
-        let apple_lang = match trimmed {
-            "zh-CN" => "zh-Hans",
-            other => other,
-        };
-        let _ = std::process::Command::new("defaults")
-            .args(["write", &app_id, "AppleLanguages", "-array", apple_lang])
-            .status();
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn sync_macos_app_language(_language_pref: &str) {}
-
 /// Detects whether OS-level UI animations are enabled.
 ///
 /// - **Windows**: Queries `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)` (tied to

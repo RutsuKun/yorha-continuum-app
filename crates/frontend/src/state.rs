@@ -408,11 +408,6 @@ impl AppState {
                         state.config = init.config;
                         crate::i18n::set_preference(&state.config.language);
                         crate::animations::set_preference(state.config.animations_enabled);
-                        let sync_bridge = state.bridge.clone();
-                        let sync_lang = state.config.language.clone();
-                        state.bridge.spawn(async move {
-                            sync_bridge.sync_macos_app_language(&sync_lang);
-                        });
                         state.config_loaded = true;
                         state.wine_candidates = init.wine_candidates;
                         state.refresh_wine_info();
@@ -849,11 +844,6 @@ impl AppState {
         crate::i18n::set_preference(&self.config.language);
         self.changelog_markdown = None;
         self.changelog_error = None;
-        let sync_bridge = self.bridge.clone();
-        let sync_lang = self.config.language.clone();
-        self.bridge.spawn(async move {
-            sync_bridge.sync_macos_app_language(&sync_lang);
-        });
         self.refresh_localized_update_notes(cx);
         self.show_language_menu = false;
         self.save_config();

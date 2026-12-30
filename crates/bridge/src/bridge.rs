@@ -554,10 +554,6 @@ impl BackendBridge {
             .await
     }
 
-    pub fn sync_macos_app_language(&self, language_pref: &str) {
-        yc_backend::platform::sync_macos_app_language(language_pref);
-    }
-
     // ─── Auth & GraphQL Ranked API ──────────────────────────────────────────
 
     pub fn current_access_token(&self) -> Option<String> {
