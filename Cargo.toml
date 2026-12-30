@@ -21,7 +21,7 @@ yc-bridge = { path = "crates/bridge" }
 
 # GPUI & Updater
 gpui = "0.3.0"
-gpui_platform = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 hot-ui = "0.2"
 raw-window-handle = "0.6"
 gpui-updater = "0.5"
