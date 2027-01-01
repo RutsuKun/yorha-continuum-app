@@ -31,6 +31,9 @@ pub struct LinuxPackageUpdaterDriver {
     events: Option<DriverEvents>,
     available: Arc<Mutex<Option<Release>>>,
     cancel: Arc<Mutex<Option<CancelToken>>>,
+    /// Captured before `apt-get`/`dnf` replaces the binary on disk; afterwards
+    /// `/proc/self/exe` (`std::env::current_exe()`) has ` (deleted)` appended.
+    exe_path: Option<PathBuf>,
 }
 
 impl LinuxPackageUpdaterDriver {
@@ -50,6 +53,7 @@ impl LinuxPackageUpdaterDriver {
             events: None,
             available: Arc::new(Mutex::new(None)),
             cancel: Arc::new(Mutex::new(None)),
+            exe_path: std::env::current_exe().ok(),
         }
     }
 }
@@ -196,13 +200,34 @@ impl UpdateDriver for LinuxPackageUpdaterDriver {
     }
 
     fn relaunch(&mut self) {
-        if let Ok(exe) = std::env::current_exe() {
-            // Spawn the newly installed binary detached after a brief delay so
-            // this process can release its single-instance lock cleanly.
+        let exe = self
+            .exe_path
+            .clone()
+            .or_else(|| std::env::current_exe().ok())
+            .map(|p| {
+                let s = p.to_string_lossy();
+                PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s))
+            });
+
+        if let Some(exe) = exe {
+            // Wait for this process to exit (releasing its single-instance lock)
+            // and launch the newly installed binary in a new session so it
+            // survives our exit cleanly.
+            let pid = std::process::id();
             let escaped = exe.to_string_lossy().replace('\'', "'\\''");
-            let script = format!("sleep 0.4; exec '{escaped}'");
-            let _ = Command::new("sh")
-                .args(["-c", &script])
+            let script = format!(
+                "while kill -0 {pid} 2>/dev/null; do sleep 0.1; done; exec '{escaped}'"
+            );
+            let mut cmd = if command_exists("setsid") {
+                let mut c = Command::new("setsid");
+                c.args(["-f", "sh", "-c", &script]);
+                c
+            } else {
+                let mut c = Command::new("sh");
+                c.args(["-c", &script]);
+                c
+            };
+            let _ = cmd
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
