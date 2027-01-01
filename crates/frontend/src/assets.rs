@@ -446,6 +446,23 @@ pub fn blurred_default_bg() -> Option<Arc<RenderImage>> {
     BLURRED_DEFAULT_BG.clone()
 }
 
+/// Returns the Linux Wayland/desktop application ID for the current runtime.
+/// Inside Flatpak (`FLATPAK_ID` set), uses the reverse-DNS `flatpak_id` required
+/// by Flathub; everywhere else uses the dot-free `artifact_prefix` so freedesktop
+/// desktops and WSLg's Weston match `<id>.desktop` 1:1.
+pub fn linux_desktop_id() -> String {
+    let profile = yc_shared::current_release_profile();
+    if let Ok(flatpak_id) = std::env::var("FLATPAK_ID") {
+        if !flatpak_id.trim().is_empty() {
+            return profile
+                .flatpak_id
+                .clone()
+                .unwrap_or_else(|| flatpak_id.trim().to_string());
+        }
+    }
+    profile.artifact_prefix.clone()
+}
+
 /// Ensures a per-user `.desktop` entry and PNG icon exist on Linux when no
 /// system-wide `.desktop` file is installed (e.g. `cargo run`, `.tar.gz`,
 /// `.AppImage`), so Wayland/WSLg/GNOME/KDE compositors can resolve the window
@@ -458,8 +475,14 @@ pub fn ensure_linux_desktop_icon() {
         const LINUX_APP_ICON_PNG: &[u8] =
             include_bytes!(concat!(env!("OUT_DIR"), "/linux_app_icon.png"));
 
+        // Inside Flatpak, the host desktop file is managed by Flatpak itself.
+        if std::env::var_os("FLATPAK_ID").is_some() {
+            return;
+        }
+
         let profile = yc_shared::current_release_profile();
-        let desktop_file_name = format!("{}.desktop", profile.app_id);
+        let desktop_id = linux_desktop_id();
+        let desktop_file_name = format!("{desktop_id}.desktop");
 
         // If a system package (.deb/.rpm) already provides the .desktop entry,
         // don't shadow it in ~/.local/share/applications.
@@ -487,7 +510,7 @@ pub fn ensure_linux_desktop_icon() {
             .join("hicolor")
             .join("256x256")
             .join("apps");
-        let icon_path = icon_dir.join(format!("{}.png", profile.app_id));
+        let icon_path = icon_dir.join(format!("{desktop_id}.png"));
         if std::fs::create_dir_all(&icon_dir).is_ok() {
             let needs_write = std::fs::read(&icon_path)
                 .map(|existing| existing != LINUX_APP_ICON_PNG)
@@ -517,13 +540,13 @@ pub fn ensure_linux_desktop_icon() {
                  Icon={icon}\n\
                  Categories=Game;\n\
                  Terminal=false\n\
-                 StartupWMClass={app_id}\n\
+                 StartupWMClass={desktop_id}\n\
                  {no_display}",
                 product_name = profile.product_name,
                 app_name = profile.app_name,
                 exe = exe,
                 icon = icon_path.display(),
-                app_id = profile.app_id,
+                desktop_id = desktop_id,
                 no_display = no_display,
             );
             let _ = std::fs::write(apps_dir.join(&desktop_file_name), desktop_contents);

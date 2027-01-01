@@ -1,5 +1,6 @@
 use crate::assets::{
-    apply_window_icon, blurred_default_bg, ensure_linux_desktop_icon, restore_and_focus_window,
+    apply_window_icon, blurred_default_bg, ensure_linux_desktop_icon, linux_desktop_id,
+    restore_and_focus_window,
 };
 use crate::components::browse::render_browse;
 use crate::components::library::render_library;
@@ -292,7 +293,7 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             focus: true,
             show: true,
             is_resizable: false,
-            app_id: Some(profile.app_id.to_string()),
+            app_id: Some(linux_desktop_id()),
             titlebar: Some(TitlebarOptions {
                 title: Some(profile.app_name.into()),
                 appears_transparent: true,

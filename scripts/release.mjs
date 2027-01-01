@@ -2013,15 +2013,16 @@ async function buildLinux({
       skipBuild,
     });
 
+    const desktopId = profile.artifactPrefix;
     const desktopEntry = `[Desktop Entry]
 Type=Application
 Name=${profile.productName}
 Comment=${profile.appName}
 Exec=${unixBinName} %U
-Icon=${profile.appId}
+Icon=${desktopId}
 Categories=Game;
 Terminal=false
-StartupWMClass=${profile.appId}
+StartupWMClass=${desktopId}
 `;
 
     // 1. Portable .tar.gz archive (always produced)
@@ -2034,9 +2035,9 @@ StartupWMClass=${profile.appId}
       await fsp.mkdir(bundleDir, { recursive: true });
       await fsp.copyFile(binSrc, path.join(bundleDir, unixBinName));
       await fsp.chmod(path.join(bundleDir, unixBinName), 0o755);
-      await fsp.writeFile(path.join(bundleDir, `${profile.appId}.desktop`), desktopEntry, "utf8");
+      await fsp.writeFile(path.join(bundleDir, `${desktopId}.desktop`), desktopEntry, "utf8");
       if (iconPng) {
-        await fsp.copyFile(iconPng, path.join(bundleDir, `${profile.appId}.png`));
+        await fsp.copyFile(iconPng, path.join(bundleDir, `${desktopId}.png`));
       }
       if (isNexus) {
         await fsp.mkdir(path.join(bundleDir, "resources"), { recursive: true });
@@ -2078,12 +2079,12 @@ StartupWMClass=${profile.appId}
         await fsp.copyFile(binSrc, path.join(debBinDir, unixBinName));
         await fsp.chmod(path.join(debBinDir, unixBinName), 0o755);
         await fsp.writeFile(
-          path.join(debAppsDir, `${profile.appId}.desktop`),
+          path.join(debAppsDir, `${desktopId}.desktop`),
           desktopEntry,
           "utf8",
         );
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(debIconsDir, `${profile.appId}.png`));
+          await fsp.copyFile(iconPng, path.join(debIconsDir, `${desktopId}.png`));
         }
         if (isNexus) {
           await fsp.cp(
@@ -2119,9 +2120,9 @@ Description: ${profile.appName}
           "utf8",
         );
         await fsp.chmod(path.join(appDir, "AppRun"), 0o755);
-        await fsp.writeFile(path.join(appDir, `${profile.appId}.desktop`), desktopEntry, "utf8");
+        await fsp.writeFile(path.join(appDir, `${desktopId}.desktop`), desktopEntry, "utf8");
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(appDir, `${profile.appId}.png`));
+          await fsp.copyFile(iconPng, path.join(appDir, `${desktopId}.png`));
           await fsp.copyFile(iconPng, path.join(appDir, ".DirIcon"));
         }
         if (isNexus) {
@@ -2156,27 +2157,27 @@ Description: ${profile.appName}
         const rpmSrcDir = path.join(rpmTopDir, "SOURCES");
         await fsp.copyFile(binSrc, path.join(rpmSrcDir, unixBinName));
         await fsp.writeFile(
-          path.join(rpmSrcDir, `${profile.appId}.desktop`),
+          path.join(rpmSrcDir, `${desktopId}.desktop`),
           desktopEntry,
           "utf8",
         );
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(rpmSrcDir, `${profile.appId}.png`));
+          await fsp.copyFile(iconPng, path.join(rpmSrcDir, `${desktopId}.png`));
         }
 
         const installLines = [
           `install -Dm755 "%{_sourcedir}/${unixBinName}" "%{buildroot}/usr/bin/${unixBinName}"`,
-          `install -Dm644 "%{_sourcedir}/${profile.appId}.desktop" "%{buildroot}/usr/share/applications/${profile.appId}.desktop"`,
+          `install -Dm644 "%{_sourcedir}/${desktopId}.desktop" "%{buildroot}/usr/share/applications/${desktopId}.desktop"`,
         ];
         const filesLines = [
           `/usr/bin/${unixBinName}`,
-          `/usr/share/applications/${profile.appId}.desktop`,
+          `/usr/share/applications/${desktopId}.desktop`,
         ];
         if (iconPng) {
           installLines.push(
-            `install -Dm644 "%{_sourcedir}/${profile.appId}.png" "%{buildroot}/usr/share/icons/hicolor/512x512/apps/${profile.appId}.png"`,
+            `install -Dm644 "%{_sourcedir}/${desktopId}.png" "%{buildroot}/usr/share/icons/hicolor/512x512/apps/${desktopId}.png"`,
           );
-          filesLines.push(`/usr/share/icons/hicolor/512x512/apps/${profile.appId}.png`);
+          filesLines.push(`/usr/share/icons/hicolor/512x512/apps/${desktopId}.png`);
         }
         if (isNexus) {
           installLines.push(
@@ -2249,18 +2250,18 @@ Type=Application
 Name=${profile.productName}
 Comment=${profile.appName}
 Exec=${unixBinName} %U
-Icon=\${SNAP}/meta/gui/${profile.appId}.png
+Icon=\${SNAP}/meta/gui/${desktopId}.png
 Categories=Game;
 Terminal=false
-StartupWMClass=${profile.appId}
+StartupWMClass=${desktopId}
 `;
         await fsp.writeFile(
-          path.join(snapGuiDir, `${profile.appId}.desktop`),
+          path.join(snapGuiDir, `${desktopId}.desktop`),
           snapDesktopEntry,
           "utf8",
         );
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(snapGuiDir, `${profile.appId}.png`));
+          await fsp.copyFile(iconPng, path.join(snapGuiDir, `${desktopId}.png`));
         }
         if (isNexus) {
           await fsp.cp(nexusModsDir, path.join(snapRoot, "usr", "share", "nexus-mods"), {
@@ -2280,7 +2281,7 @@ architectures:
 apps:
   ${unixBinName}:
     command: bin/${unixBinName}
-    desktop: meta/gui/${profile.appId}.desktop
+    desktop: meta/gui/${desktopId}.desktop
     plugs:
       - network
       - home
