@@ -24,10 +24,27 @@ pub fn app_data_root() -> PathBuf {
     }
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
-        dirs::data_dir()
-            .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
-            .unwrap_or_else(|| PathBuf::from("."))
+        resolve_linux_app_data_root(
+            std::env::var_os("XDG_DATA_HOME"),
+            dirs::data_dir(),
+            dirs::home_dir(),
+        )
     }
+}
+
+#[cfg(any(test, all(not(target_os = "windows"), not(target_os = "macos"))))]
+fn resolve_linux_app_data_root(
+    xdg_data_home: Option<std::ffi::OsString>,
+    dirs_data_dir: Option<PathBuf>,
+    home_dir: Option<PathBuf>,
+) -> PathBuf {
+    xdg_data_home
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or(dirs_data_dir)
+        .or_else(|| home_dir.map(|h| h.join(".local").join("share")))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 pub fn app_data_dir() -> PathBuf {
@@ -587,5 +604,43 @@ mod tests {
             Some(true)
         );
         assert_eq!(parse_gtk_animations_enabled("[Settings]\n"), None);
+    }
+
+    #[test]
+    fn resolves_linux_app_data_root_with_xdg_data_home() {
+        use std::ffi::OsString;
+
+        assert_eq!(
+            resolve_linux_app_data_root(
+                Some(OsString::from("/custom/xdg/data")),
+                Some(PathBuf::from("/fallback/data")),
+                Some(PathBuf::from("/home/user")),
+            ),
+            PathBuf::from("/custom/xdg/data")
+        );
+
+        // Empty or relative XDG_DATA_HOME is ignored per XDG Base Directory Spec
+        assert_eq!(
+            resolve_linux_app_data_root(
+                Some(OsString::from("")),
+                Some(PathBuf::from("/fallback/data")),
+                Some(PathBuf::from("/home/user")),
+            ),
+            PathBuf::from("/fallback/data")
+        );
+        assert_eq!(
+            resolve_linux_app_data_root(
+                Some(OsString::from("relative/path")),
+                None,
+                Some(PathBuf::from("/home/user")),
+            ),
+            PathBuf::from("/home/user/.local/share")
+        );
+
+        // Falls back to ~/.local/share when XDG_DATA_HOME and dirs::data_dir are absent
+        assert_eq!(
+            resolve_linux_app_data_root(None, None, Some(PathBuf::from("/home/user"))),
+            PathBuf::from("/home/user/.local/share")
+        );
     }
 }
