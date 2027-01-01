@@ -42,6 +42,7 @@ pub enum TopNavAction {
     Hover(String, bool),
     MinimizeWindow,
     CloseWindow,
+    StartWindowMove,
     StartAuthSignIn,
     StartAuthSignInDiscord,
     StartAuthSignOut,
@@ -204,6 +205,10 @@ pub fn render_top_navigation(
                 true,
                 cx,
             );
+        }
+        TopNavAction::StartWindowMove => {
+            #[cfg(target_os = "linux")]
+            window.start_window_move();
         }
         TopNavAction::StartAuthSignIn => {
             se.update(cx, |s, cx| {
@@ -497,6 +502,9 @@ pub fn render_top_navigation_view(
         }
     }
 
+    let cb_drag_icon = on_action.clone();
+    let cb_drag_spacer = on_action.clone();
+
     div()
         .w_full()
         .h(px(theme::TOP_NAV_HEIGHT))
@@ -523,6 +531,9 @@ pub fn render_top_navigation_view(
                 .justify_center()
                 .flex_shrink_0()
                 .window_control_area(WindowControlArea::Drag)
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cb_drag_icon.emit(TopNavAction::StartWindowMove, window, cx);
+                })
                 .child(
                     svg()
                         .path("app-icon.svg")
@@ -536,7 +547,10 @@ pub fn render_top_navigation_view(
             div()
                 .flex_1()
                 .h_full()
-                .window_control_area(WindowControlArea::Drag),
+                .window_control_area(WindowControlArea::Drag)
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cb_drag_spacer.emit(TopNavAction::StartWindowMove, window, cx);
+                }),
         )
         .child(right_controls)
         .into_any_element()
