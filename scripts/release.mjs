@@ -2504,6 +2504,15 @@ if [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
   fi
 fi
 
+# Clear host-specific Vulkan ICD overrides (e.g. /opt/wsl-mesa/...) that do not
+# exist inside the snap sandbox so gpu-2404-provider-wrapper can register Mesa ICDs.
+if [ -n "$VK_ICD_FILENAMES" ] && [ ! -e "$VK_ICD_FILENAMES" ]; then
+  unset VK_ICD_FILENAMES
+fi
+if [ -n "$VK_DRIVER_FILES" ] && [ ! -e "$VK_DRIVER_FILES" ]; then
+  unset VK_DRIVER_FILES
+fi
+
 # Use Canonical's mesa-2404 provider wrapper when the gpu-2404 content plug is
 # connected so Vulkan ICD paths, EGL, and Mesa drivers resolve inside the snap.
 if [ -x "$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper" ]; then
