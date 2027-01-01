@@ -2054,7 +2054,7 @@ async function buildLinux({
   changelog,
 }) {
   const isNexus = profile.distribution === "nexus";
-  const unixBinName = isNexus ? "yorha-network" : "yorha-continuum";
+  const unixBinName = isNexus ? "yorha-network" : profile.artifactPrefix;
   const nexusModsDir = isNexus ? await prepareNexusMods() : null;
   const iconPng = resolveExistingPath(
     path.join("build", profile.iconDirectory, "png", "512x512.png"),
