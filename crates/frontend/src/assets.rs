@@ -484,15 +484,6 @@ pub fn ensure_linux_desktop_icon() {
         let desktop_id = linux_desktop_id();
         let desktop_file_name = format!("{desktop_id}.desktop");
 
-        // If a system package (.deb/.rpm) already provides the .desktop entry,
-        // don't shadow it in ~/.local/share/applications.
-        if PathBuf::from("/usr/share/applications")
-            .join(&desktop_file_name)
-            .exists()
-        {
-            return;
-        }
-
         let data_home = std::env::var_os("XDG_DATA_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
@@ -504,6 +495,21 @@ pub fn ensure_linux_desktop_icon() {
         let Some(data_home) = data_home else {
             return;
         };
+
+        let user_desktop_path = data_home.join("applications").join(&desktop_file_name);
+
+        // If a system package (.deb/.rpm) already provides the .desktop entry,
+        // remove any stale per-user override (e.g. from an earlier AppImage run)
+        // so it cannot shadow `/usr/share/applications/<id>.desktop` in GNOME/KDE.
+        if PathBuf::from("/usr/share/applications")
+            .join(&desktop_file_name)
+            .exists()
+        {
+            if user_desktop_path.exists() {
+                let _ = std::fs::remove_file(&user_desktop_path);
+            }
+            return;
+        }
 
         let icon_dir = data_home
             .join("icons")
@@ -522,10 +528,19 @@ pub fn ensure_linux_desktop_icon() {
 
         let apps_dir = data_home.join("applications");
         if std::fs::create_dir_all(&apps_dir).is_ok() {
-            let exe = std::env::current_exe()
-                .ok()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "yorha-continuum".to_string());
+            // Inside an AppImage, `current_exe()` points to the ephemeral FUSE
+            // mount `/tmp/.mount_.../usr/bin/...` which vanishes on exit. Use
+            // `APPIMAGE` (the actual `.AppImage` file path) instead.
+            let exe = std::env::var_os("APPIMAGE")
+                .filter(|v| !v.is_empty())
+                .map(|v| PathBuf::from(v).to_string_lossy().into_owned())
+                .or_else(|| {
+                    std::env::current_exe()
+                        .ok()
+                        .map(|p| p.to_string_lossy().into_owned())
+                })
+                .unwrap_or_else(|| desktop_id.clone());
+            let escaped_exe = exe.replace('\\', "\\\\").replace('"', "\\\"");
             let no_display = if cfg!(debug_assertions) {
                 "NoDisplay=true\n"
             } else {
@@ -544,12 +559,12 @@ pub fn ensure_linux_desktop_icon() {
                  {no_display}",
                 product_name = profile.product_name,
                 app_name = profile.app_name,
-                exe = exe,
+                exe = escaped_exe,
                 icon = icon_path.display(),
                 desktop_id = desktop_id,
                 no_display = no_display,
             );
-            let _ = std::fs::write(apps_dir.join(&desktop_file_name), desktop_contents);
+            let _ = std::fs::write(&user_desktop_path, desktop_contents);
         }
     }
 }

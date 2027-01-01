@@ -2276,7 +2276,9 @@ StartupWMClass=${desktopId}
           "utf8",
         );
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(debIconsDir, `${desktopId}.png`));
+          const debIconDest = path.join(debIconsDir, `${desktopId}.png`);
+          await fsp.copyFile(iconPng, debIconDest);
+          await fsp.chmod(debIconDest, 0o644);
         }
         if (isNexus) {
           await fsp.cp(
@@ -2321,8 +2323,25 @@ Description: ${profile.appName}
         await fsp.chmod(path.join(appDir, "AppRun"), 0o755);
         await fsp.writeFile(path.join(appDir, `${desktopId}.desktop`), desktopEntry, "utf8");
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(appDir, `${desktopId}.png`));
-          await fsp.copyFile(iconPng, path.join(appDir, ".DirIcon"));
+          const appDirHicolorDir = path.join(
+            appDir,
+            "usr",
+            "share",
+            "icons",
+            "hicolor",
+            "512x512",
+            "apps",
+          );
+          await fsp.mkdir(appDirHicolorDir, { recursive: true });
+          const appDirIcon = path.join(appDir, `${desktopId}.png`);
+          const appDirDirIcon = path.join(appDir, ".DirIcon");
+          const appDirHicolorIcon = path.join(appDirHicolorDir, `${desktopId}.png`);
+          await fsp.copyFile(iconPng, appDirIcon);
+          await fsp.copyFile(iconPng, appDirDirIcon);
+          await fsp.copyFile(iconPng, appDirHicolorIcon);
+          await fsp.chmod(appDirIcon, 0o644);
+          await fsp.chmod(appDirDirIcon, 0o644);
+          await fsp.chmod(appDirHicolorIcon, 0o644);
         }
         if (isNexus) {
           await fsp.cp(nexusModsDir, path.join(appDir, "usr", "share", "nexus-mods"), {
