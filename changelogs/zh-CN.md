@@ -5,6 +5,7 @@
 - **仅限 Linux：** 新增 `.rpm` 和 `.snap` 安装包格式，与 `.AppImage`、`.deb` 和 `.tar.gz` 并列提供
 - **仅限 Linux：** 新增对 `XDG_DATA_HOME` 环境变量的支持，用于存放应用数据
 - **仅限 Linux：** 设置 Wayland 应用 ID 并自动注册桌面图标，以正确集成到任务栏与应用启动器
+- **仅限 Linux：** 为 `.deb` 和 `.rpm` 安装包新增应用内自动更新功能，通过 `pkexec` 安装（不可用时自动回退至系统软件中心），并在更新完成后自动重启应用
 
 ### 性能优化
 
@@ -15,6 +16,8 @@
 - **仅限 Linux：** 通过客户端窗口装饰隐藏重复的原生标题栏，并支持从顶部导航栏拖动窗口
 - **仅限 Linux：** 在 `.AppImage` 和 `.snap` 包中内置所需的运行时共享库（如 `libxkbcommon-x11`），并在 `.deb` 和 `.rpm` 包中声明运行时依赖
 - **仅限 Linux：** 防止 `.AppImage` 和 `.deb` 的 `.desktop` 条目在桌面菜单中互相覆盖，并修复图标文件权限
+- **仅限 Linux：** 修复 `.AppImage` 自动更新时错误下载 `.tar.gz` 而不是 `.AppImage` 的问题，并修复 `.tar.gz` 压缩包中的文件权限
+- **仅限 Linux：** 修复 `.snap` 在 `core24` 上的运行兼容性，接入 `mesa-2404` GPU/Vulkan 支持、内置 `libvulkan.so.1`、桥接 Wayland 套接字并清理沙盒内不可达的宿主机 Vulkan ICD 路径
 - **Linux/macOS：** 当系统密钥环不可用时，自动回退至加密的 `auth-session.enc` 文件保存登录会话
 
 ## 3.5.0 (01.01.2027)

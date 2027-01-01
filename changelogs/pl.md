@@ -5,6 +5,7 @@
 - **Tylko Linux:** Dodano formaty pakietów `.rpm` i `.snap` obok `.AppImage`, `.deb` oraz `.tar.gz`
 - **Tylko Linux:** Dodano obsługę zmiennej `XDG_DATA_HOME` dla katalogu danych aplikacji
 - **Tylko Linux:** Dodano ustawianie identyfikatora aplikacji Wayland oraz automatyczną rejestrację ikony pulpitu dla poprawnej integracji z paskiem zadań i menu aplikacji
+- **Tylko Linux:** Dodano automatyczną aktualizację w aplikacji dla pakietów `.deb` i `.rpm` przez `pkexec` (z automatycznym fallbackiem do systemowego instalatora) oraz automatycznym ponownym uruchomieniem po aktualizacji
 
 ### Ulepszenia wydajności
 
@@ -15,6 +16,8 @@
 - **Tylko Linux:** Ukryto zdublowany natywny pasek tytułu okna dzięki dekoracjom po stronie klienta oraz umożliwiono przeciąganie okna za górny pasek nawigacji
 - **Tylko Linux:** Dołączono wymagane biblioteki współdzielone (m.in. `libxkbcommon-x11`) do pakietów `.AppImage` i `.snap` oraz zadeklarowano zależności uruchomieniowe w pakietach `.deb` i `.rpm`
 - **Tylko Linux:** Zapobieżono wzajemnemu przysłanianiu się wpisów `.desktop` z `.AppImage` i `.deb` w menu systemu oraz poprawiono uprawnienia ikon
+- **Tylko Linux:** Naprawiono auto-aktualizację `.AppImage`, aby pobierała artefakt `.AppImage` zamiast `.tar.gz`, oraz poprawiono uprawnienia plików w archiwach `.tar.gz`
+- **Tylko Linux:** Naprawiono uruchamianie pakietów `.snap` na `core24` poprzez obsługę GPU/Vulkan (`mesa-2404`), dołączenie `libvulkan.so.1`, podpięcie socketu Wayland i czyszczenie nieosiągalnych ścieżek ICD Vulkana z hosta
 - **Linux/macOS:** Dodano automatyczny fallback do zaszyfrowanego pliku `auth-session.enc`, gdy systemowy pęk kluczy jest niedostępny
 
 ## 3.5.0 (01.01.2027)

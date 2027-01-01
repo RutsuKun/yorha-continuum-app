@@ -5,6 +5,7 @@
 - **Nur Linux:** Paketformate `.rpm` und `.snap` zusätzlich zu `.AppImage`, `.deb` und `.tar.gz` hinzugefügt
 - **Nur Linux:** Unterstützung für `XDG_DATA_HOME` zum Speichern der Anwendungsdaten hinzugefügt
 - **Nur Linux:** Wayland-Anwendungs-ID und automatische Desktop-Icon-Registrierung für eine korrekte Integration in Taskleiste und Anwendungsmenü eingerichtet
+- **Nur Linux:** In-App-Updater für `.deb`- und `.rpm`-Pakete über `pkexec` (mit automatischem Fallback auf das System-Software-Center) und automatischem Neustart nach dem Update hinzugefügt
 
 ### Leistungsverbesserungen
 
@@ -15,6 +16,8 @@
 - **Nur Linux:** Doppelte native Fenstertitelleiste über Client-Side Decorations ausgeblendet und das Ziehen des Fensters über die obere Navigationsleiste ermöglicht
 - **Nur Linux:** Benötigte Laufzeitbibliotheken (wie `libxkbcommon-x11`) in `.AppImage`- und `.snap`-Pakete eingebunden sowie Laufzeitabhängigkeiten in `.deb`- und `.rpm`-Paketen deklariert
 - **Nur Linux:** Verhindert, dass sich `.desktop`-Einträge von `.AppImage` und `.deb` in Desktop-Menüs gegenseitig überlagern, und Icon-Berechtigungen korrigiert
+- **Nur Linux:** Selbst-Updates für `.AppImage` korrigiert, sodass das `.AppImage`-Artefakt statt `.tar.gz` heruntergeladen wird, sowie Dateiberechtigungen in `.tar.gz`-Archiven behoben
+- **Nur Linux:** Laufzeitkompatibilität von `.snap`-Paketen auf `core24` durch `mesa-2404`-GPU/Vulkan-Unterstützung, mitgeliefertes `libvulkan.so.1`, Wayland-Socket-Verknüpfung und Bereinigung nicht erreichbarer Host-Vulkan-ICD-Pfade behoben
 - **Linux/macOS:** Automatischen Fallback auf eine verschlüsselte `auth-session.enc`-Datei hinzugefügt, wenn der Schlüsselbund des Betriebssystems nicht verfügbar ist
 
 ## 3.5.0 (01.01.2027)
