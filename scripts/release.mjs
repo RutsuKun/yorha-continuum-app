@@ -2122,6 +2122,7 @@ Description: ${profile.appName}
         await fsp.writeFile(path.join(appDir, `${profile.appId}.desktop`), desktopEntry, "utf8");
         if (iconPng) {
           await fsp.copyFile(iconPng, path.join(appDir, `${profile.appId}.png`));
+          await fsp.copyFile(iconPng, path.join(appDir, ".DirIcon"));
         }
         if (isNexus) {
           await fsp.cp(nexusModsDir, path.join(appDir, "usr", "share", "nexus-mods"), {
@@ -2135,9 +2136,182 @@ Description: ${profile.appName}
           env: {
             ...process.env,
             ARCH: arch === "arm64" ? "aarch64" : "x86_64",
+            // Allows appimagetool itself to run in WSL2/containers without FUSE.
+            APPIMAGE_EXTRACT_AND_RUN: "1",
           },
         });
+      } else {
+        console.warn("Skipping .AppImage: appimagetool not found in PATH.");
       }
+
+      // 4. RPM package (when rpmbuild is available)
+      if (commandExists("rpmbuild")) {
+        const rpmArch = arch === "arm64" ? "aarch64" : "x86_64";
+        const rpmVersion = version.replace(/-/g, "_");
+        const rpmTopDir = path.join(stageRoot, "rpmbuild");
+        for (const sub of ["BUILD", "RPMS", "SOURCES", "SPECS", "SRPMS"]) {
+          await fsp.mkdir(path.join(rpmTopDir, sub), { recursive: true });
+        }
+
+        const rpmSrcDir = path.join(rpmTopDir, "SOURCES");
+        await fsp.copyFile(binSrc, path.join(rpmSrcDir, unixBinName));
+        await fsp.writeFile(
+          path.join(rpmSrcDir, `${profile.appId}.desktop`),
+          desktopEntry,
+          "utf8",
+        );
+        if (iconPng) {
+          await fsp.copyFile(iconPng, path.join(rpmSrcDir, `${profile.appId}.png`));
+        }
+
+        const installLines = [
+          `install -Dm755 "%{_sourcedir}/${unixBinName}" "%{buildroot}/usr/bin/${unixBinName}"`,
+          `install -Dm644 "%{_sourcedir}/${profile.appId}.desktop" "%{buildroot}/usr/share/applications/${profile.appId}.desktop"`,
+        ];
+        const filesLines = [
+          `/usr/bin/${unixBinName}`,
+          `/usr/share/applications/${profile.appId}.desktop`,
+        ];
+        if (iconPng) {
+          installLines.push(
+            `install -Dm644 "%{_sourcedir}/${profile.appId}.png" "%{buildroot}/usr/share/icons/hicolor/512x512/apps/${profile.appId}.png"`,
+          );
+          filesLines.push(`/usr/share/icons/hicolor/512x512/apps/${profile.appId}.png`);
+        }
+        if (isNexus) {
+          installLines.push(
+            `mkdir -p "%{buildroot}/usr/share/${profile.artifactPrefix}/nexus-mods"`,
+            `cp -r "${nexusModsDir}/." "%{buildroot}/usr/share/${profile.artifactPrefix}/nexus-mods/"`,
+          );
+          filesLines.push(`/usr/share/${profile.artifactPrefix}/nexus-mods`);
+        }
+
+        const specContent = `%define debug_package %{nil}
+%define _build_id_links none
+
+Name:           ${profile.artifactPrefix}
+Version:        ${rpmVersion}
+Release:        1
+Summary:        ${profile.appName}
+License:        GPL-3.0-or-later
+AutoReqProv:    no
+
+%description
+${profile.appName}
+
+%install
+${installLines.join("\n")}
+
+%files
+${filesLines.join("\n")}
+`;
+        const specPath = path.join(rpmTopDir, "SPECS", `${profile.artifactPrefix}.spec`);
+        await fsp.writeFile(specPath, specContent, "utf8");
+        runCmd("rpmbuild", [
+          "-bb",
+          "--target",
+          rpmArch,
+          "--define",
+          `_topdir ${rpmTopDir}`,
+          specPath,
+        ]);
+
+        const rpmArchDir = path.join(rpmTopDir, "RPMS", rpmArch);
+        const builtRpms = fs.existsSync(rpmArchDir)
+          ? fs.readdirSync(rpmArchDir).filter((f) => f.endsWith(".rpm"))
+          : [];
+        if (builtRpms.length === 0) {
+          throw new Error(`rpmbuild succeeded but no .rpm file was found in ${rpmArchDir}`);
+        }
+        const rpmOut = path.join(outDir, `${bundleName}.rpm`);
+        await fsp.rm(rpmOut, { force: true });
+        await fsp.copyFile(path.join(rpmArchDir, builtRpms[0]), rpmOut);
+      } else {
+        console.warn("Skipping .rpm: rpmbuild not found in PATH.");
+      }
+
+      // 5. Snap package (when mksquashfs is available)
+      if (commandExists("mksquashfs")) {
+        const snapArch = arch === "arm64" ? "arm64" : "amd64";
+        const snapName = profile.snapStoreAppId || profile.artifactPrefix;
+        const snapGrade = channel === "stable" ? "stable" : "devel";
+        const snapRoot = path.join(stageRoot, "snap-pkg");
+        const snapBinDir = path.join(snapRoot, "bin");
+        const snapGuiDir = path.join(snapRoot, "meta", "gui");
+        await fsp.mkdir(snapBinDir, { recursive: true });
+        await fsp.mkdir(snapGuiDir, { recursive: true });
+
+        await fsp.copyFile(binSrc, path.join(snapBinDir, unixBinName));
+        await fsp.chmod(path.join(snapBinDir, unixBinName), 0o755);
+
+        const snapDesktopEntry = `[Desktop Entry]
+Type=Application
+Name=${profile.productName}
+Comment=${profile.appName}
+Exec=${unixBinName} %U
+Icon=\${SNAP}/meta/gui/${profile.appId}.png
+Categories=Game;
+Terminal=false
+StartupWMClass=${profile.appId}
+`;
+        await fsp.writeFile(
+          path.join(snapGuiDir, `${profile.appId}.desktop`),
+          snapDesktopEntry,
+          "utf8",
+        );
+        if (iconPng) {
+          await fsp.copyFile(iconPng, path.join(snapGuiDir, `${profile.appId}.png`));
+        }
+        if (isNexus) {
+          await fsp.cp(nexusModsDir, path.join(snapRoot, "usr", "share", "nexus-mods"), {
+            recursive: true,
+          });
+        }
+
+        const snapYaml = `name: ${snapName}
+version: '${version}'
+summary: ${profile.appName}
+description: ${profile.appName}
+base: core24
+grade: ${snapGrade}
+confinement: strict
+architectures:
+  - ${snapArch}
+apps:
+  ${unixBinName}:
+    command: bin/${unixBinName}
+    desktop: meta/gui/${profile.appId}.desktop
+    plugs:
+      - network
+      - home
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - browser-support
+      - audio-playback
+      - opengl
+`;
+        await fsp.writeFile(path.join(snapRoot, "meta", "snap.yaml"), snapYaml, "utf8");
+
+        const snapOut = path.join(outDir, `${bundleName}.snap`);
+        await fsp.rm(snapOut, { force: true });
+        runCmd("mksquashfs", [
+          snapRoot,
+          snapOut,
+          "-noappend",
+          "-comp",
+          "xz",
+          "-all-root",
+          "-no-xattrs",
+          "-no-fragments",
+        ]);
+      } else {
+        console.warn("Skipping .snap: mksquashfs not found in PATH.");
+      }
+
+      // 6. Flatpak (disabled for now)
+      // const enableFlatpak = false;
     } finally {
       await fsp.rm(stageRoot, { recursive: true, force: true });
     }

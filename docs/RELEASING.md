@@ -34,7 +34,7 @@ node scripts/release.mjs stable --arch=all
 
 - **Windows**: Per-user NSIS installer (`*_setup.exe`, installs into `%LOCALAPPDATA%\Programs\<ProductName>` without UAC), standalone binary for `gpui-updater` (`manifest.json`), and `latest.yml`.
 - **macOS**: Signed `.app` bundle with embedded `Sparkle.framework`, `.dmg` disk image, and Sparkle 2 appcasts (`appcast-arm64.xml` / `appcast.xml`).
-- **Linux**: `.tar.gz`, `.deb`, `.AppImage`, `manifest.json`, and `latest-linux.yml`.
+- **Linux**: `.tar.gz`, `.deb`, `.AppImage`, `.rpm`, `.snap`, `manifest.json`, and `latest-linux.yml`.
 
 ## Staged Windows CI & SignPath Signing
 
