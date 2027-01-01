@@ -2503,6 +2503,12 @@ if [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
     ln -sf "$HOST_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
   fi
 fi
+
+# Use Canonical's mesa-2404 wrapper when the gpu-2404 content plug is connected
+# so Vulkan ICD paths, EGL, and Mesa drivers resolve inside the snap sandbox.
+if [ -x "$SNAP/gpu-2404/bin/gpu-2404-wrapper" ]; then
+  exec "$SNAP/gpu-2404/bin/gpu-2404-wrapper" "$SNAP/bin/${unixBinName}" "$@"
+fi
 exec "$SNAP/bin/${unixBinName}" "$@"
 `;
         await fsp.writeFile(snapLaunchPath, snapLaunchScript, "utf8");
