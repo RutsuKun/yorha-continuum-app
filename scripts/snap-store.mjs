@@ -20,7 +20,7 @@ const projectRoot = path.resolve(__dirname, "..");
 
 const DEFAULT_SNAP_CHANNEL_BY_PROFILE = {
   stable: "stable",
-  beta: "beta",
+  beta: "stable",
   dev: "edge",
 };
 
@@ -48,7 +48,7 @@ Common Options:
   --arch <arch>          x64 (default) | arm64
   --snap-name <name>     Override snapStoreAppId from release-profiles.json
   --snap-channel <ch>    Snap Store risk channel: stable | candidate | beta | edge
-                         (default: stable->stable, beta->beta, dev->edge)
+                         (default: stable->stable, beta->stable, dev->edge)
   --file <path>          Explicit path to .snap file (auto-detected if omitted)
   --no-release           Upload .snap without releasing to any Snap channel
   --revision <rev>       Revision number for the "release" command

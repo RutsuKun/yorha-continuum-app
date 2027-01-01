@@ -2480,7 +2480,7 @@ ${filesLines.join("\n")}
         const snapArch = arch === "arm64" ? "arm64" : "amd64";
         const gnuTriple = arch === "arm64" ? "aarch64-linux-gnu" : "x86_64-linux-gnu";
         const snapName = profile.snapStoreAppId || profile.artifactPrefix;
-        const snapGrade = channel === "stable" ? "stable" : "devel";
+        const snapGrade = channel === "dev" ? "devel" : "stable";
         const snapRoot = path.join(stageRoot, "snap-pkg");
         const snapBinDir = path.join(snapRoot, "bin");
         const snapGuiDir = path.join(snapRoot, "meta", "gui");
