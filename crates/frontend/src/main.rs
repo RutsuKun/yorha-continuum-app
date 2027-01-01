@@ -135,7 +135,20 @@ fn main() {
                                     cfg = cfg.minisign_public_key(pubkey);
                                 }
                             }
-                            Updater::new(StaticManifestSource::new(&feed_url), cfg, cx)
+                            #[allow(unused_mut)]
+                            let mut source = StaticManifestSource::new(&feed_url);
+                            #[cfg(target_os = "linux")]
+                            {
+                                source = source.os("linux").arch(std::env::consts::ARCH);
+                                if std::env::var_os("APPIMAGE")
+                                    .is_some_and(|v| !v.is_empty())
+                                {
+                                    source = source.format("appimage");
+                                } else {
+                                    source = source.format("tar.gz");
+                                }
+                            }
+                            Updater::new(source, cfg, cx)
                         }
                     }))
                 }

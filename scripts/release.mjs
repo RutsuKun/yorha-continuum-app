@@ -2227,9 +2227,13 @@ StartupWMClass=${desktopId}
       await fsp.mkdir(bundleDir, { recursive: true });
       await fsp.copyFile(binSrc, path.join(bundleDir, unixBinName));
       await fsp.chmod(path.join(bundleDir, unixBinName), 0o755);
-      await fsp.writeFile(path.join(bundleDir, `${desktopId}.desktop`), desktopEntry, "utf8");
+      const bundleDesktopPath = path.join(bundleDir, `${desktopId}.desktop`);
+      await fsp.writeFile(bundleDesktopPath, desktopEntry, "utf8");
+      await fsp.chmod(bundleDesktopPath, 0o644);
       if (iconPng) {
-        await fsp.copyFile(iconPng, path.join(bundleDir, `${desktopId}.png`));
+        const bundleIconPath = path.join(bundleDir, `${desktopId}.png`);
+        await fsp.copyFile(iconPng, bundleIconPath);
+        await fsp.chmod(bundleIconPath, 0o644);
       }
       if (isNexus) {
         await fsp.mkdir(path.join(bundleDir, "resources"), { recursive: true });
