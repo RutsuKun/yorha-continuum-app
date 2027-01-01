@@ -2508,7 +2508,6 @@ architectures:
 apps:
   ${unixBinName}:
     command: bin/${unixBinName}
-    desktop: meta/gui/${desktopId}.desktop
     environment:
       LD_LIBRARY_PATH: '$SNAP/usr/lib:$LD_LIBRARY_PATH'
     plugs:
