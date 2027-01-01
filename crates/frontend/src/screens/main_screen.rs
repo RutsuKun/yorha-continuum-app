@@ -17,7 +17,7 @@ use gpui::{
     deferred, div, img, point, prelude::*, px, rgba, size, svg, AnyElement, App, Bounds, Context,
     DisplayId, Entity, FontWeight, ImageSource, MouseButton, ObjectFit, PlatformDisplay, Render,
     Resource, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds,
-    WindowOptions,
+    WindowDecorations, WindowOptions,
 };
 use hot_ui::{HotAction, HotValue};
 use std::rc::Rc;
@@ -294,6 +294,7 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             show: true,
             is_resizable: false,
             app_id: Some(linux_desktop_id()),
+            window_decorations: Some(WindowDecorations::Client),
             titlebar: Some(TitlebarOptions {
                 title: Some(profile.app_name.into()),
                 appears_transparent: true,
