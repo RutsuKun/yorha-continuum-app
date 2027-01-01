@@ -1,4 +1,6 @@
-use crate::assets::{apply_window_icon, blurred_default_bg, restore_and_focus_window};
+use crate::assets::{
+    apply_window_icon, blurred_default_bg, ensure_linux_desktop_icon, restore_and_focus_window,
+};
 use crate::components::browse::render_browse;
 use crate::components::library::render_library;
 use crate::components::mod_view::render_mod_view;
@@ -280,7 +282,9 @@ pub fn close_main_window_when_saved(
 }
 
 pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
+    ensure_linux_desktop_icon();
     let (display_id, bounds) = restore_main_window_placement(cx);
+    let profile = current_release_profile();
     let task = cx.open_window(
         WindowOptions {
             window_bounds: Some(bounds),
@@ -288,8 +292,9 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             focus: true,
             show: true,
             is_resizable: false,
+            app_id: Some(profile.app_id.to_string()),
             titlebar: Some(TitlebarOptions {
-                title: Some(current_release_profile().app_name.into()),
+                title: Some(profile.app_name.into()),
                 appears_transparent: true,
                 traffic_light_position: Some(gpui::point(px(16.0), px(16.0))),
             }),

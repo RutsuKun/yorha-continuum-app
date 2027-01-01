@@ -8,6 +8,51 @@ fn main() {
             embed_windows_resources();
         }
     }
+
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        prepare_linux_icon();
+    }
+}
+
+fn prepare_linux_icon() {
+    use std::path::PathBuf;
+
+    let default_channel = if std::env::var("PROFILE").as_deref() == Ok("debug") {
+        "dev"
+    } else {
+        "stable"
+    };
+    let channel = std::env::var("APP_RELEASE_CHANNEL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| default_channel.to_string());
+    let icon_dir = match channel.as_str() {
+        "beta" => "icons-beta",
+        "dev" => "icons-dev",
+        _ => "icons",
+    };
+
+    let manifest_dir = PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),
+    );
+    let icon_path = manifest_dir
+        .join("..")
+        .join("..")
+        .join("build")
+        .join(icon_dir)
+        .join("png")
+        .join("256x256.png");
+
+    assert!(
+        icon_path.exists(),
+        "Linux app icon not found at {}",
+        icon_path.display()
+    );
+    println!("cargo:rerun-if-changed={}", icon_path.display());
+
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR must be set"));
+    std::fs::copy(&icon_path, out_dir.join("linux_app_icon.png"))
+        .expect("failed to copy linux_app_icon.png to OUT_DIR");
 }
 
 #[cfg(target_os = "windows")]

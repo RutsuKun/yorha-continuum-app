@@ -446,6 +446,91 @@ pub fn blurred_default_bg() -> Option<Arc<RenderImage>> {
     BLURRED_DEFAULT_BG.clone()
 }
 
+/// Ensures a per-user `.desktop` entry and PNG icon exist on Linux when no
+/// system-wide `.desktop` file is installed (e.g. `cargo run`, `.tar.gz`,
+/// `.AppImage`), so Wayland/WSLg/GNOME/KDE compositors can resolve the window
+/// icon via `WindowOptions::app_id`.
+pub fn ensure_linux_desktop_icon() {
+    #[cfg(target_os = "linux")]
+    {
+        use std::path::PathBuf;
+
+        const LINUX_APP_ICON_PNG: &[u8] =
+            include_bytes!(concat!(env!("OUT_DIR"), "/linux_app_icon.png"));
+
+        let profile = yc_shared::current_release_profile();
+        let desktop_file_name = format!("{}.desktop", profile.app_id);
+
+        // If a system package (.deb/.rpm) already provides the .desktop entry,
+        // don't shadow it in ~/.local/share/applications.
+        if PathBuf::from("/usr/share/applications")
+            .join(&desktop_file_name)
+            .exists()
+        {
+            return;
+        }
+
+        let data_home = std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(|h| PathBuf::from(h).join(".local").join("share"))
+            });
+        let Some(data_home) = data_home else {
+            return;
+        };
+
+        let icon_dir = data_home
+            .join("icons")
+            .join("hicolor")
+            .join("256x256")
+            .join("apps");
+        let icon_path = icon_dir.join(format!("{}.png", profile.app_id));
+        if std::fs::create_dir_all(&icon_dir).is_ok() {
+            let needs_write = std::fs::read(&icon_path)
+                .map(|existing| existing != LINUX_APP_ICON_PNG)
+                .unwrap_or(true);
+            if needs_write {
+                let _ = std::fs::write(&icon_path, LINUX_APP_ICON_PNG);
+            }
+        }
+
+        let apps_dir = data_home.join("applications");
+        if std::fs::create_dir_all(&apps_dir).is_ok() {
+            let exe = std::env::current_exe()
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "yorha-continuum".to_string());
+            let no_display = if cfg!(debug_assertions) {
+                "NoDisplay=true\n"
+            } else {
+                ""
+            };
+            let desktop_contents = format!(
+                "[Desktop Entry]\n\
+                 Type=Application\n\
+                 Name={product_name}\n\
+                 Comment={app_name}\n\
+                 Exec=\"{exe}\" %U\n\
+                 Icon={icon}\n\
+                 Categories=Game;\n\
+                 Terminal=false\n\
+                 StartupWMClass={app_id}\n\
+                 {no_display}",
+                product_name = profile.product_name,
+                app_name = profile.app_name,
+                exe = exe,
+                icon = icon_path.display(),
+                app_id = profile.app_id,
+                no_display = no_display,
+            );
+            let _ = std::fs::write(apps_dir.join(&desktop_file_name), desktop_contents);
+        }
+    }
+}
+
 /// Applies crisp, DPI-aware `ICON_BIG` and `ICON_SMALL` icons to a GPUI window on Windows.
 /// Applies DPI-aware big & small window icons loaded directly from the embedded
 /// uncompressed BMP `RT_ICON` resource (ID 1).
