@@ -1,3 +1,22 @@
+## 3.6.0 (01.01.2027)
+
+### Features
+
+- **Linux only:** Added `.rpm` and `.snap` package formats alongside `.AppImage`, `.deb`, and `.tar.gz`
+- **Linux only:** Added `XDG_DATA_HOME` support for storing application data
+- **Linux only:** Set Wayland application ID and automatic desktop icon registration for proper taskbar and launcher integration
+
+### Performance Improvements
+
+- **Linux/macOS (Wine):** Symlinked the Wine app data directory instead of copying files on every launch, with a minimal fallback copy for sandboxed runtimes
+
+### Bug Fixes
+
+- **Linux only:** Hid the duplicate native window titlebar using client-side decorations and enabled dragging the window from the top navigation bar
+- **Linux only:** Bundled required runtime shared libraries (such as `libxkbcommon-x11`) into `.AppImage` and `.snap` packages and declared runtime dependencies in `.deb` and `.rpm` packages
+- **Linux only:** Prevented `.AppImage` and `.deb` desktop entries from shadowing each other in desktop menus and fixed icon permissions
+- **Linux/macOS:** Added automatic fallback to an encrypted `auth-session.enc` file when the OS keyring is unavailable
+
 ## 3.5.0 (01.01.2027)
 
 ### Features

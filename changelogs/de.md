@@ -1,3 +1,22 @@
+## 3.6.0 (01.01.2027)
+
+### Neue Funktionen
+
+- **Nur Linux:** Paketformate `.rpm` und `.snap` zusätzlich zu `.AppImage`, `.deb` und `.tar.gz` hinzugefügt
+- **Nur Linux:** Unterstützung für `XDG_DATA_HOME` zum Speichern der Anwendungsdaten hinzugefügt
+- **Nur Linux:** Wayland-Anwendungs-ID und automatische Desktop-Icon-Registrierung für eine korrekte Integration in Taskleiste und Anwendungsmenü eingerichtet
+
+### Leistungsverbesserungen
+
+- **Linux/macOS (Wine):** Das Wine-App-Datenverzeichnis wird nun per Symlink eingebunden statt bei jedem Start kopiert zu werden, mit einer minimalen Fallback-Kopie für Sandbox-Umgebungen
+
+### Fehlerbehebungen
+
+- **Nur Linux:** Doppelte native Fenstertitelleiste über Client-Side Decorations ausgeblendet und das Ziehen des Fensters über die obere Navigationsleiste ermöglicht
+- **Nur Linux:** Benötigte Laufzeitbibliotheken (wie `libxkbcommon-x11`) in `.AppImage`- und `.snap`-Pakete eingebunden sowie Laufzeitabhängigkeiten in `.deb`- und `.rpm`-Paketen deklariert
+- **Nur Linux:** Verhindert, dass sich `.desktop`-Einträge von `.AppImage` und `.deb` in Desktop-Menüs gegenseitig überlagern, und Icon-Berechtigungen korrigiert
+- **Linux/macOS:** Automatischen Fallback auf eine verschlüsselte `auth-session.enc`-Datei hinzugefügt, wenn der Schlüsselbund des Betriebssystems nicht verfügbar ist
+
 ## 3.5.0 (01.01.2027)
 
 ### Neue Funktionen
