@@ -326,6 +326,9 @@ pub fn render_settings(
             se.update(cx, |s, cx| {
                 s.config.run_all_mods = !s.config.run_all_mods;
                 s.save_config();
+                if s.config.run_all_mods {
+                    s.refresh_selected_mod_releases(cx);
+                }
                 cx.notify();
             });
         }

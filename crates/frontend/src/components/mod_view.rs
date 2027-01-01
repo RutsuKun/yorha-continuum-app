@@ -221,7 +221,12 @@ pub fn render_mod_view(
             (Some(inst), Some(rel)) => inst.version != rel.version,
             _ => false,
         };
-        let needs_update = mod_needs_update || launcher_needs_update;
+        let current_needs_update = mod_needs_update || launcher_needs_update;
+        let needs_update = if state.config.run_all_mods {
+            current_needs_update || !state.outdated_installed_mods().is_empty()
+        } else {
+            current_needs_update
+        };
 
         let locale = i18n::current_locale().code();
         let links: Vec<ModLinkItem> = manifest

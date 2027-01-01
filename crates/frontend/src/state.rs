@@ -1109,10 +1109,10 @@ impl AppState {
             .cloned()
     }
 
-    pub fn refresh_selected_mod_releases(&mut self, cx: &mut Context<Self>) {
-        let Some(manifest) = self.current_manifest() else {
-            return;
-        };
+    fn resolve_mod_release_target(
+        &self,
+        manifest: &PlayableModManifest,
+    ) -> Option<(String, String, String, String)> {
         let installed = self
             .config
             .installed
@@ -1120,83 +1120,188 @@ impl AppState {
             .iter()
             .find(|m| m.id == manifest.id());
 
-        let (mod_id, mod_cache_key, mod_release_url, launcher_id) = match &manifest {
+        match manifest {
             PlayableModManifest::Classic(c) => {
                 let var = installed
                     .and_then(|e| e.variation.as_deref())
                     .and_then(|vid| c.variations.iter().find(|v| v.id == vid))
                     .or_else(|| manifest.default_variation());
-                let Some(v) = var else { return };
-                let Some(rel) = v.release.clone() else { return };
-                (
+                let v = var?;
+                let rel = v.release.clone()?;
+                Some((
                     c.id.clone(),
                     mod_release_cache_key(&c.id, Some(&v.id)),
                     rel,
                     v.launcher.clone(),
-                )
+                ))
             }
             PlayableModManifest::Nams(n) => {
-                let Some(rel) = n.release.clone() else { return };
-                (
+                let rel = n.release.clone()?;
+                Some((
                     n.id.clone(),
                     mod_release_cache_key(&n.id, None),
                     rel,
                     n.launcher.clone(),
-                )
+                ))
             }
+        }
+    }
+
+    pub fn mod_needs_update(
+        &self,
+        manifest: &PlayableModManifest,
+        variation_id: Option<&str>,
+    ) -> bool {
+        let Some(installed_mod) = self
+            .config
+            .installed
+            .mods
+            .iter()
+            .find(|m| m.id == manifest.id())
+        else {
+            return false;
         };
 
-        if !self.checking_release_keys.insert(mod_cache_key.clone()) {
+        let effective_variation_id = match manifest {
+            PlayableModManifest::Classic(classic) => variation_id
+                .or(installed_mod.variation.as_deref())
+                .and_then(|vid| classic.variations.iter().find(|v| v.id == vid))
+                .map(|v| v.id.as_str())
+                .or_else(|| manifest.default_variation().map(|v| v.id.as_str())),
+            PlayableModManifest::Nams(_) => None,
+        };
+
+        let mod_cache_key = mod_release_cache_key(manifest.id(), effective_variation_id);
+        let mod_needs_update = self
+            .release_cache
+            .get(&mod_cache_key)
+            .map(|rel| installed_mod.version != rel.version)
+            .unwrap_or(false);
+
+        let launcher_needs_update = manifest
+            .launcher_id(effective_variation_id)
+            .and_then(|lid| {
+                let inst = self
+                    .config
+                    .installed
+                    .launchers
+                    .iter()
+                    .find(|l| l.id == lid)?;
+                let rel = self.release_cache.get(&launcher_release_cache_key(lid))?;
+                Some(inst.version != rel.version)
+            })
+            .unwrap_or(false);
+
+        mod_needs_update || launcher_needs_update
+    }
+
+    pub fn outdated_installed_mods(&self) -> Vec<(PlayableModManifest, Option<String>)> {
+        self.config
+            .installed
+            .mods
+            .iter()
+            .filter_map(|installed| {
+                let manifest = self
+                    .catalog
+                    .mods
+                    .iter()
+                    .find(|m| m.id() == installed.id)?;
+                if self.mod_needs_update(manifest, installed.variation.as_deref()) {
+                    Some((manifest.clone(), installed.variation.clone()))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    pub fn refresh_selected_mod_releases(&mut self, cx: &mut Context<Self>) {
+        let mut manifests_to_check: Vec<PlayableModManifest> = Vec::new();
+        if let Some(manifest) = self.current_manifest() {
+            manifests_to_check.push(manifest);
+        }
+        if self.config.run_all_mods {
+            for installed in &self.config.installed.mods {
+                if !manifests_to_check.iter().any(|m| m.id() == installed.id) {
+                    if let Some(manifest) =
+                        self.catalog.mods.iter().find(|m| m.id() == installed.id)
+                    {
+                        manifests_to_check.push(manifest.clone());
+                    }
+                }
+            }
+        }
+
+        let mut mod_targets: Vec<(String, String, String)> = Vec::new();
+        let mut launcher_targets: Vec<(String, String)> = Vec::new();
+        let mut seen_launchers: HashSet<String> = HashSet::new();
+
+        for manifest in &manifests_to_check {
+            let Some((mod_id, mod_cache_key, mod_release_url, launcher_id)) =
+                self.resolve_mod_release_target(manifest)
+            else {
+                continue;
+            };
+            if !self.checking_release_keys.insert(mod_cache_key.clone()) {
+                continue;
+            }
+            mod_targets.push((mod_id, mod_cache_key, mod_release_url));
+            if seen_launchers.insert(launcher_id.clone()) {
+                if let Some(launcher) = self.catalog.launchers.iter().find(|l| l.id == launcher_id)
+                {
+                    launcher_targets.push((launcher.id.clone(), launcher.release.clone()));
+                }
+            }
+        }
+
+        if mod_targets.is_empty() {
             return;
         }
 
-        let launcher_release = self
-            .catalog
-            .launchers
-            .iter()
-            .find(|l| l.id == launcher_id)
-            .map(|l| (l.id.clone(), l.release.clone()));
-
+        let keys_to_clear: Vec<String> = mod_targets.iter().map(|(_, k, _)| k.clone()).collect();
         let bridge = self.bridge.clone();
         cx.spawn(async move |this, cx| {
-            let b1 = bridge.clone();
-            let mid = mod_id.clone();
-            let murl = mod_release_url.clone();
-            let mod_rel = cx
+            let (mod_results, launcher_results) = cx
                 .background_executor()
-                .spawn(async move { b1.runtime_handle().block_on(b1.fetch_release(&mid, &murl)) })
-                .await
-                .ok();
-
-            let launcher_rel = if let Some((lid, lurl)) = launcher_release {
-                let b2 = bridge.clone();
-                let lid_c = lid.clone();
-                cx.background_executor()
-                    .spawn(async move {
-                        b2.runtime_handle()
-                            .block_on(b2.fetch_release(&lid_c, &lurl))
+                .spawn(async move {
+                    bridge.runtime_handle().block_on(async {
+                        let mod_futs = mod_targets.into_iter().map(|(mid, key, url)| {
+                            let b = bridge.clone();
+                            async move { (key, b.fetch_release(&mid, &url).await.ok()) }
+                        });
+                        let launcher_futs = launcher_targets.into_iter().map(|(lid, url)| {
+                            let b = bridge.clone();
+                            async move { (lid.clone(), b.fetch_release(&lid, &url).await.ok()) }
+                        });
+                        futures::future::join(
+                            futures::future::join_all(mod_futs),
+                            futures::future::join_all(launcher_futs),
+                        )
+                        .await
                     })
-                    .await
-                    .ok()
-                    .map(|r| (lid, r))
-            } else {
-                None
-            };
+                })
+                .await;
 
             let _ = this.update(cx, |state, cx| {
-                state.checking_release_keys.remove(&mod_cache_key);
+                for key in keys_to_clear {
+                    state.checking_release_keys.remove(&key);
+                }
                 let mut changed = false;
-                if let Some(r) = mod_rel {
-                    if state.release_cache.get(&mod_cache_key) != Some(&r) {
-                        state.release_cache.insert(mod_cache_key, r);
-                        changed = true;
+                for (key, rel) in mod_results {
+                    if let Some(r) = rel {
+                        if state.release_cache.get(&key) != Some(&r) {
+                            state.release_cache.insert(key, r);
+                            changed = true;
+                        }
                     }
                 }
-                if let Some((lid, r)) = launcher_rel {
-                    let key = launcher_release_cache_key(&lid);
-                    if state.release_cache.get(&key) != Some(&r) {
-                        state.release_cache.insert(key, r);
-                        changed = true;
+                for (lid, rel) in launcher_results {
+                    if let Some(r) = rel {
+                        let key = launcher_release_cache_key(&lid);
+                        if state.release_cache.get(&key) != Some(&r) {
+                            state.release_cache.insert(key, r);
+                            changed = true;
+                        }
                     }
                 }
                 if changed {
@@ -1243,19 +1348,44 @@ impl AppState {
                 .and_then(|m| m.variation.clone())
         });
 
+        let batch_updates =
+            if is_update && config.run_all_mods && variation_override_for_err.is_none() {
+                self.outdated_installed_mods()
+            } else {
+                Vec::new()
+            };
+
         cx.spawn(async move |this, cx| {
-            let res = cx
+            let res: (Option<AppConfig>, anyhow::Result<AppConfig>) = cx
                 .background_executor()
                 .spawn(async move {
                     bridge.runtime_handle().block_on(async {
-                        if is_update {
-                            bridge
-                                .update_mod(&catalog, &manifest, var_id.as_deref(), config)
-                                .await
+                        if !batch_updates.is_empty() {
+                            let mut cfg = config;
+                            for (m, v) in batch_updates {
+                                match bridge
+                                    .update_mod(&catalog, &m, v.as_deref(), cfg.clone())
+                                    .await
+                                {
+                                    Ok(next_cfg) => cfg = next_cfg,
+                                    Err(err) => return (Some(cfg), Err(err)),
+                                }
+                            }
+                            (None, Ok(cfg))
+                        } else if is_update {
+                            (
+                                None,
+                                bridge
+                                    .update_mod(&catalog, &manifest, var_id.as_deref(), config)
+                                    .await,
+                            )
                         } else {
-                            bridge
-                                .install_mod(&catalog, &manifest, var_id.as_deref(), config)
-                                .await
+                            (
+                                None,
+                                bridge
+                                    .install_mod(&catalog, &manifest, var_id.as_deref(), config)
+                                    .await,
+                            )
                         }
                     })
                 })
@@ -1265,11 +1395,14 @@ impl AppState {
                 state.mod_busy_label = None;
                 state.download_progress = None;
                 match res {
-                    Ok(new_cfg) => {
+                    (_, Ok(new_cfg)) => {
                         state.config = new_cfg;
                         state.refresh_selected_mod_releases(cx);
                     }
-                    Err(err) => {
+                    (partial_cfg, Err(err)) => {
+                        if let Some(cfg) = partial_cfg {
+                            state.config = cfg;
+                        }
                         state.mod_error = Some(ModActionError {
                             action: if is_update {
                                 ModActionKind::Update
@@ -1389,6 +1522,10 @@ impl AppState {
     }
 
     pub fn launch_current_mod(&mut self, multiple_instances: bool, cx: &mut Context<Self>) {
+        if self.config.run_all_mods && !self.outdated_installed_mods().is_empty() {
+            self.install_or_update_current_mod(None, true, cx);
+            return;
+        }
         let Some(manifest) = self.current_manifest() else {
             return;
         };
