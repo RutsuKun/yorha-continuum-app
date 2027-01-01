@@ -1,3 +1,15 @@
+## 3.5.0 (01.01.2027)
+
+### Features
+
+- Automatically check all installed mods for updates when **Run all mods** is enabled, and update all outdated mods before launching the game
+- Added `--show-splash` to the game launch arguments (including the manual launch command in **Troubleshooting**)
+
+### Bug Fixes
+
+- **Linux only:** Enabled Wayland, X11, and font-kit support in GPUI to fix windowing and font rendering on Linux
+- **macOS only:** Removed legacy `AppleLanguages` system defaults synchronization when changing the app language
+
 ## 3.4.0 (30.12.2026)
 
 ### Features

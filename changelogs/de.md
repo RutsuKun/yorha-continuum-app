@@ -1,3 +1,15 @@
+## 3.5.0 (01.01.2027)
+
+### Neue Funktionen
+
+- Wenn **Alle Mods ausführen** aktiviert ist, werden nun alle installierten Mods automatisch auf Updates geprüft und veraltete Mods vor dem Spielstart aktualisiert
+- `--show-splash` zu den Spielstart-Argumenten hinzugefügt (einschließlich des manuellen Startbefehls unter **Fehlerbehebung**)
+
+### Fehlerbehebungen
+
+- **Nur Linux:** Wayland-, X11- und font-kit-Unterstützung in GPUI aktiviert, um Fensterdarstellung und Schrift-Rendering unter Linux zu beheben
+- **Nur macOS:** Veraltete Synchronisierung von `AppleLanguages` in den Systemeinstellungen beim Ändern der App-Sprache entfernt
+
 ## 3.4.0 (30.12.2026)
 
 ### Neue Funktionen

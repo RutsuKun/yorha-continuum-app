@@ -1,3 +1,15 @@
+## 3.5.0 (01.01.2027)
+
+### Nowe funkcje
+
+- Dodano automatyczne sprawdzanie aktualizacji wszystkich zainstalowanych modów przy włączonej opcji **Uruchom wszystkie mody** oraz aktualizowanie wszystkich nieaktualnych modów przed uruchomieniem gry
+- Dodano argument `--show-splash` do parametrów uruchamiania gry (w tym do ręcznego polecenia uruchamiania w zakładce **Diagnostyka**)
+
+### Poprawki błędów
+
+- **Tylko Linux:** Włączono obsługę Wayland, X11 oraz font-kit w GPUI, naprawiając wyświetlanie okien i renderowanie czcionek na Linuksie
+- **Tylko macOS:** Usunięto przestarzałą synchronizację ustawienia systemowego `AppleLanguages` przy zmianie języka aplikacji
+
 ## 3.4.0 (30.12.2026)
 
 ### Nowe funkcje
