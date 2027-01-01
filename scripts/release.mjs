@@ -2093,11 +2093,32 @@ const LINUX_EXCLUDED_LIB_PREFIXES = [
   "libpulse",
 ];
 
-function isExcludedHostLib(soname) {
-  return LINUX_EXCLUDED_LIB_PREFIXES.some((prefix) => soname.startsWith(prefix));
+// Core libraries provided by Snap's `core24` base (everything else from `ldd`,
+// including libxcb.so.1, libXau.so.6, libXdmcp.so.6, libdbus-1.so.3, etc., must
+// be bundled into the snap's `usr/lib/` because `core24` is a minimal rootfs).
+const SNAP_EXCLUDED_LIB_PREFIXES = [
+  "linux-vdso.so",
+  "ld-linux",
+  "libc.so",
+  "libm.so",
+  "libdl.so",
+  "librt.so",
+  "libpthread.so",
+  "libresolv.so",
+  "libutil.so",
+  "libgcc_s.so",
+  "libstdc++.so",
+  "libanl.so",
+  "libnss_",
+  "libnsl.so",
+  "libsystemd.so",
+];
+
+function isExcludedLib(soname, prefixes) {
+  return prefixes.some((prefix) => soname.startsWith(prefix));
 }
 
-function collectLinuxBundledLibs(binPath) {
+function collectLinuxBundledLibs(binPath, excludedPrefixes = LINUX_EXCLUDED_LIB_PREFIXES) {
   if (!commandExists("ldd")) {
     console.warn("Warning: ldd not found in PATH; skipping shared library bundling.");
     return [];
@@ -2113,7 +2134,7 @@ function collectLinuxBundledLibs(binPath) {
     const match = rawLine.trim().match(/^(\S+)\s+=>\s+(\/\S+)/);
     if (!match) continue;
     const [, soname, resolvedPath] = match;
-    if (isExcludedHostLib(soname)) continue;
+    if (isExcludedLib(soname, excludedPrefixes)) continue;
     if (!fs.existsSync(resolvedPath)) continue;
     libs.set(soname, fs.realpathSync(resolvedPath));
   }
@@ -2457,6 +2478,7 @@ ${filesLines.join("\n")}
       // 5. Snap package (when mksquashfs is available)
       if (commandExists("mksquashfs")) {
         const snapArch = arch === "arm64" ? "arm64" : "amd64";
+        const gnuTriple = arch === "arm64" ? "aarch64-linux-gnu" : "x86_64-linux-gnu";
         const snapName = profile.snapStoreAppId || profile.artifactPrefix;
         const snapGrade = channel === "stable" ? "stable" : "devel";
         const snapRoot = path.join(stageRoot, "snap-pkg");
@@ -2464,10 +2486,17 @@ ${filesLines.join("\n")}
         const snapGuiDir = path.join(snapRoot, "meta", "gui");
         await fsp.mkdir(snapBinDir, { recursive: true });
         await fsp.mkdir(snapGuiDir, { recursive: true });
+        await fsp.mkdir(path.join(snapRoot, "gpu-2404"), { recursive: true });
 
         await fsp.copyFile(binSrc, path.join(snapBinDir, unixBinName));
         await fsp.chmod(path.join(snapBinDir, unixBinName), 0o755);
-        await copyLinuxBundledLibs(bundledLibs, path.join(snapRoot, "usr", "lib"));
+        const snapBundledLibs = collectLinuxBundledLibs(binSrc, SNAP_EXCLUDED_LIB_PREFIXES);
+        if (snapBundledLibs.length > 0) {
+          console.log(
+            `[Linux] Bundling shared libraries for Snap: ${snapBundledLibs.map((l) => l.soname).join(", ")}`,
+          );
+        }
+        await copyLinuxBundledLibs(snapBundledLibs, path.join(snapRoot, "usr", "lib"));
 
         const snapDesktopEntry = `[Desktop Entry]
 Type=Application
@@ -2505,12 +2534,20 @@ grade: ${snapGrade}
 confinement: strict
 architectures:
   - ${snapArch}
+plugs:
+  gpu-2404:
+    interface: content
+    target: $SNAP/gpu-2404
+    default-provider: mesa-2404
 apps:
   ${unixBinName}:
     command: bin/${unixBinName}
     environment:
-      LD_LIBRARY_PATH: '$SNAP/usr/lib:$LD_LIBRARY_PATH'
+      LD_LIBRARY_PATH: '$SNAP/usr/lib:$SNAP/gpu-2404/usr/lib/${gnuTriple}:$SNAP/gpu-2404/usr/lib/${gnuTriple}/dri:$LD_LIBRARY_PATH'
+      LIBGL_DRIVERS_PATH: '$SNAP/gpu-2404/usr/lib/${gnuTriple}/dri'
+      XDG_DATA_DIRS: '$SNAP/gpu-2404/usr/share:$XDG_DATA_DIRS'
     plugs:
+      - gpu-2404
       - network
       - home
       - desktop
