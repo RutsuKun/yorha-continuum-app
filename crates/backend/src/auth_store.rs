@@ -22,13 +22,12 @@ fn load_from_disk_file() -> Option<StoredAuthSession> {
     serde_json::from_str(&text).ok()
 }
 
-// ─── Windows: AES-256-GCM encrypted session file in %APPDATA% ─────────────────
-// Used on all Windows release channels (stable, beta, dev, nexus) so we never
-// import CredReadW/CredWriteW (Windows Credential Manager) or CryptUnprotectData
-// (DPAPI), which are frequently flagged by static ML/AV heuristics.
+// ─── Encrypted Session File Store (AES-256-GCM + HKDF-SHA256) ────────────────
+// Primary store on Windows (avoids CredReadW/DPAPI AV heuristics) and automatic
+// fallback on macOS/Linux whenever the OS keyring (e.g. Secret Service /
+// gnome-keyring-daemon) is unavailable or has no unlocked default collection.
 
-#[cfg(target_os = "windows")]
-mod win_encrypted_store {
+mod encrypted_store {
     use super::*;
     use anyhow::anyhow;
     use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
@@ -47,6 +46,7 @@ mod win_encrypted_store {
         auth_storage_path().with_extension("enc")
     }
 
+    #[cfg(target_os = "windows")]
     fn machine_user_ikm(app_id: &str) -> [u8; 32] {
         let mut hasher = Sha256::new();
         hasher.update(DOMAIN_SEPARATOR);
@@ -58,6 +58,31 @@ mod win_encrypted_store {
             hasher.update(b"=");
             if let Ok(val) = std::env::var(var) {
                 hasher.update(val.to_ascii_lowercase().as_bytes());
+            }
+        }
+        hasher.finalize().into()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn machine_user_ikm(app_id: &str) -> [u8; 32] {
+        let mut hasher = Sha256::new();
+        hasher.update(DOMAIN_SEPARATOR);
+        hasher.update(b"\0");
+        hasher.update(app_id.as_bytes());
+        for var in ["USER", "LOGNAME", "HOME"] {
+            hasher.update(b"\0");
+            hasher.update(var.as_bytes());
+            hasher.update(b"=");
+            if let Ok(val) = std::env::var(var) {
+                hasher.update(val.as_bytes());
+            }
+        }
+        for path in ["/etc/machine-id", "/var/lib/dbus/machine-id", "/etc/hostname"] {
+            hasher.update(b"\0");
+            hasher.update(path.as_bytes());
+            hasher.update(b"=");
+            if let Ok(val) = fs::read_to_string(path) {
+                hasher.update(val.trim().as_bytes());
             }
         }
         hasher.finalize().into()
@@ -142,6 +167,11 @@ mod win_encrypted_store {
         }
         let tmp_path = path.with_extension(format!("{}.enc", std::process::id()));
         fs::write(&tmp_path, &blob)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+        }
         if fs::rename(&tmp_path, path).is_err() {
             let _ = fs::remove_file(path);
             fs::rename(&tmp_path, path)?;
@@ -191,9 +221,9 @@ pub fn load_auth_session() -> Option<StoredAuthSession> {
     }
 
     let app_id = current_release_profile().app_id;
-    let enc_path = win_encrypted_store::encrypted_storage_path();
+    let enc_path = encrypted_store::encrypted_storage_path();
 
-    match win_encrypted_store::read_encrypted_file(&enc_path, &app_id) {
+    match encrypted_store::read_encrypted_file(&enc_path, &app_id) {
         Ok(Some(session)) => {
             remove_disk_auth_file();
             return Some(session);
@@ -211,7 +241,7 @@ pub fn load_auth_session() -> Option<StoredAuthSession> {
     // One-time migration: if an older build left a plaintext `auth-session.json` on disk,
     // encrypt it into `auth-session.enc` and remove the plaintext file.
     if let Some(legacy_session) = load_from_disk_file() {
-        match win_encrypted_store::write_encrypted_file(&enc_path, &app_id, &legacy_session) {
+        match encrypted_store::write_encrypted_file(&enc_path, &app_id, &legacy_session) {
             Ok(()) => {
                 remove_disk_auth_file();
                 log_backend(
@@ -251,8 +281,8 @@ pub fn save_auth_session(session: &StoredAuthSession) -> Result<()> {
     }
 
     let app_id = current_release_profile().app_id;
-    let enc_path = win_encrypted_store::encrypted_storage_path();
-    win_encrypted_store::write_encrypted_file(&enc_path, &app_id, session)?;
+    let enc_path = encrypted_store::encrypted_storage_path();
+    encrypted_store::write_encrypted_file(&enc_path, &app_id, session)?;
     remove_disk_auth_file();
     log_backend(
         "INFO",
@@ -269,8 +299,8 @@ pub fn clear_auth_session() {
         return;
     }
 
-    let enc_path = win_encrypted_store::encrypted_storage_path();
-    win_encrypted_store::remove_encrypted_file(&enc_path);
+    let enc_path = encrypted_store::encrypted_storage_path();
+    encrypted_store::remove_encrypted_file(&enc_path);
     remove_disk_auth_file();
 }
 
@@ -430,9 +460,39 @@ pub fn load_auth_session() -> Option<StoredAuthSession> {
     }
 
     let service = keyring_service_name();
+    let enc_path = encrypted_store::encrypted_storage_path();
+    let mut keyring_available = true;
+
     match load_from_keyring(&service) {
         Ok(Some(session)) => {
+            encrypted_store::remove_encrypted_file(&enc_path);
             remove_disk_auth_file();
+            return Some(session);
+        }
+        Ok(None) => {}
+        Err(err) => {
+            keyring_available = false;
+            log_backend(
+                "INFO",
+                "auth_store",
+                &format!(
+                    "OS keyring unavailable ({err}); using encrypted auth-session.enc fallback"
+                ),
+            );
+        }
+    }
+
+    match encrypted_store::read_encrypted_file(&enc_path, &service) {
+        Ok(Some(session)) => {
+            remove_disk_auth_file();
+            if keyring_available && save_to_keyring(&service, &session).is_ok() {
+                encrypted_store::remove_encrypted_file(&enc_path);
+                log_backend(
+                    "INFO",
+                    "auth_store",
+                    "Migrated encrypted auth-session.enc back into OS keyring",
+                );
+            }
             return Some(session);
         }
         Ok(None) => {}
@@ -440,26 +500,41 @@ pub fn load_auth_session() -> Option<StoredAuthSession> {
             log_backend(
                 "WARN",
                 "auth_store",
-                &format!("Failed to read auth session from OS keyring: {err}"),
+                &format!(
+                    "Failed to read encrypted auth session ({}): {err}",
+                    enc_path.display()
+                ),
             );
         }
     }
 
     if let Some(legacy_session) = load_from_disk_file() {
-        match save_to_keyring(&service, &legacy_session) {
-            Ok(()) => {
+        let migrated = if keyring_available {
+            save_to_keyring(&service, &legacy_session)
+                .map(|()| "OS secure credential store")
+                .or_else(|_| {
+                    encrypted_store::write_encrypted_file(&enc_path, &service, &legacy_session)
+                        .map(|()| "encrypted auth-session.enc")
+                })
+        } else {
+            encrypted_store::write_encrypted_file(&enc_path, &service, &legacy_session)
+                .map(|()| "encrypted auth-session.enc")
+        };
+
+        match migrated {
+            Ok(target) => {
                 remove_disk_auth_file();
                 log_backend(
                     "INFO",
                     "auth_store",
-                    "Migrated legacy auth-session.json into OS secure credential store and removed plaintext file",
+                    &format!("Migrated legacy auth-session.json into {target} and removed plaintext file"),
                 );
             }
             Err(err) => {
                 log_backend(
                     "WARN",
                     "auth_store",
-                    &format!("Failed to migrate legacy auth-session.json into OS keyring: {err}"),
+                    &format!("Failed to migrate legacy auth-session.json: {err}"),
                 );
             }
         }
@@ -486,14 +561,36 @@ pub fn save_auth_session(session: &StoredAuthSession) -> Result<()> {
     }
 
     let service = keyring_service_name();
-    save_to_keyring(&service, session)?;
-    remove_disk_auth_file();
-    log_backend(
-        "INFO",
-        "auth_store",
-        &format!("Saved auth session to OS keyring (service={service})"),
-    );
-    Ok(())
+    let enc_path = encrypted_store::encrypted_storage_path();
+    match save_to_keyring(&service, session) {
+        Ok(()) => {
+            encrypted_store::remove_encrypted_file(&enc_path);
+            remove_disk_auth_file();
+            log_backend(
+                "INFO",
+                "auth_store",
+                &format!("Saved auth session to OS keyring (service={service})"),
+            );
+            Ok(())
+        }
+        Err(err) => {
+            log_backend(
+                "INFO",
+                "auth_store",
+                &format!(
+                    "OS keyring unavailable ({err}); falling back to encrypted auth-session.enc"
+                ),
+            );
+            encrypted_store::write_encrypted_file(&enc_path, &service, session)?;
+            remove_disk_auth_file();
+            log_backend(
+                "INFO",
+                "auth_store",
+                &format!("Saved encrypted auth session: {}", enc_path.display()),
+            );
+            Ok(())
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -504,7 +601,9 @@ pub fn clear_auth_session() {
     }
 
     let service = keyring_service_name();
+    let enc_path = encrypted_store::encrypted_storage_path();
     clear_from_keyring(&service);
+    encrypted_store::remove_encrypted_file(&enc_path);
     remove_disk_auth_file();
 }
 
@@ -512,9 +611,8 @@ pub fn clear_auth_session() {
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "windows")]
     #[test]
-    fn windows_encrypted_session_roundtrip_and_tamper_detection() {
+    fn encrypted_session_roundtrip_and_tamper_detection() {
         let app_id = format!("yorha.continuum.test.{}", uuid::Uuid::new_v4());
         let session = StoredAuthSession {
             access_token: "a".repeat(3200),
@@ -524,9 +622,9 @@ mod tests {
             user: None,
         };
 
-        let mut blob = win_encrypted_store::encrypt_session(&app_id, &session)
+        let mut blob = encrypted_store::encrypt_session(&app_id, &session)
             .expect("encrypt_session should succeed");
-        let loaded = win_encrypted_store::decrypt_session(&app_id, &blob)
+        let loaded = encrypted_store::decrypt_session(&app_id, &blob)
             .expect("decrypt_session should succeed");
         assert_eq!(loaded.access_token, session.access_token);
         assert_eq!(loaded.refresh_token, session.refresh_token);
@@ -534,12 +632,12 @@ mod tests {
         assert_eq!(loaded.expires_at, session.expires_at);
 
         // Wrong app_id must fail decryption
-        assert!(win_encrypted_store::decrypt_session("other.app", &blob).is_err());
+        assert!(encrypted_store::decrypt_session("other.app", &blob).is_err());
 
         // Tampered ciphertext must fail GCM authentication
         let last = blob.len() - 1;
         blob[last] ^= 0xFF;
-        assert!(win_encrypted_store::decrypt_session(&app_id, &blob).is_err());
+        assert!(encrypted_store::decrypt_session(&app_id, &blob).is_err());
     }
 
     #[cfg(not(target_os = "windows"))]
