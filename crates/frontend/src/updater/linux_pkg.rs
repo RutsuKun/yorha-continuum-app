@@ -39,6 +39,11 @@ impl LinuxPackageUpdaterDriver {
         source: StaticManifestSource,
         config: EngineConfig,
     ) -> Self {
+        // `UpdateEngine::download_cancellable` probes write access on `install_root.parent()`
+        // before downloading. For `.deb`/`.rpm` installs `/usr/bin` is root-owned (we elevate
+        // via `pkexec` or hand off to `xdg-open`), so point `install_root` at `/tmp/...` to
+        // satisfy the pre-download write probe without touching `/usr/bin`.
+        let config = config.install_root(std::env::temp_dir().join("yorha-pkg-update"));
         Self {
             pkg_type,
             engine: Arc::new(UpdateEngine::new(source, config)),
@@ -99,6 +104,11 @@ impl UpdateDriver for LinuxPackageUpdaterDriver {
         let engine = self.engine.clone();
         let pkg_type = self.pkg_type.clone();
         let cancel_slot = self.cancel.clone();
+
+        events.emit(DriverEvent::Downloading {
+            downloaded: 0,
+            total: None,
+        });
 
         std::thread::spawn(move || {
             let download_res = engine.download_cancellable(&release, &cancel, |downloaded, total| {
