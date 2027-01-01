@@ -66,6 +66,11 @@ opt-level = 3
 [profile.dev.package.flate2]
 opt-level = 3
 
+# Work around upstream gpui_platform_linux 0.3.0 Wayland keycode overflow on WSLg
+# (`key + MIN_KEYCODE` when WSLg sends `u32::MAX` on focus/shortcut transitions).
+[profile.dev.package.gpui_platform_linux]
+overflow-checks = false
+
 [profile.release]
 opt-level = "z"
 lto = "fat"
