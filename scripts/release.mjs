@@ -2061,6 +2061,7 @@ async function buildLinux({
     path.join("build", profile.iconDirectory, "png", "256x256.png"),
   );
   const manifestAssets = [];
+  const ymlFiles = [];
 
   for (const arch of arches) {
     const rustTarget = rustTargetFor("linux", arch);
@@ -2088,7 +2089,10 @@ StartupWMClass=${desktopId}
     // 1. Portable .tar.gz archive (always produced)
     const stageRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `yorha-linux-${arch}-`));
     let tarGzPath;
+    let debPath = null;
     let appImagePath = null;
+    let rpmPath = null;
+    let snapPath = null;
     try {
       const bundleName = `${profile.artifactPrefix}_linux_${version}_${arch}`;
       const bundleDir = path.join(stageRoot, bundleName);
@@ -2163,9 +2167,9 @@ Maintainer: RutsuKun
 Description: ${profile.appName}
 `;
         await fsp.writeFile(path.join(debRoot, "DEBIAN", "control"), control, "utf8");
-        const debOut = path.join(outDir, `${bundleName}.deb`);
-        await fsp.rm(debOut, { force: true });
-        runCmd("dpkg-deb", ["--build", "--root-owner-group", debRoot, debOut]);
+        debPath = path.join(outDir, `${bundleName}.deb`);
+        await fsp.rm(debPath, { force: true });
+        runCmd("dpkg-deb", ["--build", "--root-owner-group", debRoot, debPath]);
       }
 
       // 3. AppImage (when appimagetool is available)
@@ -2284,9 +2288,9 @@ ${filesLines.join("\n")}
         if (builtRpms.length === 0) {
           throw new Error(`rpmbuild succeeded but no .rpm file was found in ${rpmArchDir}`);
         }
-        const rpmOut = path.join(outDir, `${bundleName}.rpm`);
-        await fsp.rm(rpmOut, { force: true });
-        await fsp.copyFile(path.join(rpmArchDir, builtRpms[0]), rpmOut);
+        rpmPath = path.join(outDir, `${bundleName}.rpm`);
+        await fsp.rm(rpmPath, { force: true });
+        await fsp.copyFile(path.join(rpmArchDir, builtRpms[0]), rpmPath);
       } else {
         console.warn("Skipping .rpm: rpmbuild not found in PATH.");
       }
@@ -2355,11 +2359,11 @@ apps:
 `;
         await fsp.writeFile(path.join(snapRoot, "meta", "snap.yaml"), snapYaml, "utf8");
 
-        const snapOut = path.join(outDir, `${bundleName}.snap`);
-        await fsp.rm(snapOut, { force: true });
+        snapPath = path.join(outDir, `${bundleName}.snap`);
+        await fsp.rm(snapPath, { force: true });
         runCmd("mksquashfs", [
           snapRoot,
-          snapOut,
+          snapPath,
           "-noappend",
           "-comp",
           "xz",
@@ -2378,41 +2382,54 @@ apps:
     }
 
     if (!isNexus) {
-      const primaryAsset = appImagePath && fs.existsSync(appImagePath) ? appImagePath : tarGzPath;
-      const primaryFormat = appImagePath && fs.existsSync(appImagePath) ? "appimage" : "tar.gz";
-      const primaryName = path.basename(primaryAsset);
-      const { sha256, sha512, size } = sha256File(primaryAsset);
       const baseUrl = profile.updateUrl.replace("{platform}", "linux").replace(/\/$/, "");
+      const rustArch = arch === "arm64" ? "aarch64" : "x86_64";
+      const producedArtifacts = [
+        { filePath: appImagePath, format: "appimage" },
+        { filePath: tarGzPath, format: "tar.gz" },
+        { filePath: debPath, format: "deb" },
+        { filePath: rpmPath, format: "rpm" },
+        { filePath: snapPath, format: "snap" },
+      ].filter((a) => a.filePath && fs.existsSync(a.filePath));
 
-      manifestAssets.push({
-        name: primaryName,
-        url: `${baseUrl}/${primaryName}`,
-        os: "linux",
-        arch: arch === "arm64" ? "aarch64" : "x86_64",
-        format: primaryFormat,
-        size,
-        sha256,
-      });
-
-      // Emit `latest-linux.yml` for Linux store/distro package version checks
-      const ymlLines = [
-        `version: ${version}`,
-        `files:`,
-        `  - url: ${primaryName}`,
-        `    sha512: ${sha512}`,
-        `    size: ${size}`,
-        `path: ${primaryName}`,
-        `sha512: ${sha512}`,
-        `releaseDate: '${new Date().toISOString()}'`,
-      ];
-      if (changelog.html) {
-        ymlLines.push(`releaseNotes: |-`);
-        for (const line of changelog.html.split(/\r?\n/)) {
-          ymlLines.push(`  ${line}`);
-        }
+      for (const { filePath, format } of producedArtifacts) {
+        const name = path.basename(filePath);
+        const { sha256, sha512, size } = sha256File(filePath);
+        manifestAssets.push({
+          name,
+          url: `${baseUrl}/${name}`,
+          os: "linux",
+          arch: rustArch,
+          format,
+          size,
+          sha256,
+        });
+        ymlFiles.push({ name, sha512, size });
       }
-      fs.writeFileSync(path.join(outDir, "latest-linux.yml"), `${ymlLines.join("\n")}\n`, "utf8");
     }
+  }
+
+  if (!isNexus && ymlFiles.length > 0) {
+    const primary = ymlFiles[0];
+    // Emit `latest-linux.yml` for Linux store/distro package version checks
+    const ymlLines = [`version: ${version}`, `files:`];
+    for (const file of ymlFiles) {
+      ymlLines.push(`  - url: ${file.name}`);
+      ymlLines.push(`    sha512: ${file.sha512}`);
+      ymlLines.push(`    size: ${file.size}`);
+    }
+    ymlLines.push(
+      `path: ${primary.name}`,
+      `sha512: ${primary.sha512}`,
+      `releaseDate: '${new Date().toISOString()}'`,
+    );
+    if (changelog.html) {
+      ymlLines.push(`releaseNotes: |-`);
+      for (const line of changelog.html.split(/\r?\n/)) {
+        ymlLines.push(`  ${line}`);
+      }
+    }
+    fs.writeFileSync(path.join(outDir, "latest-linux.yml"), `${ymlLines.join("\n")}\n`, "utf8");
   }
 
   if (!isNexus && manifestAssets.length > 0) {
