@@ -2485,7 +2485,9 @@ StartupWMClass=${desktopId}
           "utf8",
         );
         if (iconPng) {
-          await fsp.copyFile(iconPng, path.join(snapGuiDir, `${desktopId}.png`));
+          const snapIconDest = path.join(snapGuiDir, `${desktopId}.png`);
+          await fsp.copyFile(iconPng, snapIconDest);
+          await fsp.chmod(snapIconDest, 0o644);
         }
         if (isNexus) {
           await fsp.cp(nexusModsDir, path.join(snapRoot, "usr", "share", "nexus-mods"), {
@@ -2493,10 +2495,11 @@ StartupWMClass=${desktopId}
           });
         }
 
+        const yamlSingleQuote = (val) => `'${String(val).replace(/'/g, "''")}'`;
         const snapYaml = `name: ${snapName}
-version: '${version}'
-summary: ${profile.appName}
-description: ${profile.appName}
+version: ${yamlSingleQuote(version)}
+summary: ${yamlSingleQuote(profile.appName)}
+description: ${yamlSingleQuote(profile.appName)}
 base: core24
 grade: ${snapGrade}
 confinement: strict
@@ -2507,7 +2510,7 @@ apps:
     command: bin/${unixBinName}
     desktop: meta/gui/${desktopId}.desktop
     environment:
-      LD_LIBRARY_PATH: $SNAP/usr/lib:$LD_LIBRARY_PATH
+      LD_LIBRARY_PATH: '$SNAP/usr/lib:$LD_LIBRARY_PATH'
     plugs:
       - network
       - home
