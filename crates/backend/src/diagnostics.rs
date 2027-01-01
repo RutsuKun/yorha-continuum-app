@@ -1689,6 +1689,7 @@ pub fn build_manual_launch_command(
             "run".to_string(),
             "--nier-path".to_string(),
             quote_arg(&game_dir_str),
+            "--show-splash".to_string(),
         ];
         for a in &safe_args {
             parts.push(quote_arg(a));
@@ -1721,6 +1722,7 @@ pub fn build_manual_launch_command(
         parts.push("run".to_string());
         parts.push("--nier-path".to_string());
         parts.push(quote_arg(&wine_game_dir));
+        parts.push("--show-splash".to_string());
         for a in &safe_args {
             parts.push(quote_arg(a));
         }

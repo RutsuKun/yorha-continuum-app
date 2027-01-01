@@ -73,6 +73,7 @@ where
         cmd.arg("run")
             .arg("--nier-path")
             .arg(game_dir)
+            .arg("--show-splash")
             .args(extra_launcher_args)
             .current_dir(launcher_dir)
             .stdin(Stdio::null())
@@ -128,6 +129,7 @@ where
                     .arg("run")
                     .arg("--nier-path")
                     .arg(&wine_game_dir)
+                    .arg("--show-splash")
                     .args(extra_launcher_args)
                     .current_dir(launcher_dir);
             }
@@ -170,6 +172,7 @@ where
                     .arg("run")
                     .arg("--nier-path")
                     .arg(&wine_game_dir)
+                    .arg("--show-splash")
                     .args(extra_launcher_args)
                     .current_dir(launcher_dir);
             }
@@ -190,6 +193,7 @@ where
                         .arg(launcher_path)
                         .arg("--nier-path")
                         .arg(&wine_game_dir)
+                        .arg("--show-splash")
                         .args(extra_launcher_args)
                         .current_dir(launcher_dir);
                 }
@@ -203,6 +207,7 @@ where
                     .arg("run")
                     .arg("--nier-path")
                     .arg(&wine_game_dir)
+                    .arg("--show-splash")
                     .args(extra_launcher_args)
                     .current_dir(launcher_dir);
             }
