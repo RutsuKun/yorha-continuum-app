@@ -2504,9 +2504,11 @@ if [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
   fi
 fi
 
-# Use Canonical's mesa-2404 wrapper when the gpu-2404 content plug is connected
-# so Vulkan ICD paths, EGL, and Mesa drivers resolve inside the snap sandbox.
-if [ -x "$SNAP/gpu-2404/bin/gpu-2404-wrapper" ]; then
+# Use Canonical's mesa-2404 provider wrapper when the gpu-2404 content plug is
+# connected so Vulkan ICD paths, EGL, and Mesa drivers resolve inside the snap.
+if [ -x "$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper" ]; then
+  exec "$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper" "$SNAP/bin/${unixBinName}" "$@"
+elif [ -x "$SNAP/gpu-2404/bin/gpu-2404-wrapper" ]; then
   exec "$SNAP/gpu-2404/bin/gpu-2404-wrapper" "$SNAP/bin/${unixBinName}" "$@"
 fi
 exec "$SNAP/bin/${unixBinName}" "$@"
@@ -2514,6 +2516,22 @@ exec "$SNAP/bin/${unixBinName}" "$@"
         await fsp.writeFile(snapLaunchPath, snapLaunchScript, "utf8");
         await fsp.chmod(snapLaunchPath, 0o755);
         const snapBundledLibs = collectLinuxBundledLibs(binSrc, SNAP_EXCLUDED_LIB_PREFIXES);
+        // `wgpu`/`ash` loads `libvulkan.so.1` dynamically via `dlopen`, so `ldd` does not
+        // list it and neither `core24` nor `mesa-2404` ships the Vulkan loader itself.
+        for (const extraSoname of ["libvulkan.so.1"]) {
+          if (!snapBundledLibs.some((l) => l.soname === extraSoname)) {
+            for (const candidateDir of [`/usr/lib/${gnuTriple}`, `/lib/${gnuTriple}`]) {
+              const candidate = path.join(candidateDir, extraSoname);
+              if (fs.existsSync(candidate)) {
+                snapBundledLibs.push({
+                  soname: extraSoname,
+                  realPath: fs.realpathSync(candidate),
+                });
+                break;
+              }
+            }
+          }
+        }
         if (snapBundledLibs.length > 0) {
           console.log(
             `[Linux] Bundling shared libraries for Snap: ${snapBundledLibs.map((l) => l.soname).join(", ")}`,
