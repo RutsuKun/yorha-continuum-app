@@ -2241,7 +2241,6 @@ StartupWMClass=${desktopId}
     let debPath = null;
     let appImagePath = null;
     let rpmPath = null;
-    let snapPath = null;
     try {
       const bundleName = `${profile.artifactPrefix}_linux_${version}_${arch}`;
       const bundleDir = path.join(stageRoot, bundleName);
@@ -2610,7 +2609,7 @@ apps:
 `;
         await fsp.writeFile(path.join(snapRoot, "meta", "snap.yaml"), snapYaml, "utf8");
 
-        snapPath = path.join(outDir, `${bundleName}.snap`);
+        const snapPath = path.join(outDir, `${bundleName}.snap`);
         await fsp.rm(snapPath, { force: true });
         runCmd("mksquashfs", [
           snapRoot,
@@ -2640,7 +2639,6 @@ apps:
         { filePath: tarGzPath, format: "tar.gz" },
         { filePath: debPath, format: "deb" },
         { filePath: rpmPath, format: "rpm" },
-        { filePath: snapPath, format: "snap" },
       ].filter((a) => a.filePath && fs.existsSync(a.filePath));
 
       for (const { filePath, format } of producedArtifacts) {
