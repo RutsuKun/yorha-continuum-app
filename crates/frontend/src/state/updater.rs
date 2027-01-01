@@ -225,7 +225,7 @@ impl AppState {
                         #[cfg(target_os = "macos")]
                         if background {
                             if let Some(sparkle) =
-                                u.driver_mut::<crate::macos_sparkle::HeadlessSparkleDriver>()
+                                u.driver_mut::<crate::updater::macos_sparkle::HeadlessSparkleDriver>()
                             {
                                 sparkle.check_in_background();
                                 return;

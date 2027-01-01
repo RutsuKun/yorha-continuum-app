@@ -7,32 +7,20 @@ mod hot_bridge;
 mod http_client;
 mod i18n;
 mod image_cache;
-#[cfg(all(target_os = "linux", feature = "self-updater"))]
-mod linux_pkg_updater;
-#[cfg(all(target_os = "macos", feature = "self-updater"))]
-mod macos_sparkle;
 mod screens;
 mod state;
 mod theme;
+#[cfg(feature = "self-updater")]
+mod updater;
 
 use crate::assets::{register_embedded_fonts, EmbeddedAssets};
 use crate::http_client::ReqwestHttpClient;
 use crate::screens::main_screen::open_main_window;
 use crate::state::AppState;
 use gpui::AppContext;
-#[cfg(all(target_os = "macos", feature = "self-updater"))]
-use gpui_updater::AppcastSource;
-#[cfg(all(not(target_os = "macos"), feature = "self-updater"))]
-use gpui_updater::StaticManifestSource;
-#[cfg(feature = "self-updater")]
-use gpui_updater::{EngineConfig, Updater};
 use yc_backend::platform::is_packaged;
 use yc_backend::single_instance::SingleInstanceGuard;
-#[cfg(feature = "self-updater")]
-use yc_backend::updater::{parse_semver_lenient, BackendUpdater};
 use yc_bridge::{BackendBridge, BackendEvent};
-#[cfg(feature = "self-updater")]
-use yc_shared::current_release_profile;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -89,98 +77,7 @@ fn main() {
             .detach();
 
             #[cfg(feature = "self-updater")]
-            let gpui_updater_entity = {
-                let profile = current_release_profile();
-                let current_ver = parse_semver_lenient(&profile.effective_version())
-                    .unwrap_or_else(|| gpui_updater::Version::new(2, 3, 9));
-                let feed_url = BackendUpdater::gpui_updater_feed_url();
-
-                // Build gpui-updater Entity:
-                // - macOS: HeadlessSparkleDriver (Sparkle 2 SPUUpdater with custom SPUUserDriver,
-                //          no Sparkle window — rendered through our in-app update modal), falling
-                //          back to AppcastSource when unbundled.
-                // - Windows / Linux: StaticManifestSource for seamless user-wide atomic updates.
-                if profile.is_nexus_build() {
-                    None
-                } else {
-                    Some(cx.new(|cx| {
-                        #[cfg(target_os = "macos")]
-                        {
-                            match crate::macos_sparkle::HeadlessSparkleDriver::load() {
-                                Ok(Some(sparkle)) => return Updater::with_driver(sparkle, cx),
-                                Ok(None) => {}
-                                Err(err) => {
-                                    yc_backend::logging::log_backend(
-                                        "WARN",
-                                        "updater",
-                                        &format!("HeadlessSparkleDriver unavailable, falling back to AppcastSource: {err}"),
-                                    );
-                                }
-                            }
-                            let mut cfg = EngineConfig::new(current_ver);
-                            if let Some(pubkey) = read_macos_sparkle_ed25519_public_key() {
-                                cfg = cfg.ed25519_public_key(pubkey);
-                            }
-                            Updater::new(AppcastSource::new(&feed_url), cfg, cx)
-                        }
-                        #[cfg(not(target_os = "macos"))]
-                        {
-                            let mut cfg = EngineConfig::new(current_ver);
-                            #[cfg(target_os = "windows")]
-                            {
-                                // Unsigned Windows builds don't need Authenticode checks; disabling avoids
-                                // gpui-updater-core spawning a visible PowerShell console window during install.
-                                cfg = cfg.code_signing(gpui_updater_core::CodeSigning::Off);
-                            }
-                            if let Ok(pubkey) = std::env::var("YORHA_MINISIGN_PUBKEY") {
-                                if !pubkey.trim().is_empty() {
-                                    cfg = cfg.minisign_public_key(pubkey);
-                                }
-                            }
-                            #[allow(unused_mut)]
-                            let mut source = StaticManifestSource::new(&feed_url);
-                            #[cfg(target_os = "linux")]
-                            {
-                                use yc_backend::platform::get_linux_package_type;
-                                use yc_shared::LinuxPackageType;
-
-                                source = source.os("linux").arch(std::env::consts::ARCH);
-                                match get_linux_package_type() {
-                                    LinuxPackageType::AppImage => {
-                                        source = source.format("appimage");
-                                    }
-                                    LinuxPackageType::Deb => {
-                                        let deb_source = source.format("deb");
-                                        return Updater::with_driver(
-                                            crate::linux_pkg_updater::LinuxPackageUpdaterDriver::new(
-                                                LinuxPackageType::Deb,
-                                                deb_source,
-                                                cfg,
-                                            ),
-                                            cx,
-                                        );
-                                    }
-                                    LinuxPackageType::Rpm => {
-                                        let rpm_source = source.format("rpm");
-                                        return Updater::with_driver(
-                                            crate::linux_pkg_updater::LinuxPackageUpdaterDriver::new(
-                                                LinuxPackageType::Rpm,
-                                                rpm_source,
-                                                cfg,
-                                            ),
-                                            cx,
-                                        );
-                                    }
-                                    _ => {
-                                        source = source.format("tar.gz");
-                                    }
-                                }
-                            }
-                            Updater::new(source, cfg, cx)
-                        }
-                    }))
-                }
-            };
+            let gpui_updater_entity = crate::updater::create_updater_entity(cx);
 
             #[cfg(feature = "self-updater")]
             let app_state = cx.new(|cx| AppState::new(bridge_for_app, gpui_updater_entity, cx));
@@ -202,26 +99,4 @@ fn main() {
         });
 
     bridge_for_shutdown.shutdown();
-}
-
-#[cfg(all(target_os = "macos", feature = "self-updater"))]
-fn read_macos_sparkle_ed25519_public_key() -> Option<String> {
-    if let Ok(key) = std::env::var("SUPublicEDKey") {
-        let trimmed = key.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
-        }
-    }
-
-    let exe = std::env::current_exe().ok()?;
-    let plist_path = exe.parent()?.parent()?.join("Info.plist");
-    let plist = std::fs::read_to_string(plist_path).ok()?;
-    let after_key = plist.split("<key>SUPublicEDKey</key>").nth(1)?;
-    let after_open = after_key.split("<string>").nth(1)?;
-    let value = after_open.split("</string>").next()?.trim();
-    if value.is_empty() {
-        None
-    } else {
-        Some(value.to_string())
-    }
 }
