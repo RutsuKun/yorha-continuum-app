@@ -2042,6 +2042,128 @@ ${sparklePlist}
 
 // ─── Linux Packaging ──────────────────────────────────────────────────────────
 
+// Libraries that must stay host-provided (core ABI, GPU/display drivers, system daemons).
+// Everything else resolved by `ldd` (e.g. libxkbcommon-x11.so.0, libxcb-xkb.so.1,
+// libxkbcommon.so.0, libbz2.so.1.0) is bundled into AppImage/Snap `usr/lib/` so the binary
+// runs out of the box on minimal Wayland-first desktops like Ubuntu Desktop.
+const LINUX_EXCLUDED_LIB_PREFIXES = [
+  "linux-vdso.so",
+  "ld-linux",
+  "libc.so",
+  "libm.so",
+  "libdl.so",
+  "librt.so",
+  "libpthread.so",
+  "libresolv.so",
+  "libutil.so",
+  "libgcc_s.so",
+  "libstdc++.so",
+  "libanl.so",
+  "libnss_",
+  "libnsl.so",
+  "libGL",
+  "libEGL",
+  "libGLES",
+  "libvulkan",
+  "libdrm",
+  "libgbm",
+  "libwayland-",
+  "libX11",
+  "libXext",
+  "libXau",
+  "libXdmcp",
+  "libxcb.so.",
+  "libdbus-1.so",
+  "libsystemd.so",
+  "libudev.so",
+  "libcap.so",
+  "libgpg-error.so",
+  "libgcrypt.so",
+  "liblz4.so",
+  "liblzma.so",
+  "libzstd.so",
+  "libz.so",
+  "libexpat.so",
+  "libfontconfig.so",
+  "libfreetype.so",
+  "libglib-2.0.so",
+  "libgobject-2.0.so",
+  "libgio-2.0.so",
+  "libasound.so",
+  "libpulse",
+];
+
+function isExcludedHostLib(soname) {
+  return LINUX_EXCLUDED_LIB_PREFIXES.some((prefix) => soname.startsWith(prefix));
+}
+
+function collectLinuxBundledLibs(binPath) {
+  if (!commandExists("ldd")) {
+    console.warn("Warning: ldd not found in PATH; skipping shared library bundling.");
+    return [];
+  }
+  const res = spawnSync("ldd", [binPath], { encoding: "utf8" });
+  if (res.status !== 0 || !res.stdout) {
+    console.warn(`Warning: ldd failed for ${binPath}; skipping shared library bundling.`);
+    return [];
+  }
+
+  const libs = new Map();
+  for (const rawLine of res.stdout.split(/\r?\n/)) {
+    const match = rawLine.trim().match(/^(\S+)\s+=>\s+(\/\S+)/);
+    if (!match) continue;
+    const [, soname, resolvedPath] = match;
+    if (isExcludedHostLib(soname)) continue;
+    if (!fs.existsSync(resolvedPath)) continue;
+    libs.set(soname, fs.realpathSync(resolvedPath));
+  }
+  return Array.from(libs.entries()).map(([soname, realPath]) => ({ soname, realPath }));
+}
+
+async function copyLinuxBundledLibs(bundledLibs, destLibDir) {
+  if (bundledLibs.length === 0) return;
+  await fsp.mkdir(destLibDir, { recursive: true });
+  for (const { soname, realPath } of bundledLibs) {
+    const dest = path.join(destLibDir, soname);
+    await fsp.copyFile(realPath, dest);
+    await fsp.chmod(dest, 0o644);
+  }
+}
+
+async function resolveDebDepends(binPath, stageRoot) {
+  const fallbackDepends =
+    "libc6, libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libbz2-1.0, libdbus-1-3";
+
+  if (!commandExists("dpkg-shlibdeps")) {
+    return fallbackDepends;
+  }
+
+  const workDir = path.join(stageRoot, "shlibdeps-work");
+  try {
+    await fsp.mkdir(path.join(workDir, "debian"), { recursive: true });
+    await fsp.writeFile(
+      path.join(workDir, "debian", "control"),
+      "Source: tmp\n\nPackage: tmp\nArchitecture: any\n",
+      "utf8",
+    );
+    const res = spawnSync("dpkg-shlibdeps", ["-O", binPath], {
+      cwd: workDir,
+      encoding: "utf8",
+    });
+    if (res.status === 0 && res.stdout) {
+      const match = res.stdout.match(/^shlibs:Depends=(.+)$/m);
+      if (match && match[1].trim()) {
+        return match[1].trim();
+      }
+    }
+  } catch (err) {
+    console.warn(`Warning: dpkg-shlibdeps failed (${err.message}); using fallback Depends.`);
+  } finally {
+    await fsp.rm(workDir, { recursive: true, force: true });
+  }
+  return fallbackDepends;
+}
+
 async function buildLinux({
   profile,
   channel,
@@ -2075,6 +2197,12 @@ async function buildLinux({
     });
 
     const desktopId = profile.artifactPrefix;
+    const bundledLibs = collectLinuxBundledLibs(binSrc);
+    if (bundledLibs.length > 0) {
+      console.log(
+        `[Linux] Bundling shared libraries for AppImage/Snap: ${bundledLibs.map((l) => l.soname).join(", ")}`,
+      );
+    }
     const desktopEntry = `[Desktop Entry]
 Type=Application
 Name=${profile.productName}
@@ -2158,12 +2286,18 @@ StartupWMClass=${desktopId}
           );
         }
 
+        const debDepends = await resolveDebDepends(
+          path.join(debBinDir, unixBinName),
+          stageRoot,
+        );
         const control = `Package: ${profile.artifactPrefix}
 Version: ${version}
 Section: games
 Priority: optional
 Architecture: ${debArch}
 Maintainer: RutsuKun
+Depends: ${debDepends}
+Recommends: libvulkan1, libwayland-client0
 Description: ${profile.appName}
 `;
         await fsp.writeFile(path.join(debRoot, "DEBIAN", "control"), control, "utf8");
@@ -2178,9 +2312,10 @@ Description: ${profile.appName}
         await fsp.mkdir(path.join(appDir, "usr", "bin"), { recursive: true });
         await fsp.copyFile(binSrc, path.join(appDir, "usr", "bin", unixBinName));
         await fsp.chmod(path.join(appDir, "usr", "bin", unixBinName), 0o755);
+        await copyLinuxBundledLibs(bundledLibs, path.join(appDir, "usr", "lib"));
         await fsp.writeFile(
           path.join(appDir, "AppRun"),
-          `#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/${unixBinName}" "$@"\n`,
+          `#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexport LD_LIBRARY_PATH="$HERE/usr/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexec "$HERE/usr/bin/${unixBinName}" "$@"\n`,
           "utf8",
         );
         await fsp.chmod(path.join(appDir, "AppRun"), 0o755);
@@ -2260,6 +2395,7 @@ Release:        1
 Summary:        ${profile.appName}
 License:        GPL-3.0-or-later
 AutoReqProv:    no
+Requires:       libxkbcommon-x11, libxkbcommon, libxcb
 
 %description
 ${profile.appName}
@@ -2308,6 +2444,7 @@ ${filesLines.join("\n")}
 
         await fsp.copyFile(binSrc, path.join(snapBinDir, unixBinName));
         await fsp.chmod(path.join(snapBinDir, unixBinName), 0o755);
+        await copyLinuxBundledLibs(bundledLibs, path.join(snapRoot, "usr", "lib"));
 
         const snapDesktopEntry = `[Desktop Entry]
 Type=Application
@@ -2346,6 +2483,8 @@ apps:
   ${unixBinName}:
     command: bin/${unixBinName}
     desktop: meta/gui/${desktopId}.desktop
+    environment:
+      LD_LIBRARY_PATH: $SNAP/usr/lib:$LD_LIBRARY_PATH
     plugs:
       - network
       - home
