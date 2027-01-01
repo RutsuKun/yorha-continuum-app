@@ -5,7 +5,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const DEFAULT_MANIFESTS_URL: &str = "https://releases.yasupa.de/manifests.json";
 const OUTPUT_FILE_NAME: &str = "default_manifests.json";
 
+fn write_if_changed(path: &std::path::Path, contents: &str) {
+    if fs::read_to_string(path).ok().as_deref() == Some(contents) {
+        return;
+    }
+    fs::write(path, contents).expect("failed to write default_manifests.json");
+}
+
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=YORHA_DEFAULT_MANIFESTS_PATH");
     println!("cargo:rerun-if-env-changed=YORHA_MANIFESTS_URL");
     println!("cargo:rerun-if-env-changed=YORHA_MANIFESTS_BUILD_TS");
@@ -32,7 +40,7 @@ fn main() {
                     path.display()
                 )
             });
-            fs::write(&out_path, raw).expect("failed to write default_manifests.json");
+            write_if_changed(&out_path, &raw);
             return;
         }
     }
@@ -49,7 +57,7 @@ fn main() {
             let normalized = raw
                 .replace("http://releases.yasupa.de/", "https://releases.yasupa.de/")
                 .replace("http://launcher-updates.yasupa.de/", "https://launcher-updates.yasupa.de/");
-            fs::write(&out_path, normalized).expect("failed to write default_manifests.json");
+            write_if_changed(&out_path, &normalized);
         }
         Err(fetch_err) => {
             // 3. Reuse previously fetched OUT_DIR copy if valid and non-empty.

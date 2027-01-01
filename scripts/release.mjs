@@ -382,7 +382,59 @@ function rustTargetFor(platform, arch) {
   throw new Error(`Unsupported platform: ${platform}`);
 }
 
-function cargoBuild({ channel, version, enableElectronMigration, rustTarget, skipBuild }) {
+async function syncDefaultManifestsFile() {
+  if (process.env.YORHA_DEFAULT_MANIFESTS_PATH && process.env.YORHA_DEFAULT_MANIFESTS_PATH.trim()) {
+    return path.resolve(process.env.YORHA_DEFAULT_MANIFESTS_PATH.trim());
+  }
+
+  const baseUrl =
+    (process.env.YORHA_MANIFESTS_URL && process.env.YORHA_MANIFESTS_URL.trim()) ||
+    NEXUS_MANIFESTS_URL;
+  const cachePath = path.join(projectRoot, "target", "default_manifests.json");
+
+  const u = new URL(baseUrl);
+  u.searchParams.set("_t", String(Date.now()));
+  console.log(`Fetching latest manifests from ${baseUrl}...`);
+  try {
+    const res = await fetch(u.toString(), { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
+    const raw = await res.text();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every((x) => x && typeof x === "object")) {
+      throw new Error("invalid manifests.json payload (expected non-empty array of objects)");
+    }
+    const normalized = raw
+      .replaceAll("http://releases.yasupa.de/", "https://releases.yasupa.de/")
+      .replaceAll("http://launcher-updates.yasupa.de/", "https://launcher-updates.yasupa.de/");
+
+    await fsp.mkdir(path.dirname(cachePath), { recursive: true });
+    const existing = fs.existsSync(cachePath) ? await fsp.readFile(cachePath, "utf8") : null;
+    if (existing !== normalized) {
+      await fsp.writeFile(cachePath, normalized, "utf8");
+      console.log(`Updated ${path.relative(projectRoot, cachePath)} (content changed).`);
+    } else {
+      console.log(`Manifests unchanged; keeping cached ${path.relative(projectRoot, cachePath)}.`);
+    }
+    return cachePath;
+  } catch (err) {
+    if (fs.existsSync(cachePath)) {
+      console.warn(`Warning: failed to fetch manifests.json (${err.message}); reusing cached file.`);
+      return cachePath;
+    }
+    throw new Error(`Failed to fetch default manifests.json from ${baseUrl}: ${err.message}`);
+  }
+}
+
+function cargoBuild({
+  channel,
+  version,
+  enableElectronMigration,
+  rustTarget,
+  skipBuild,
+  manifestsPath = null,
+}) {
   const binName = process.platform === "win32" ? "yorha-continuum.exe" : "yorha-continuum";
   const targetBin = path.join(projectRoot, "target", rustTarget, "release", binName);
 
@@ -429,15 +481,16 @@ function cargoBuild({ channel, version, enableElectronMigration, rustTarget, ski
   console.log(
     `Building yorha-continuum for ${rustTarget} (channel=${channel}, version=${version}${isNexus ? ", features=none" : ""})...`,
   );
-  runCmd("cargo", cargoArgs, {
-    env: {
-      ...process.env,
-      APP_RELEASE_CHANNEL: channel,
-      APP_VERSION: version,
-      YORHA_MANIFESTS_BUILD_TS: String(Date.now()),
-      RUSTFLAGS: rustflagsParts.join(" "),
-    },
-  });
+  const buildEnv = {
+    ...process.env,
+    APP_RELEASE_CHANNEL: channel,
+    APP_VERSION: version,
+    RUSTFLAGS: rustflagsParts.join(" "),
+  };
+  if (manifestsPath) {
+    buildEnv.YORHA_DEFAULT_MANIFESTS_PATH = manifestsPath;
+  }
+  runCmd("cargo", cargoArgs, { env: buildEnv });
 
   if (!fs.existsSync(targetBin)) {
     throw new Error(`Expected built binary not found at ${targetBin}`);
@@ -1064,6 +1117,7 @@ async function buildWindows({
   outDir,
   enableElectronMigration,
   skipBuild,
+  manifestsPath,
   changelog,
   stage = "all",
   signedExe = null,
@@ -1094,6 +1148,7 @@ async function buildWindows({
         enableElectronMigration,
         rustTarget,
         skipBuild,
+        manifestsPath,
       });
       await fsp.mkdir(unsignedArchDir, { recursive: true });
       const unsignedExeOut = path.join(unsignedArchDir, exeName);
@@ -1111,6 +1166,7 @@ async function buildWindows({
         enableElectronMigration,
         rustTarget,
         skipBuild,
+        manifestsPath,
       });
       const signedApp = signWindowsBinary(exeSrc, profile.productName);
       if (!signedApp) {
@@ -1775,6 +1831,7 @@ async function buildMacOS({
   outDir,
   enableElectronMigration,
   skipBuild,
+  manifestsPath,
   changelog,
 }) {
   const isNexus = profile.distribution === "nexus";
@@ -1832,6 +1889,7 @@ async function buildMacOS({
       enableElectronMigration,
       rustTarget,
       skipBuild,
+      manifestsPath,
     });
 
     const stageRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `yorha-mac-${arch}-`));
@@ -1992,6 +2050,7 @@ async function buildLinux({
   outDir,
   enableElectronMigration,
   skipBuild,
+  manifestsPath,
   changelog,
 }) {
   const isNexus = profile.distribution === "nexus";
@@ -2011,6 +2070,7 @@ async function buildLinux({
       enableElectronMigration,
       rustTarget,
       skipBuild,
+      manifestsPath,
     });
 
     const desktopId = profile.artifactPrefix;
@@ -2417,6 +2477,7 @@ async function main() {
 
   const changelog = loadChangelog(version);
   fs.mkdirSync(outDir, { recursive: true });
+  const manifestsPath = skipBuild ? null : await syncDefaultManifestsFile();
 
   const ctx = {
     profile,
@@ -2426,6 +2487,7 @@ async function main() {
     outDir,
     enableElectronMigration,
     skipBuild,
+    manifestsPath,
     changelog,
     stage,
     signedExe,

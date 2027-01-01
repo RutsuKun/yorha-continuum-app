@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=APP_RELEASE_CHANNEL");
     println!("cargo:rerun-if-env-changed=APP_VERSION");
 
@@ -51,8 +52,11 @@ fn prepare_linux_icon() {
     println!("cargo:rerun-if-changed={}", icon_path.display());
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR must be set"));
-    std::fs::copy(&icon_path, out_dir.join("linux_app_icon.png"))
-        .expect("failed to copy linux_app_icon.png to OUT_DIR");
+    let dst = out_dir.join("linux_app_icon.png");
+    let src_bytes = std::fs::read(&icon_path).expect("failed to read linux app icon");
+    if std::fs::read(&dst).ok().as_deref() != Some(src_bytes.as_slice()) {
+        std::fs::write(&dst, src_bytes).expect("failed to write linux_app_icon.png to OUT_DIR");
+    }
 }
 
 #[cfg(target_os = "windows")]

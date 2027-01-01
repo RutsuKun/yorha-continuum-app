@@ -73,9 +73,8 @@ overflow-checks = false
 
 [profile.release]
 opt-level = "z"
-lto = "fat"
-codegen-units = 1
-incremental = false
+lto = "thin"
+incremental = true
 debug = 0
 strip = "symbols"
 panic = "abort"
