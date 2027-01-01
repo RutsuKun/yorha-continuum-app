@@ -67,18 +67,45 @@ pub fn get_linux_package_type() -> LinuxPackageType {
     if !cfg!(target_os = "linux") {
         return LinuxPackageType::Native;
     }
-    if std::env::var_os("APPIMAGE").is_some() || std::env::var_os("APPDIR").is_some() {
-        return LinuxPackageType::AppImage;
-    }
-    if std::env::var_os("FLATPAK_ID").is_some()
-        || std::path::Path::new("/.flatpak-info").exists()
-    {
-        return LinuxPackageType::Flatpak;
-    }
-    if std::env::var_os("SNAP").is_some() || std::env::var_os("SNAP_NAME").is_some() {
-        return LinuxPackageType::Snap;
-    }
-    LinuxPackageType::Native
+    static DETECTED: std::sync::OnceLock<LinuxPackageType> = std::sync::OnceLock::new();
+    DETECTED
+        .get_or_init(|| {
+            if std::env::var_os("APPIMAGE").is_some() || std::env::var_os("APPDIR").is_some() {
+                return LinuxPackageType::AppImage;
+            }
+            if std::env::var_os("FLATPAK_ID").is_some()
+                || std::path::Path::new("/.flatpak-info").exists()
+            {
+                return LinuxPackageType::Flatpak;
+            }
+            if std::env::var_os("SNAP").is_some() || std::env::var_os("SNAP_NAME").is_some() {
+                return LinuxPackageType::Snap;
+            }
+            if let Ok(exe) = std::env::current_exe() {
+                if std::process::Command::new("dpkg")
+                    .arg("-S")
+                    .arg(&exe)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+                {
+                    return LinuxPackageType::Deb;
+                }
+                if std::process::Command::new("rpm")
+                    .arg("-qf")
+                    .arg(&exe)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+                {
+                    return LinuxPackageType::Rpm;
+                }
+            }
+            LinuxPackageType::Native
+        })
+        .clone()
 }
 
 /// Detects whether OS-level UI animations are enabled.

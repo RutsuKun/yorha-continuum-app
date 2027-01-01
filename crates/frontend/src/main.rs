@@ -7,6 +7,8 @@ mod hot_bridge;
 mod http_client;
 mod i18n;
 mod image_cache;
+#[cfg(all(target_os = "linux", feature = "self-updater"))]
+mod linux_pkg_updater;
 #[cfg(all(target_os = "macos", feature = "self-updater"))]
 mod macos_sparkle;
 mod screens;
@@ -139,13 +141,39 @@ fn main() {
                             let mut source = StaticManifestSource::new(&feed_url);
                             #[cfg(target_os = "linux")]
                             {
+                                use yc_backend::platform::get_linux_package_type;
+                                use yc_shared::LinuxPackageType;
+
                                 source = source.os("linux").arch(std::env::consts::ARCH);
-                                if std::env::var_os("APPIMAGE")
-                                    .is_some_and(|v| !v.is_empty())
-                                {
-                                    source = source.format("appimage");
-                                } else {
-                                    source = source.format("tar.gz");
+                                match get_linux_package_type() {
+                                    LinuxPackageType::AppImage => {
+                                        source = source.format("appimage");
+                                    }
+                                    LinuxPackageType::Deb => {
+                                        let deb_source = source.format("deb");
+                                        return Updater::with_driver(
+                                            crate::linux_pkg_updater::LinuxPackageUpdaterDriver::new(
+                                                LinuxPackageType::Deb,
+                                                deb_source,
+                                                cfg,
+                                            ),
+                                            cx,
+                                        );
+                                    }
+                                    LinuxPackageType::Rpm => {
+                                        let rpm_source = source.format("rpm");
+                                        return Updater::with_driver(
+                                            crate::linux_pkg_updater::LinuxPackageUpdaterDriver::new(
+                                                LinuxPackageType::Rpm,
+                                                rpm_source,
+                                                cfg,
+                                            ),
+                                            cx,
+                                        );
+                                    }
+                                    _ => {
+                                        source = source.format("tar.gz");
+                                    }
                                 }
                             }
                             Updater::new(source, cfg, cx)
