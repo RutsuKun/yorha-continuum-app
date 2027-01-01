@@ -2490,6 +2490,23 @@ ${filesLines.join("\n")}
 
         await fsp.copyFile(binSrc, path.join(snapBinDir, unixBinName));
         await fsp.chmod(path.join(snapBinDir, unixBinName), 0o755);
+
+        // Strict-confined snaps receive a per-snap `XDG_RUNTIME_DIR`
+        // (`/run/user/<uid>/snap.<name>`), while the host Wayland socket lives
+        // in its parent (`/run/user/<uid>/wayland-0`). Symlink the socket before
+        // exec'ing the binary so `wayland-client` connects cleanly.
+        const snapLaunchPath = path.join(snapBinDir, "snap-launch.sh");
+        const snapLaunchScript = `#!/bin/sh
+if [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
+  HOST_RUNTIME_DIR="$(dirname "$XDG_RUNTIME_DIR")"
+  if [ ! -e "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && [ -e "$HOST_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+    ln -sf "$HOST_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+  fi
+fi
+exec "$SNAP/bin/${unixBinName}" "$@"
+`;
+        await fsp.writeFile(snapLaunchPath, snapLaunchScript, "utf8");
+        await fsp.chmod(snapLaunchPath, 0o755);
         const snapBundledLibs = collectLinuxBundledLibs(binSrc, SNAP_EXCLUDED_LIB_PREFIXES);
         if (snapBundledLibs.length > 0) {
           console.log(
@@ -2541,7 +2558,7 @@ plugs:
     default-provider: mesa-2404
 apps:
   ${unixBinName}:
-    command: bin/${unixBinName}
+    command: bin/snap-launch.sh
     environment:
       LD_LIBRARY_PATH: '$SNAP/usr/lib:$SNAP/gpu-2404/usr/lib/${gnuTriple}:$SNAP/gpu-2404/usr/lib/${gnuTriple}/dri:$LD_LIBRARY_PATH'
       LIBGL_DRIVERS_PATH: '$SNAP/gpu-2404/usr/lib/${gnuTriple}/dri'
