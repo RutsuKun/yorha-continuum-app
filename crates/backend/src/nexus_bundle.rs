@@ -9,13 +9,30 @@ static CACHED_MANIFEST: OnceLock<Mutex<Option<NexusBundledManifest>>> = OnceLock
 pub fn nexus_bundle_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let packaged = dir.join("resources").join("nexus-mods");
-            if packaged.exists() {
-                return packaged;
+            let candidates = [
+                // Windows portable/installer & Linux .tar.gz
+                dir.join("resources").join("nexus-mods"),
+                // macOS .app bundle (Contents/MacOS -> Contents/Resources/nexus-mods)
+                dir.join("../Resources/nexus-mods"),
+                // Linux AppImage ($APPDIR/usr/bin -> $APPDIR/usr/share/nexus-mods)
+                dir.join("../share/nexus-mods"),
+                // Linux .deb / .rpm (/usr/bin -> /usr/share/yorha-network-app/nexus-mods)
+                dir.join("../share/yorha-network-app/nexus-mods"),
+                // Linux .snap ($SNAP/bin -> $SNAP/usr/share/nexus-mods)
+                dir.join("../usr/share/nexus-mods"),
+            ];
+            for candidate in candidates {
+                if candidate.exists() {
+                    return candidate;
+                }
             }
-            let mac_packaged = dir.join("../Resources/nexus-mods");
-            if mac_packaged.exists() {
-                return mac_packaged;
+        }
+    }
+    for env_var in ["APPDIR", "SNAP"] {
+        if let Some(root) = std::env::var_os(env_var) {
+            let candidate = PathBuf::from(root).join("usr/share/nexus-mods");
+            if candidate.exists() {
+                return candidate;
             }
         }
     }
