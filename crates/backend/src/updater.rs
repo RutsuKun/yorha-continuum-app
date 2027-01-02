@@ -24,7 +24,7 @@ use yc_shared::{
 const NEXUS_GRAPHQL_ENDPOINT: &str = "https://api.nexusmods.com/v2/graphql";
 const NEXUS_BACKGROUND_COOLDOWN: Duration = Duration::from_secs(300);
 const CHANGELOG_RAW_BASES: [&str; 2] = [
-    "https://raw.githubusercontent.com/RutsuKun/yorha-continuum-app/master/changelogs",
+    "https://raw.githubusercontent.com/RutsuKun/YoRHaContinuum/master/changelogs",
     "https://gitlab.yasupa.de/nams/NAO-app/-/raw/master/changelogs",
 ];
 const CHANGELOG_FETCH_TIMEOUT: Duration = Duration::from_secs(10);

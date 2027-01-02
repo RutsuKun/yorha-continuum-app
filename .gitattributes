@@ -37,3 +37,8 @@
 *.dll binary
 *.so binary
 *.dylib binary
+
+# Linux / Flatpak files must always use LF
+*.desktop text eol=lf
+packaging/flatpak/* text eol=lf
+

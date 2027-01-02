@@ -36,4 +36,4 @@ Configuration files, downloaded mod archives, and diagnostic logs are stored loc
 
 ## Contact
 
-If you have questions regarding privacy or data handling in this project, please open an issue on the [GitHub repository](https://github.com/RutsuKun/yorha-continuum-app/issues).
+If you have questions regarding privacy or data handling in this project, please open an issue on the [GitHub repository](https://github.com/RutsuKun/YoRHaContinuum/issues).

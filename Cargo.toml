@@ -11,7 +11,7 @@ members = [
 version = "3.6.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/RutsuKun/yorha-continuum-app"
+repository = "https://github.com/RutsuKun/YoRHaContinuum"
 
 [workspace.dependencies]
 # Shared crates
