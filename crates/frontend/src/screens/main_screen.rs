@@ -68,6 +68,8 @@ pub struct MainScreen {
     _bounds_subscription: Subscription,
     last_saved_screen_state: Option<ScreenState>,
     screen_state_save_task: Option<Task<()>>,
+    #[cfg(target_os = "linux")]
+    last_size_enforce: Option<Instant>,
 }
 
 impl MainScreen {
@@ -75,6 +77,8 @@ impl MainScreen {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let initial_screen_state = capture_screen_state(window, cx);
         let bounds_sub = cx.observe_window_bounds(window, |this, window, cx| {
+            #[cfg(target_os = "linux")]
+            this.enforce_linux_fixed_window_size(window);
             this.schedule_screen_state_save(window, cx);
         });
         Self {
@@ -83,6 +87,38 @@ impl MainScreen {
             _bounds_subscription: bounds_sub,
             last_saved_screen_state: initial_screen_state,
             screen_state_save_task: None,
+            #[cfg(target_os = "linux")]
+            last_size_enforce: None,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn enforce_linux_fixed_window_size(&mut self, window: &mut Window) {
+        let now = Instant::now();
+        if self
+            .last_size_enforce
+            .is_some_and(|prev| now.duration_since(prev) < Duration::from_millis(120))
+        {
+            return;
+        }
+
+        let target = size(px(MAIN_WINDOW_WIDTH), px(MAIN_WINDOW_HEIGHT));
+        let vp = window.viewport_size();
+        let size_mismatch = (f32::from(vp.width) - MAIN_WINDOW_WIDTH).abs() > 1.0
+            || (f32::from(vp.height) - MAIN_WINDOW_HEIGHT).abs() > 1.0;
+
+        let mut enforced = false;
+        if window.is_maximized() {
+            window.zoom_window();
+            enforced = true;
+        }
+        if window.is_fullscreen() {
+            window.toggle_fullscreen();
+            enforced = true;
+        }
+        if size_mismatch || enforced {
+            window.resize(target);
+            self.last_size_enforce = Some(now);
         }
     }
 
@@ -289,6 +325,7 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
     let task = cx.open_window(
         WindowOptions {
             window_bounds: Some(bounds),
+            window_min_size: Some(size(px(MAIN_WINDOW_WIDTH), px(MAIN_WINDOW_HEIGHT))),
             display_id,
             focus: true,
             show: true,

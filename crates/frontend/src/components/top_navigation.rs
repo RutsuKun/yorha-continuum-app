@@ -530,9 +530,13 @@ pub fn render_top_navigation_view(
                 .items_center()
                 .justify_center()
                 .flex_shrink_0()
-                .window_control_area(WindowControlArea::Drag)
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cb_drag_icon.emit(TopNavAction::StartWindowMove, window, cx);
+                .when(!cfg!(target_os = "linux"), |el| {
+                    el.window_control_area(WindowControlArea::Drag)
+                })
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    if event.click_count == 1 {
+                        cb_drag_icon.emit(TopNavAction::StartWindowMove, window, cx);
+                    }
                 })
                 .child(
                     svg()
@@ -547,9 +551,13 @@ pub fn render_top_navigation_view(
             div()
                 .flex_1()
                 .h_full()
-                .window_control_area(WindowControlArea::Drag)
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cb_drag_spacer.emit(TopNavAction::StartWindowMove, window, cx);
+                .when(!cfg!(target_os = "linux"), |el| {
+                    el.window_control_area(WindowControlArea::Drag)
+                })
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    if event.click_count == 1 {
+                        cb_drag_spacer.emit(TopNavAction::StartWindowMove, window, cx);
+                    }
                 }),
         )
         .child(right_controls)
