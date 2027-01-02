@@ -42,7 +42,9 @@ jobs:
 
       - name: Build Flatpak repository and bundle
         run: |
-          flatpak run --user org.flatpak.Builder \
+          flatpak run --user \
+            --env=FLATPAK_USER_DIR="$HOME/.local/share/flatpak" \
+            org.flatpak.Builder \
             --user \
             --force-clean \
             --disable-rofiles-fuse \
