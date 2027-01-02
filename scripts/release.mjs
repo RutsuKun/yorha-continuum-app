@@ -2000,6 +2000,8 @@ ${sparklePlist}
       // Generate Sparkle 2 appcast directly into releases/<channel>/<version>/
       if (!isNexus && sparkle && fs.existsSync(sparkle.generateAppcast)) {
         const appcastTmp = await fsp.mkdtemp(path.join(os.tmpdir(), `yorha-appcast-${arch}-`));
+        const sparklePrivateKey = process.env.SPARKLE_PRIVATE_KEY?.trim() || "";
+        let edKeyTmpPath = null;
         try {
           try {
             await fsp.link(dmgPath, path.join(appcastTmp, dmgName));
@@ -2007,11 +2009,21 @@ ${sparklePlist}
             await fsp.copyFile(dmgPath, path.join(appcastTmp, dmgName));
           }
 
-          runCmd(sparkle.generateAppcast, [
-            "--download-url-prefix",
-            `${feedBase}/`,
-            appcastTmp,
-          ]);
+          const appcastArgs = ["--download-url-prefix", `${feedBase}/`];
+          if (sparklePrivateKey) {
+            edKeyTmpPath = path.join(
+              os.tmpdir(),
+              `yorha-sparkle-ed-${process.pid}-${Date.now()}.key`,
+            );
+            await fsp.writeFile(edKeyTmpPath, `${sparklePrivateKey}\n`, {
+              encoding: "utf8",
+              mode: 0o600,
+            });
+            appcastArgs.push("--ed-key-file", edKeyTmpPath);
+          }
+          appcastArgs.push(appcastTmp);
+
+          runCmd(sparkle.generateAppcast, appcastArgs);
 
           let generatedPath = path.join(appcastTmp, appcastName);
           if (!fs.existsSync(generatedPath)) {
@@ -2031,6 +2043,9 @@ ${sparklePlist}
           await fsp.writeFile(finalAppcastPath, updatedXml, "utf8");
           console.log(`[Sparkle] Generated ${finalAppcastPath}`);
         } finally {
+          if (edKeyTmpPath) {
+            await fsp.rm(edKeyTmpPath, { force: true });
+          }
           await fsp.rm(appcastTmp, { recursive: true, force: true });
         }
       }

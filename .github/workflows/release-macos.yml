@@ -129,6 +129,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SUPublicEDKey: ${{ secrets.SPARKLE_PUBLIC_KEY || vars.SPARKLE_PUBLIC_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY || vars.MACOS_CODESIGN_IDENTITY }}
           CUSTOM_VERSION: ${{ steps.meta.outputs.custom_version }}
         run: |
