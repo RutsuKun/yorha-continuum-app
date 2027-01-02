@@ -33,8 +33,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y flathub \
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y flathub \
             org.freedesktop.Platform//26.08 \
             org.freedesktop.Sdk//26.08 \
             org.freedesktop.Sdk.Extension.rust-stable//26.08 \
@@ -42,10 +42,7 @@ jobs:
 
       - name: Build Flatpak repository and bundle
         run: |
-          flatpak run --user \
-            --env=FLATPAK_USER_DIR="$HOME/.local/share/flatpak" \
-            org.flatpak.Builder \
-            --user \
+          flatpak run org.flatpak.Builder \
             --force-clean \
             --disable-rofiles-fuse \
             --mirror-screenshots-url=https://dl.flathub.org/media \
@@ -59,9 +56,9 @@ jobs:
 
       - name: Run flatpak-builder-lint
         run: |
-          flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder appstream \
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream \
             packaging/flatpak/io.github.RutsuKun.YorhaContinuum.metainfo.xml
-          flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-repo
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-repo
 
       - name: Upload Flatpak bundle artifact
         uses: actions/upload-artifact@v4
