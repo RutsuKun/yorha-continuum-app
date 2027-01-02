@@ -57,6 +57,20 @@ on:
         description: "Force publishing to GitHub Release (git tags always publish)"
         type: boolean
         default: false
+      suppress_discord_notifications:
+        description: "Suppress per-workflow Discord notifications (used when called by Release orchestrator)"
+        type: boolean
+        default: false
+    outputs:
+      version:
+        description: "Resolved app version"
+        value: ${{ jobs.build-and-sign-windows.outputs.version }}
+      artifact_url:
+        description: "Uploaded artifact URL"
+        value: ${{ jobs.build-and-sign-windows.outputs.artifact_url }}
+      release_url:
+        description: "GitHub Release URL"
+        value: ${{ jobs.build-and-sign-windows.outputs.release_url }}
 
 permissions:
   contents: write
@@ -68,6 +82,10 @@ jobs:
     # SignPath Foundation requires GitHub-hosted runners for provenance verification.
     runs-on: windows-latest
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      artifact_url: ${{ steps.upload-final.outputs.artifact-url }}
+      release_url: ${{ steps.gh-release.outputs.url }}
 
     steps:
       - name: Checkout repository
@@ -147,7 +165,7 @@ jobs:
           Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | PublishRelease=$publishRelease | ReleaseTag=$releaseTag | OutDir=$outDir"
 
       - name: Notify Discord (started)
-        if: env.DISCORD_WEBHOOK != ''
+        if: inputs.suppress_discord_notifications != true && env.DISCORD_WEBHOOK != ''
         continue-on-error: true
         uses: sarisia/actions-status-discord@v1
         env:
@@ -357,7 +375,7 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/latest.yml
 
       - name: Notify Discord
-        if: always() && env.DISCORD_WEBHOOK != ''
+        if: always() && inputs.suppress_discord_notifications != true && env.DISCORD_WEBHOOK != ''
         continue-on-error: true
         uses: sarisia/actions-status-discord@v1
         env:
