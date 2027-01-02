@@ -14,6 +14,11 @@ on:
           - stable
           - beta
           - nexus
+      version:
+        description: "Optional app version override (leave empty to use Cargo.toml / profile default)"
+        type: string
+        required: false
+        default: ""
       arch:
         description: "Target architecture"
         type: choice
@@ -25,10 +30,6 @@ on:
         description: "Sign Windows binaries via SignPath Foundation"
         type: boolean
         default: true
-      publish_github_release:
-        description: "Publish artifacts to GitHub Release (manual dispatch only)"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -48,19 +49,38 @@ jobs:
       - name: Resolve release metadata
         id: meta
         shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ vars.SIGNPATH_ORG_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
         run: |
           $isTag = "${{ github.ref_type }}" -eq "tag"
           if ($isTag) {
             $tag = "${{ github.ref_name }}"
             $channel = if ($tag -match "-beta") { "beta" } else { "stable" }
             $arch = "x64"
-            $sign = "true"
-            $publish = "true"
+            $wantSign = $true
+            $customVersion = ""
           } else {
-            $channel = "${{ inputs.channel }}"
-            $arch = "${{ inputs.arch }}"
-            $sign = "${{ inputs.sign }}".ToLowerInvariant()
-            $publish = "${{ inputs.publish_github_release }}".ToLowerInvariant()
+            $channel = if ("${{ inputs.channel }}") { "${{ inputs.channel }}" } else { "stable" }
+            $arch = if ("${{ inputs.arch }}") { "${{ inputs.arch }}" } else { "x64" }
+            $wantSign = "${{ inputs.sign }}".ToLowerInvariant() -eq "true"
+            $customVersion = ("${{ inputs.version }}").Trim() -replace '^[vV]', ''
+          }
+
+          $hasSignPath = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) `
+            -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORG_ID) `
+            -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_PROJECT_SLUG) `
+            -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)
+
+          if ($wantSign -and -not $hasSignPath) {
+            Write-Host "::warning::SignPath credentials are not configured; continuing with unsigned Windows build."
+            $sign = "false"
+          } elseif ($wantSign) {
+            $sign = "true"
+          } else {
+            $sign = "false"
           }
 
           $cargoToml = Get-Content -Raw Cargo.toml
@@ -74,7 +94,8 @@ jobs:
           }
 
           $isNexus = $profile.distribution -eq "nexus"
-          $version = if ($isNexus -and $profile.nexusMods.version) { $profile.nexusMods.version } else { $cargoVersion }
+          $defaultVersion = if ($isNexus -and $profile.nexusMods.version) { $profile.nexusMods.version } else { $cargoVersion }
+          $version = if ($customVersion) { $customVersion } else { $defaultVersion }
           $exeName = if ($isNexus) { "yorha-network.exe" } else { "yorha-continuum.exe" }
           $installerName = "$($profile.artifactPrefix)_win_${version}_setup.exe"
           $outDir = "releases/$channel/$version"
@@ -83,12 +104,12 @@ jobs:
           "channel=$channel" >> $env:GITHUB_OUTPUT
           "arch=$arch" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+          "custom_version=$customVersion" >> $env:GITHUB_OUTPUT
           "exe_name=$exeName" >> $env:GITHUB_OUTPUT
           "installer_name=$installerName" >> $env:GITHUB_OUTPUT
           "out_dir=$outDir" >> $env:GITHUB_OUTPUT
           "rust_target=$rustTarget" >> $env:GITHUB_OUTPUT
           "sign=$sign" >> $env:GITHUB_OUTPUT
-          "publish=$publish" >> $env:GITHUB_OUTPUT
 
           Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | OutDir=$outDir"
 
@@ -115,7 +136,13 @@ jobs:
       # ── Stage 1: Build unsigned executable ───────────────────────────────────
       - name: Build unsigned executable (stage=build)
         shell: pwsh
+        env:
+          CUSTOM_VERSION: ${{ steps.meta.outputs.custom_version }}
         run: |
+          if ($env:CUSTOM_VERSION) {
+            $env:APP_VERSION = $env:CUSTOM_VERSION
+            $env:NEXUS_APP_VERSION = $env:CUSTOM_VERSION
+          }
           node scripts/release.mjs "${{ steps.meta.outputs.channel }}" --arch="${{ steps.meta.outputs.arch }}" --stage=build
 
       - name: Upload unsigned executable artifact
@@ -159,7 +186,13 @@ jobs:
       # ── Stage 2: Package NSIS installer (& Nexus portable ZIP) ───────────────
       - name: Package NSIS installer and bundles (stage=package)
         shell: pwsh
+        env:
+          CUSTOM_VERSION: ${{ steps.meta.outputs.custom_version }}
         run: |
+          if ($env:CUSTOM_VERSION) {
+            $env:APP_VERSION = $env:CUSTOM_VERSION
+            $env:NEXUS_APP_VERSION = $env:CUSTOM_VERSION
+          }
           node scripts/release.mjs "${{ steps.meta.outputs.channel }}" --arch="${{ steps.meta.outputs.arch }}" --stage=package --signed-exe="${{ steps.exe-path.outputs.path }}"
 
       - name: Upload unsigned NSIS installer artifact
@@ -203,7 +236,13 @@ jobs:
       # ── Stage 3: Finalize manifests (latest.yml, manifest.json) ──────────────
       - name: Finalize release manifests and artifacts (stage=finalize)
         shell: pwsh
+        env:
+          CUSTOM_VERSION: ${{ steps.meta.outputs.custom_version }}
         run: |
+          if ($env:CUSTOM_VERSION) {
+            $env:APP_VERSION = $env:CUSTOM_VERSION
+            $env:NEXUS_APP_VERSION = $env:CUSTOM_VERSION
+          }
           node scripts/release.mjs "${{ steps.meta.outputs.channel }}" --arch="${{ steps.meta.outputs.arch }}" --stage=finalize --signed-exe="${{ steps.exe-path.outputs.path }}" --signed-installer="${{ steps.installer-path.outputs.path }}"
 
       - name: Verify Authenticode signatures
@@ -226,7 +265,7 @@ jobs:
         if: steps.meta.outputs.channel == 'nexus'
         shell: pwsh
         run: |
-          npm run nexus:audit -- --platform win
+          npm run nexus:audit -- --platform win --version "${{ steps.meta.outputs.version }}"
 
       - name: Upload final release artifacts
         uses: actions/upload-artifact@v4
@@ -239,8 +278,8 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/latest.yml
           if-no-files-found: error
 
-      - name: Publish to GitHub Release
-        if: steps.meta.outputs.publish == 'true' && github.ref_type == 'tag'
+      - name: Publish to GitHub Release (signed)
+        if: github.ref_type == 'tag' && steps.meta.outputs.sign == 'true'
         uses: softprops/action-gh-release@v2
         with:
           draft: false
@@ -253,3 +292,15 @@ jobs:
           body: |
             Windows binaries in this release are code-signed via **SignPath Foundation**.
             Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+      - name: Publish to GitHub Release (unsigned)
+        if: github.ref_type == 'tag' && steps.meta.outputs.sign != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
+          files: |
+            ${{ steps.meta.outputs.out_dir }}/*.exe
+            ${{ steps.meta.outputs.out_dir }}/*.zip
+            ${{ steps.meta.outputs.out_dir }}/manifest.json
+            ${{ steps.meta.outputs.out_dir }}/latest.yml
