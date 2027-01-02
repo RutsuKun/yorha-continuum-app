@@ -22,12 +22,30 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Cache generated cargo-sources.json
+        id: cargo-sources-cache
+        uses: actions/cache@v4
+        with:
+          path: packaging/flatpak/cargo-sources.json
+          key: flatpak-cargo-sources-${{ hashFiles('Cargo.lock') }}
+
       - name: Generate cargo-sources.json from Cargo.lock
+        if: steps.cargo-sources-cache.outputs.cache-hit != 'true'
         run: |
           python3 -m pip install --quiet aiohttp tomlkit
           curl -fsSL https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py \
             -o /tmp/flatpak-cargo-generator.py
           python3 /tmp/flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
+
+      - name: Cache Flatpak builder downloads and ccache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .flatpak-builder/downloads
+            .flatpak-builder/ccache
+          key: flatpak-builder-x86_64-${{ hashFiles('Cargo.lock', 'packaging/flatpak/io.github.RutsuKun.YorhaContinuum.yml') }}
+          restore-keys: |
+            flatpak-builder-x86_64-
 
       - name: Install Flatpak and runtime
         run: |
@@ -44,6 +62,7 @@ jobs:
         run: |
           flatpak-builder \
             --force-clean \
+            --ccache \
             --disable-rofiles-fuse \
             --repo=flatpak-repo \
             flatpak-build-dir \

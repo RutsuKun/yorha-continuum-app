@@ -115,6 +115,14 @@ jobs:
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "macos-${{ steps.meta.outputs.arch }}"
+
+      - name: Cache Sparkle vendor framework
+        uses: actions/cache@v4
+        with:
+          path: native/sparkle/vendor
+          key: sparkle-vendor-${{ runner.os }}-v2
 
       - name: Build and package macOS release
         shell: bash

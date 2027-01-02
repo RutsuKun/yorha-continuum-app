@@ -125,6 +125,8 @@ jobs:
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "windows-${{ steps.meta.outputs.arch }}"
 
       - name: Install NSIS
         shell: pwsh
