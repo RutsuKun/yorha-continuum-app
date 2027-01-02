@@ -26,6 +26,29 @@ on:
         options:
           - x64
           - arm64
+      force_release:
+        description: "Force publishing to GitHub Release (git tags always publish)"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: string
+        default: stable
+      version:
+        description: "Optional app version override"
+        type: string
+        required: false
+        default: ""
+      arch:
+        description: "Target architecture"
+        type: string
+        default: x64
+      force_release:
+        description: "Force publishing to GitHub Release (git tags always publish)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -55,6 +78,7 @@ jobs:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_ARCH: ${{ inputs.arch }}
+          INPUT_FORCE_RELEASE: ${{ inputs.force_release }}
         run: |
           node --input-type=module <<'EOF'
           import fs from "node:fs";
@@ -69,6 +93,9 @@ jobs:
           const customVersion = isTag
             ? ""
             : (process.env.INPUT_VERSION || "").trim().replace(/^v/i, "");
+          const forceRelease =
+            String(process.env.INPUT_FORCE_RELEASE || "").toLowerCase() === "true";
+          const publishRelease = isTag || forceRelease;
 
           const cargoToml = fs.readFileSync("Cargo.toml", "utf8");
           const wsSection = cargoToml.split("[workspace.package]")[1] || "";
@@ -88,6 +115,7 @@ jobs:
           const outDir = `releases/${channel}/${version}`;
           const rustTarget =
             arch === "arm64" ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu";
+          const releaseTag = isTag ? (process.env.REF_NAME || `v${version}`) : `v${version}`;
 
           const outputs = [
             `channel=${channel}`,
@@ -96,10 +124,12 @@ jobs:
             `custom_version=${customVersion}`,
             `out_dir=${outDir}`,
             `rust_target=${rustTarget}`,
+            `publish_release=${publishRelease}`,
+            `release_tag=${releaseTag}`,
           ];
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
           console.log(
-            `Channel=${channel} | Arch=${arch} | Version=${version} | OutDir=${outDir}`,
+            `Channel=${channel} | Arch=${arch} | Version=${version} | PublishRelease=${publishRelease} | ReleaseTag=${releaseTag} | OutDir=${outDir}`,
           );
           EOF
 
@@ -200,20 +230,29 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/latest-linux.yml
           if-no-files-found: error
 
-      - name: Prepare Linux manifest for GitHub Release
-        if: github.ref_type == 'tag'
+      - name: Prepare Linux manifest and release notes for GitHub Release
+        if: steps.meta.outputs.publish_release == 'true'
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           OUT_DIR="${{ steps.meta.outputs.out_dir }}"
           if [ -f "$OUT_DIR/manifest.json" ]; then
             cp "$OUT_DIR/manifest.json" "$OUT_DIR/manifest-linux.json"
           fi
+          node scripts/prepare-release-notes.mjs \
+            --version "${{ steps.meta.outputs.version }}" \
+            --tag "${{ steps.meta.outputs.release_tag }}" \
+            --out "$OUT_DIR/release-notes.md"
 
       - name: Publish to GitHub Release
         id: gh-release
-        if: github.ref_type == 'tag'
+        if: steps.meta.outputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          body_path: ${{ steps.meta.outputs.out_dir }}/release-notes.md
+          overwrite_files: true
           draft: false
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           files: |

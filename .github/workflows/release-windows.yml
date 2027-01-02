@@ -30,6 +30,33 @@ on:
         description: "Sign Windows binaries via SignPath Foundation"
         type: boolean
         default: true
+      force_release:
+        description: "Force publishing to GitHub Release (git tags always publish)"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: string
+        default: stable
+      version:
+        description: "Optional app version override"
+        type: string
+        required: false
+        default: ""
+      arch:
+        description: "Target architecture"
+        type: string
+        default: x64
+      sign:
+        description: "Sign Windows binaries via SignPath Foundation"
+        type: boolean
+        default: true
+      force_release:
+        description: "Force publishing to GitHub Release (git tags always publish)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -62,11 +89,14 @@ jobs:
             $arch = "x64"
             $wantSign = $true
             $customVersion = ""
+            $publishRelease = "true"
           } else {
             $channel = if ("${{ inputs.channel }}") { "${{ inputs.channel }}" } else { "stable" }
             $arch = if ("${{ inputs.arch }}") { "${{ inputs.arch }}" } else { "x64" }
             $wantSign = "${{ inputs.sign }}".ToLowerInvariant() -eq "true"
             $customVersion = ("${{ inputs.version }}").Trim() -replace '^[vV]', ''
+            $forceRelease = "${{ inputs.force_release }}".ToLowerInvariant() -eq "true"
+            $publishRelease = if ($forceRelease) { "true" } else { "false" }
           }
 
           $hasSignPath = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) `
@@ -100,6 +130,7 @@ jobs:
           $installerName = "$($profile.artifactPrefix)_win_${version}_setup.exe"
           $outDir = "releases/$channel/$version"
           $rustTarget = if ($arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+          $releaseTag = if ($isTag) { $tag } else { "v$version" }
 
           "channel=$channel" >> $env:GITHUB_OUTPUT
           "arch=$arch" >> $env:GITHUB_OUTPUT
@@ -110,8 +141,10 @@ jobs:
           "out_dir=$outDir" >> $env:GITHUB_OUTPUT
           "rust_target=$rustTarget" >> $env:GITHUB_OUTPUT
           "sign=$sign" >> $env:GITHUB_OUTPUT
+          "publish_release=$publishRelease" >> $env:GITHUB_OUTPUT
+          "release_tag=$releaseTag" >> $env:GITHUB_OUTPUT
 
-          Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | OutDir=$outDir"
+          Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | PublishRelease=$publishRelease | ReleaseTag=$releaseTag | OutDir=$outDir"
 
       - name: Notify Discord (started)
         if: env.DISCORD_WEBHOOK != ''
@@ -295,27 +328,26 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/latest.yml
           if-no-files-found: error
 
-      - name: Publish to GitHub Release (signed)
-        id: gh-release-signed
-        if: github.ref_type == 'tag' && steps.meta.outputs.sign == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          draft: false
-          prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
-          files: |
-            ${{ steps.meta.outputs.out_dir }}/*.exe
-            ${{ steps.meta.outputs.out_dir }}/*.zip
-            ${{ steps.meta.outputs.out_dir }}/manifest.json
-            ${{ steps.meta.outputs.out_dir }}/latest.yml
-          body: |
-            Windows binaries in this release are code-signed via **SignPath Foundation**.
-            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+      - name: Prepare release notes for GitHub Release
+        if: steps.meta.outputs.publish_release == 'true'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/prepare-release-notes.mjs `
+            --version "${{ steps.meta.outputs.version }}" `
+            --tag "${{ steps.meta.outputs.release_tag }}" `
+            --out "${{ steps.meta.outputs.out_dir }}/release-notes.md" `
+            --signed-windows="${{ steps.meta.outputs.sign }}"
 
-      - name: Publish to GitHub Release (unsigned)
-        id: gh-release-unsigned
-        if: github.ref_type == 'tag' && steps.meta.outputs.sign != 'true'
+      - name: Publish to GitHub Release
+        id: gh-release
+        if: steps.meta.outputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          body_path: ${{ steps.meta.outputs.out_dir }}/release-notes.md
+          overwrite_files: true
           draft: false
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           files: |
@@ -337,5 +369,5 @@ jobs:
           description: |
             **Version:** `${{ steps.meta.outputs.version || inputs.version || github.ref_name }}` | **Arch:** `${{ steps.meta.outputs.arch || inputs.arch || 'x64' }}` | **Signed:** `${{ steps.meta.outputs.sign || 'n/a' }}`
             ${{ steps.upload-final.outputs.artifact-url != '' && format('📦 [Download Artifacts]({0})', steps.upload-final.outputs.artifact-url) || '' }}
-            ${{ (steps.gh-release-signed.outputs.url || steps.gh-release-unsigned.outputs.url) != '' && format('🚀 [GitHub Release]({0})', steps.gh-release-signed.outputs.url || steps.gh-release-unsigned.outputs.url) || '' }}
+            ${{ steps.gh-release.outputs.url != '' && format('🚀 [GitHub Release]({0})', steps.gh-release.outputs.url) || '' }}
             🔗 [Workflow Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})

@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        default: stable
+        options:
+          - stable
+          - beta
+          - nexus
+      version:
+        description: "Optional app version override (leave empty to use Cargo.toml / profile default)"
+        type: string
+        required: false
+        default: ""
+      force_release:
+        description: "Force publishing to GitHub Release (git tags always publish)"
+        type: boolean
+        default: false
+      sign_windows:
+        description: "Sign Windows binaries via SignPath Foundation"
+        type: boolean
+        default: true
+      linux_arch:
+        description: "Linux target architecture"
+        type: choice
+        default: x64
+        options:
+          - x64
+          - arm64
+          - all
+      macos_arch:
+        description: "macOS target architecture"
+        type: choice
+        default: all
+        options:
+          - all
+          - arm64
+          - x64
+      windows_arch:
+        description: "Windows target architecture"
+        type: choice
+        default: x64
+        options:
+          - x64
+          - arm64
+          - all
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  linux-x64:
+    name: Linux (x64)
+    if: inputs.linux_arch == 'x64' || inputs.linux_arch == 'all'
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      arch: x64
+      force_release: ${{ inputs.force_release }}
+    secrets: inherit
+
+  linux-arm64:
+    name: Linux (arm64)
+    if: inputs.linux_arch == 'arm64' || inputs.linux_arch == 'all'
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      arch: arm64
+      force_release: ${{ inputs.force_release }}
+    secrets: inherit
+
+  macos:
+    name: macOS (${{ inputs.macos_arch }})
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      arch: ${{ inputs.macos_arch }}
+      force_release: ${{ inputs.force_release }}
+    secrets: inherit
+
+  windows-x64:
+    name: Windows (x64)
+    if: inputs.windows_arch == 'x64' || inputs.windows_arch == 'all'
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      arch: x64
+      sign: ${{ inputs.sign_windows }}
+      force_release: ${{ inputs.force_release }}
+    secrets: inherit
+
+  windows-arm64:
+    name: Windows (arm64)
+    if: inputs.windows_arch == 'arm64' || inputs.windows_arch == 'all'
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      arch: arm64
+      sign: ${{ inputs.sign_windows }}
+      force_release: ${{ inputs.force_release }}
+    secrets: inherit
