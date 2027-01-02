@@ -41,7 +41,7 @@ function parseArgs(argv) {
   return args;
 }
 
-function extractChangelogForVersion(changelogText, version) {
+function extractChangelogForExactVersion(changelogText, version) {
   const normalized = changelogText.replace(/\r\n/g, "\n");
   const cleanVersion = version.trim().replace(/^v/i, "");
   const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -60,6 +60,34 @@ function extractChangelogForVersion(changelogText, version) {
       ? remaining.slice(0, nextHeader.index)
       : remaining;
   return raw.trim();
+}
+
+function getVersionCandidates(version) {
+  const clean = version.trim().replace(/^v/i, "");
+  const candidates = [clean];
+
+  // Treat 4-part versions (e.g. 3.6.0.0, 3.0.0.1) as 3-part SemVer (3.6.0, 3.0.0)
+  const fourPartMatch = clean.match(/^(\d+\.\d+\.\d+)\.\d+(.*)$/);
+  if (fourPartMatch) {
+    const threePart = `${fourPartMatch[1]}${fourPartMatch[2]}`;
+    if (!candidates.includes(threePart)) candidates.push(threePart);
+  }
+
+  // Fallback to base X.Y.Z if a prerelease suffix (e.g. -beta.1) has no dedicated entry
+  const baseMatch = clean.match(/^(\d+\.\d+\.\d+)/);
+  if (baseMatch && !candidates.includes(baseMatch[1])) {
+    candidates.push(baseMatch[1]);
+  }
+
+  return candidates;
+}
+
+function extractChangelogForVersion(changelogText, version) {
+  for (const candidate of getVersionCandidates(version)) {
+    const notes = extractChangelogForExactVersion(changelogText, candidate);
+    if (notes) return notes;
+  }
+  return "";
 }
 
 function loadChangelogMarkdown(version) {

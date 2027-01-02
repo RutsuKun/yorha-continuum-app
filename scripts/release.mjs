@@ -169,9 +169,9 @@ function loadReleaseProfile(channel) {
 
 // ─── Self-Contained Changelog Extraction & Markdown -> HTML ───────────────────
 
-function extractChangelogForVersion(changelogText, version) {
+function extractChangelogForExactVersion(changelogText, version) {
   const normalized = changelogText.replace(/\r\n/g, "\n");
-  const cleanVersion = version.trim().replace(/^v/, "");
+  const cleanVersion = version.trim().replace(/^v/i, "");
   const escapedVersion = cleanVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const headerRegex = new RegExp(
     `^##[ \\t]*\\[?v?${escapedVersion}\\]?(?:[ \\t]+[^\\r\\n]*)?$`,
@@ -188,6 +188,28 @@ function extractChangelogForVersion(changelogText, version) {
       ? remaining.slice(0, nextHeader.index)
       : remaining;
   return raw.trim();
+}
+
+function extractChangelogForVersion(changelogText, version) {
+  const clean = version.trim().replace(/^v/i, "");
+  const candidates = [clean];
+
+  const fourPartMatch = clean.match(/^(\d+\.\d+\.\d+)\.\d+(.*)$/);
+  if (fourPartMatch) {
+    const threePart = `${fourPartMatch[1]}${fourPartMatch[2]}`;
+    if (!candidates.includes(threePart)) candidates.push(threePart);
+  }
+
+  const baseMatch = clean.match(/^(\d+\.\d+\.\d+)/);
+  if (baseMatch && !candidates.includes(baseMatch[1])) {
+    candidates.push(baseMatch[1]);
+  }
+
+  for (const candidate of candidates) {
+    const notes = extractChangelogForExactVersion(changelogText, candidate);
+    if (notes) return notes;
+  }
+  return null;
 }
 
 function markdownToHtml(markdown) {
