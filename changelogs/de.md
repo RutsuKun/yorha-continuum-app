@@ -1,3 +1,16 @@
+## 3.7.0 (02.01.2027)
+
+### Neue Funktionen
+
+- **Nur Linux:** Abgerundete Fensterecken im Windows-11-Stil (`8px`) für das Hauptfenster bei aktiven clientseitigen Dekorationen hinzugefügt, mit automatischem Fallback auf eckige Ecken, falls nicht unterstützt
+- **Nur Linux:** Flatpak-Paketierung und Flathub-Metadaten hinzugefügt
+
+### Fehlerbehebungen
+
+- **Nur Linux:** Auflösung mitgelieferter Nexus-Mods-Ressourcen in `.AppImage`-, `.deb`-, `.rpm`- und `.snap`-Paketen behoben
+- **Nur Linux:** Größenänderung und Maximierung des Hauptfensters deaktiviert, um die feste Fenstergröße beizubehalten
+- **Nur Linux (Flatpak):** Auswahl des Spielordners über das Desktop-Portal sowie Erkennung von Host-Steam-Installationen behoben
+
 ## 3.6.0 (01.01.2027)
 
 ### Neue Funktionen

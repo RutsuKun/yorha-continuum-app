@@ -1,3 +1,16 @@
+## 3.7.0 (02.01.2027)
+
+### Features
+
+- **Linux only:** Added Windows 11-style rounded corners (`8px`) to the main window when client-side decorations are supported, automatically falling back to square corners when unavailable
+- **Linux only:** Added Flatpak packaging support and Flathub metadata
+
+### Bug Fixes
+
+- **Linux only:** Fixed resolving bundled Nexus Mods resources in `.AppImage`, `.deb`, `.rpm`, and `.snap` packages
+- **Linux only:** Fixed main window resizing and maximizing to keep the intended fixed window size
+- **Linux only (Flatpak):** Fixed selecting the game folder via the desktop portal and detecting host Steam installations
+
 ## 3.6.0 (01.01.2027)
 
 ### Features

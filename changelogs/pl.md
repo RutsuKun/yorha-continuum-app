@@ -1,3 +1,16 @@
+## 3.7.0 (02.01.2027)
+
+### Nowe funkcje
+
+- **Tylko Linux:** Dodano zaokrąglone rogi głównego okna (`8px`, w stylu Windows 11) przy aktywnych dekoracjach po stronie klienta, z automatycznym powrotem do ostrych rogów, gdy nie są obsługiwane
+- **Tylko Linux:** Dodano obsługę pakowania Flatpak oraz metadane Flathub
+
+### Poprawki błędów
+
+- **Tylko Linux:** Naprawiono wykrywanie dołączonych zasobów Nexus Mods w pakietach `.AppImage`, `.deb`, `.rpm` i `.snap`
+- **Tylko Linux:** Zablokowano zmianę rozmiaru i maksymalizację głównego okna, aby zachować docelowy stały rozmiar
+- **Tylko Linux (Flatpak):** Naprawiono wybór folderu gry przez portal systemowy oraz wykrywanie instalacji Steam na hoście
+
 ## 3.6.0 (01.01.2027)
 
 ### Nowe funkcje
