@@ -113,6 +113,20 @@ jobs:
 
           Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | OutDir=$outDir"
 
+      - name: Notify Discord (started)
+        if: env.DISCORD_WEBHOOK != ''
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          color: 0x3498db
+          title: "⏳ Windows Workflow started (${{ steps.meta.outputs.channel }})"
+          description: |
+            **Version:** `${{ steps.meta.outputs.version }}` | **Arch:** `${{ steps.meta.outputs.arch }}` | **Signed:** `${{ steps.meta.outputs.sign }}`
+            🔗 [Live Logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -270,6 +284,7 @@ jobs:
           npm run nexus:audit -- --platform win --version "${{ steps.meta.outputs.version }}"
 
       - name: Upload final release artifacts
+        id: upload-final
         uses: actions/upload-artifact@v6
         with:
           name: windows-release-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}
@@ -281,6 +296,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to GitHub Release (signed)
+        id: gh-release-signed
         if: github.ref_type == 'tag' && steps.meta.outputs.sign == 'true'
         uses: softprops/action-gh-release@v2
         with:
@@ -296,6 +312,7 @@ jobs:
             Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
       - name: Publish to GitHub Release (unsigned)
+        id: gh-release-unsigned
         if: github.ref_type == 'tag' && steps.meta.outputs.sign != 'true'
         uses: softprops/action-gh-release@v2
         with:
@@ -306,3 +323,19 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/*.zip
             ${{ steps.meta.outputs.out_dir }}/manifest.json
             ${{ steps.meta.outputs.out_dir }}/latest.yml
+
+      - name: Notify Discord
+        if: always() && env.DISCORD_WEBHOOK != ''
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: ${{ job.status }}
+          title: "Windows Release (${{ steps.meta.outputs.channel || inputs.channel || github.ref_name }})"
+          description: |
+            **Version:** `${{ steps.meta.outputs.version || inputs.version || github.ref_name }}` | **Arch:** `${{ steps.meta.outputs.arch || inputs.arch || 'x64' }}` | **Signed:** `${{ steps.meta.outputs.sign || 'n/a' }}`
+            ${{ steps.upload-final.outputs.artifact-url != '' && format('📦 [Download Artifacts]({0})', steps.upload-final.outputs.artifact-url) || '' }}
+            ${{ (steps.gh-release-signed.outputs.url || steps.gh-release-unsigned.outputs.url) != '' && format('🚀 [GitHub Release]({0})', steps.gh-release-signed.outputs.url || steps.gh-release-unsigned.outputs.url) || '' }}
+            🔗 [Workflow Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})

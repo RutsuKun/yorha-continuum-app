@@ -103,6 +103,20 @@ jobs:
           );
           EOF
 
+      - name: Notify Discord (started)
+        if: env.DISCORD_WEBHOOK != ''
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          color: 0x3498db
+          title: "⏳ Linux Workflow started (${{ steps.meta.outputs.channel }})"
+          description: |
+            **Version:** `${{ steps.meta.outputs.version }}` | **Arch:** `${{ steps.meta.outputs.arch }}`
+            🔗 [Live Logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -171,6 +185,7 @@ jobs:
           npm run nexus:audit -- --platform linux --version "${{ steps.meta.outputs.version }}"
 
       - name: Upload final release artifacts
+        id: upload-final
         uses: actions/upload-artifact@v6
         with:
           name: linux-release-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}
@@ -195,6 +210,7 @@ jobs:
           fi
 
       - name: Publish to GitHub Release
+        id: gh-release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
@@ -209,3 +225,19 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/*.snap
             ${{ steps.meta.outputs.out_dir }}/manifest-linux.json
             ${{ steps.meta.outputs.out_dir }}/latest-linux.yml
+
+      - name: Notify Discord
+        if: always() && env.DISCORD_WEBHOOK != ''
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: ${{ job.status }}
+          title: "Linux Release (${{ steps.meta.outputs.channel || inputs.channel || github.ref_name }})"
+          description: |
+            **Version:** `${{ steps.meta.outputs.version || inputs.version || github.ref_name }}` | **Arch:** `${{ steps.meta.outputs.arch || inputs.arch || 'x64' }}`
+            ${{ steps.upload-final.outputs.artifact-url != '' && format('📦 [Download Artifacts]({0})', steps.upload-final.outputs.artifact-url) || '' }}
+            ${{ steps.gh-release.outputs.url != '' && format('🚀 [GitHub Release]({0})', steps.gh-release.outputs.url) || '' }}
+            🔗 [Workflow Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})

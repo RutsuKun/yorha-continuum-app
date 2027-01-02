@@ -108,6 +108,20 @@ jobs:
           );
           EOF
 
+      - name: Notify Discord (started)
+        if: env.DISCORD_WEBHOOK != ''
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          color: 0x3498db
+          title: "⏳ macOS Workflow started (${{ steps.meta.outputs.channel }})"
+          description: |
+            **Version:** `${{ steps.meta.outputs.version }}` | **Arch:** `${{ steps.meta.outputs.arch }}`
+            🔗 [Live Logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -153,6 +167,7 @@ jobs:
           fi
 
       - name: Upload final release artifacts
+        id: upload-final
         uses: actions/upload-artifact@v6
         with:
           name: macos-release-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}
@@ -163,6 +178,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to GitHub Release
+        id: gh-release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
@@ -172,3 +188,19 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/*.dmg
             ${{ steps.meta.outputs.out_dir }}/*.zip
             ${{ steps.meta.outputs.out_dir }}/appcast*.xml
+
+      - name: Notify Discord
+        if: always() && env.DISCORD_WEBHOOK != ''
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: ${{ job.status }}
+          title: "macOS Release (${{ steps.meta.outputs.channel || inputs.channel || github.ref_name }})"
+          description: |
+            **Version:** `${{ steps.meta.outputs.version || inputs.version || github.ref_name }}` | **Arch:** `${{ steps.meta.outputs.arch || inputs.arch || 'all' }}`
+            ${{ steps.upload-final.outputs.artifact-url != '' && format('📦 [Download Artifacts]({0})', steps.upload-final.outputs.artifact-url) || '' }}
+            ${{ steps.gh-release.outputs.url != '' && format('🚀 [GitHub Release]({0})', steps.gh-release.outputs.url) || '' }}
+            🔗 [Workflow Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
