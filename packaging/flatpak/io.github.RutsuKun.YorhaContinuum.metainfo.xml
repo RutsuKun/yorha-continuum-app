@@ -38,15 +38,15 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>YoRHa: Continuum main launcher view</caption>
+      <caption>Browse mods</caption>
       <image>https://raw.githubusercontent.com/RutsuKun/YoRHaContinuum/master/docs/screenshots/1.png</image>
     </screenshot>
     <screenshot>
-      <caption>Mod library and management</caption>
+      <caption>Library</caption>
       <image>https://raw.githubusercontent.com/RutsuKun/YoRHaContinuum/master/docs/screenshots/2.png</image>
     </screenshot>
     <screenshot>
-      <caption>Launcher settings and runtime configuration</caption>
+      <caption>Mod view</caption>
       <image>https://raw.githubusercontent.com/RutsuKun/YoRHaContinuum/master/docs/screenshots/3.png</image>
     </screenshot>
   </screenshots>
