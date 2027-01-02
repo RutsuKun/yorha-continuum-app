@@ -27,8 +27,8 @@ use yc_backend::http_api::{HttpApiClient, StoredAuthSession};
 use yc_backend::logging::{initialize_logging, log_backend};
 use yc_backend::nexus_bundle::get_nexus_bundled_manifest;
 use yc_backend::platform::{
-    app_data_dir, get_environment_info, get_os_type, sync_windows_uninstall_registry_in_background,
-    system_animations_enabled,
+    app_data_dir, get_environment_info, get_linux_package_type, get_os_type,
+    sync_windows_uninstall_registry_in_background, system_animations_enabled,
 };
 use yc_backend::updater::{BackendUpdater, UpdaterBackendEvent};
 use yc_shared::{
@@ -419,6 +419,23 @@ impl BackendBridge {
             }
         }
         let _guard = ResetGuard(&self.inner.file_dialog_open);
+
+        if get_linux_package_type() == yc_shared::LinuxPackageType::Flatpak {
+            // Inside Flatpak, picking a single file via XDG Document Portal only
+            // exposes that one file under /run/user/<uid>/doc/<id>/ without sibling
+            // game files. Pick the game folder instead so the portal grants access
+            // to the entire game directory, then resolve NieRAutomata.exe inside it.
+            return rfd::AsyncFileDialog::new()
+                .set_title("Select NieR:Automata game folder")
+                .pick_folder()
+                .await
+                .map(|h| {
+                    let dir = h.path().to_path_buf();
+                    resolve_game_exe_in_folder(&dir)
+                        .to_string_lossy()
+                        .to_string()
+                });
+        }
 
         rfd::AsyncFileDialog::new()
             .set_title("Select NieRAutomata.exe")
@@ -865,4 +882,34 @@ impl Default for BackendBridge {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Resolves `NieRAutomata.exe` (case-insensitive) inside a user-selected folder
+/// (used in Flatpak where XDG Document Portal only exposes sibling files when a
+/// folder is selected rather than a single file).
+fn resolve_game_exe_in_folder(dir: &std::path::Path) -> std::path::PathBuf {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.eq_ignore_ascii_case("NieRAutomata.exe"))
+            {
+                return path;
+            }
+        }
+    }
+
+    let steam_common = dir
+        .join("steamapps")
+        .join("common")
+        .join("NieRAutomata")
+        .join("NieRAutomata.exe");
+    if steam_common.is_file() {
+        return steam_common;
+    }
+
+    dir.join("NieRAutomata.exe")
 }

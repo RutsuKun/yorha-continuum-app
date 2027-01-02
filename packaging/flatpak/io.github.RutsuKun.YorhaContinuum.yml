@@ -18,6 +18,7 @@ finish-args:
   - --filesystem=xdg-data/Steam:rw
   - --filesystem=~/.steam:rw
   - --filesystem=~/.var/app/com.valvesoftware.Steam:rw
+  - --filesystem=~/snap/steam:rw
   # Optional local Discord Rich Presence socket
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
 

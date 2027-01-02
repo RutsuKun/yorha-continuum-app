@@ -72,10 +72,12 @@ pub fn discover_native_steam_roots() -> Vec<PathBuf> {
     if let Some(home) = dirs::home_dir() {
         push(home.join(".steam/steam"));
         push(home.join(".steam/root"));
-        let xdg_data = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/share"));
-        push(xdg_data.join("Steam"));
+        // Inside Flatpak, XDG_DATA_HOME points to ~/.var/app/<app-id>/data,
+        // so check the host's default ~/.local/share/Steam explicitly as well.
+        push(home.join(".local/share/Steam"));
+        if let Some(xdg_data) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
+            push(xdg_data.join("Steam"));
+        }
         push(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"));
         push(home.join("snap/steam/common/.local/share/Steam"));
     }
