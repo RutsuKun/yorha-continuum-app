@@ -45,11 +45,13 @@ pub fn cover_image_skeleton(id: impl Into<SharedString>) -> AnyElement {
         .into_any_element()
 }
 
-pub fn background_image_skeleton() -> AnyElement {
+pub fn background_image_skeleton(bottom_left: f32, bottom_right: f32) -> AnyElement {
     let inner = div()
         .absolute()
         .inset_0()
         .size_full()
+        .rounded_bl(px(bottom_left))
+        .rounded_br(px(bottom_right))
         .bg(gpui::rgba(0x4e4b4266));
 
     let inner_el = if crate::animations::is_enabled() {
@@ -70,6 +72,8 @@ pub fn background_image_skeleton() -> AnyElement {
         .absolute()
         .inset_0()
         .size_full()
+        .rounded_bl(px(bottom_left))
+        .rounded_br(px(bottom_right))
         .bg(gpui::rgba(0x2b2924ff))
         .child(inner_el)
         .into_any_element()

@@ -16,8 +16,8 @@ use crate::theme;
 use gpui::{
     deferred, div, img, point, prelude::*, px, rgba, size, svg, AnyElement, App, Bounds, Context,
     DisplayId, Entity, FontWeight, ImageSource, MouseButton, ObjectFit, PlatformDisplay, Render,
-    Resource, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds,
-    WindowDecorations, WindowOptions,
+    Resource, SharedString, Subscription, Task, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
 };
 use hot_ui::{HotAction, HotValue};
 use std::rc::Rc;
@@ -51,6 +51,7 @@ pub struct MainScreenProps {
     pub version_text: String,
     pub toasts: Vec<MainToastItem>,
     pub has_open_overlay_menu: bool,
+    pub window_corners: theme::WindowCornerRadii,
 }
 
 #[derive(Clone, Debug, HotAction)]
@@ -70,6 +71,8 @@ pub struct MainScreen {
     screen_state_save_task: Option<Task<()>>,
     #[cfg(target_os = "linux")]
     last_size_enforce: Option<Instant>,
+    #[cfg(target_os = "linux")]
+    last_corner_radii: Option<theme::WindowCornerRadii>,
 }
 
 impl MainScreen {
@@ -81,7 +84,8 @@ impl MainScreen {
             this.enforce_linux_fixed_window_size(window);
             this.schedule_screen_state_save(window, cx);
         });
-        Self {
+        #[allow(unused_mut)]
+        let mut screen = Self {
             state,
             last_version_click: None,
             _bounds_subscription: bounds_sub,
@@ -89,7 +93,28 @@ impl MainScreen {
             screen_state_save_task: None,
             #[cfg(target_os = "linux")]
             last_size_enforce: None,
+            #[cfg(target_os = "linux")]
+            last_corner_radii: None,
+        };
+        #[cfg(target_os = "linux")]
+        screen.sync_linux_window_corners(window);
+        screen
+    }
+
+    #[cfg(target_os = "linux")]
+    fn sync_linux_window_corners(&mut self, window: &mut Window) -> theme::WindowCornerRadii {
+        let radii = theme::main_window_corner_radii(window);
+        if self.last_corner_radii != Some(radii) {
+            self.last_corner_radii = Some(radii);
+            window.set_client_corner_radii(radii.to_gpui());
+            let desired_bg = if radii.is_rounded() {
+                WindowBackgroundAppearance::Transparent
+            } else {
+                WindowBackgroundAppearance::Opaque
+            };
+            window.set_background_appearance(desired_bg);
         }
+        radii
     }
 
     #[cfg(target_os = "linux")]
@@ -322,6 +347,11 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
     ensure_linux_desktop_icon();
     let (display_id, bounds) = restore_main_window_placement(cx);
     let profile = current_release_profile();
+    #[cfg(target_os = "linux")]
+    let window_background = WindowBackgroundAppearance::Transparent;
+    #[cfg(not(target_os = "linux"))]
+    let window_background = WindowBackgroundAppearance::Opaque;
+
     let task = cx.open_window(
         WindowOptions {
             window_bounds: Some(bounds),
@@ -332,6 +362,7 @@ pub fn open_main_window(state: Entity<AppState>, cx: &mut gpui::App) {
             is_resizable: false,
             app_id: Some(linux_desktop_id()),
             window_decorations: Some(WindowDecorations::Client),
+            window_background,
             titlebar: Some(TitlebarOptions {
                 title: Some(profile.app_name.into()),
                 appears_transparent: true,
@@ -509,12 +540,17 @@ impl Render for MainScreen {
             body_content,
         );
 
+        #[cfg(target_os = "linux")]
+        let window_corners = self.sync_linux_window_corners(window);
+        #[cfg(not(target_os = "linux"))]
+        let window_corners = theme::main_window_corner_radii(window);
+
         let top_nav = render_top_navigation(self.state.clone(), window, cx);
         let modal_overlay = render_modals(self.state.clone(), window, cx);
 
         let bg_anim_key = mod_bg_url.as_deref().unwrap_or("default-bg");
         let bg_layer = if is_mod_bg_loading {
-            background_image_skeleton()
+            background_image_skeleton(window_corners.bottom_left, window_corners.bottom_right)
         } else if let Some(render_img) = active_bg_image {
             ui::animated_fade_in(
                 format!("bg-fade-{bg_anim_key}"),
@@ -524,6 +560,8 @@ impl Render for MainScreen {
                     .absolute()
                     .inset_0()
                     .size_full()
+                    .rounded_bl(px(window_corners.bottom_left))
+                    .rounded_br(px(window_corners.bottom_right))
                     .into_any_element(),
             )
         } else {
@@ -532,6 +570,8 @@ impl Render for MainScreen {
                 .absolute()
                 .inset_0()
                 .size_full()
+                .rounded_bl(px(window_corners.bottom_left))
+                .rounded_br(px(window_corners.bottom_right))
                 .into_any_element()
         };
 
@@ -552,6 +592,7 @@ impl Render for MainScreen {
             version_text: format!("v{}", profile.effective_version()),
             toasts,
             has_open_overlay_menu,
+            window_corners,
         };
 
         let se = self.state.clone();
@@ -747,6 +788,10 @@ pub fn render_main_screen_view(
         .flex()
         .flex_col()
         .overflow_hidden()
+        .rounded_tl(px(props.window_corners.top_left))
+        .rounded_tr(px(props.window_corners.top_right))
+        .rounded_bl(px(props.window_corners.bottom_left))
+        .rounded_br(px(props.window_corners.bottom_right))
         .bg(theme::nier_dark())
         .font_family(theme::font_ui())
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -759,8 +804,17 @@ pub fn render_main_screen_view(
                 .w_full()
                 .relative()
                 .overflow_hidden()
+                .rounded_bl(px(props.window_corners.bottom_left))
+                .rounded_br(px(props.window_corners.bottom_right))
                 .child(div().absolute().inset_0().size_full().child(bg_layer))
-                .child(div().absolute().inset_0().bg(theme::overlay_darken()))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded_bl(px(props.window_corners.bottom_left))
+                        .rounded_br(px(props.window_corners.bottom_right))
+                        .bg(theme::overlay_darken()),
+                )
                 .child(if props.is_fixed_pvp_view {
                     div()
                         .id("main-fixed-container")

@@ -16,6 +16,7 @@ pub struct ModalBaseProps {
     pub width: f32,
     pub has_close_button: bool,
     pub close_on_backdrop_click: bool,
+    pub window_corners: theme::WindowCornerRadii,
 }
 
 #[derive(Clone, Debug, HotValue)]
@@ -24,6 +25,7 @@ pub struct LargeModalBaseProps {
     pub title: String,
     pub has_close_button: bool,
     pub close_on_backdrop_click: bool,
+    pub window_corners: theme::WindowCornerRadii,
 }
 
 #[derive(Clone, Debug, HotAction)]
@@ -84,6 +86,7 @@ pub fn modal_base(
         width,
         has_close_button,
         close_on_backdrop_click,
+        window_corners: theme::main_window_corner_radii(window),
     };
 
     let mut slots = UiSlots::new().with("body", body);
@@ -120,6 +123,7 @@ pub fn large_modal_base(
         title: title.into(),
         has_close_button,
         close_on_backdrop_click,
+        window_corners: theme::main_window_corner_radii(window),
     };
 
     let mut slots = UiSlots::new().with("body", body);
@@ -292,6 +296,10 @@ pub fn render_modal_base_view(
     let overlay = div()
         .absolute()
         .inset_0()
+        .rounded_tl(px(props.window_corners.top_left))
+        .rounded_tr(px(props.window_corners.top_right))
+        .rounded_bl(px(props.window_corners.bottom_left))
+        .rounded_br(px(props.window_corners.bottom_right))
         .bg(rgba(0x00000099))
         .occlude()
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -463,6 +471,10 @@ pub fn render_large_modal_base_view(
     let overlay = div()
         .absolute()
         .inset_0()
+        .rounded_tl(px(props.window_corners.top_left))
+        .rounded_tr(px(props.window_corners.top_right))
+        .rounded_bl(px(props.window_corners.bottom_left))
+        .rounded_br(px(props.window_corners.bottom_right))
         .pt(px(44.0))
         .px_6()
         .pb_6()

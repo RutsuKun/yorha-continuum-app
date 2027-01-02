@@ -32,6 +32,7 @@ pub struct TopNavProps {
     pub discord_display_name: String,
     pub discord_username: String,
     pub show_account_menu: bool,
+    pub window_corners: theme::WindowCornerRadii,
 }
 
 #[derive(Clone, Debug, HotAction)]
@@ -154,6 +155,7 @@ pub fn render_top_navigation(
             discord_display_name,
             discord_username,
             show_account_menu: state.show_account_menu,
+            window_corners: theme::main_window_corner_radii(window),
         }
     };
 
@@ -508,6 +510,8 @@ pub fn render_top_navigation_view(
     div()
         .w_full()
         .h(px(theme::TOP_NAV_HEIGHT))
+        .rounded_tl(px(props.window_corners.top_left))
+        .rounded_tr(px(props.window_corners.top_right))
         .bg(nav_bg)
         .pl(px(if props.is_macos {
             theme::MACOS_TRAFFIC_LIGHT_SAFE_AREA

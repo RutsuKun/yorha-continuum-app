@@ -1,4 +1,5 @@
 use gpui::{rgba, Hsla};
+use hot_ui::HotValue;
 use yc_shared::current_release_profile;
 
 /// Exact NieR:Automata YoRHa palette matching `src/renderer/styles/variables.css`
@@ -117,6 +118,94 @@ pub fn top_nav_fg() -> Hsla {
 pub const TOP_NAV_HEIGHT: f32 = 46.0;
 pub const MACOS_TRAFFIC_LIGHT_SAFE_AREA: f32 = 84.0;
 
+/// Matches Windows 11 DWM `DWMWCP_ROUND` top-level window corner radius (8 DIPs).
+pub const LINUX_WINDOW_CORNER_RADIUS: f32 = 8.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, HotValue)]
+pub struct WindowCornerRadii {
+    pub top_left: f32,
+    pub top_right: f32,
+    pub bottom_right: f32,
+    pub bottom_left: f32,
+}
+
+impl WindowCornerRadii {
+    pub const ZERO: Self = Self {
+        top_left: 0.0,
+        top_right: 0.0,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    };
+
+    #[cfg(any(target_os = "linux", test))]
+    pub fn is_rounded(self) -> bool {
+        self.top_left > 0.0
+            || self.top_right > 0.0
+            || self.bottom_right > 0.0
+            || self.bottom_left > 0.0
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    pub fn to_gpui(self) -> gpui::Corners<gpui::Pixels> {
+        gpui::Corners {
+            top_left: gpui::px(self.top_left),
+            top_right: gpui::px(self.top_right),
+            bottom_right: gpui::px(self.bottom_right),
+            bottom_left: gpui::px(self.bottom_left),
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn compute_linux_corner_radii(
+    decorations: gpui::Decorations,
+    is_maximized: bool,
+    is_fullscreen: bool,
+) -> WindowCornerRadii {
+    if is_maximized || is_fullscreen {
+        return WindowCornerRadii::ZERO;
+    }
+
+    match decorations {
+        gpui::Decorations::Client { tiling } => {
+            let r = LINUX_WINDOW_CORNER_RADIUS;
+            WindowCornerRadii {
+                top_left: if tiling.top || tiling.left { 0.0 } else { r },
+                top_right: if tiling.top || tiling.right { 0.0 } else { r },
+                bottom_right: if tiling.bottom || tiling.right { 0.0 } else { r },
+                bottom_left: if tiling.bottom || tiling.left { 0.0 } else { r },
+            }
+        }
+        gpui::Decorations::Server => WindowCornerRadii::ZERO,
+    }
+}
+
+/// Computes client-side window corner radii for the main window.
+///
+/// - On Windows and macOS, the OS compositor handles window corner rounding natively,
+///   so this always returns [`WindowCornerRadii::ZERO`].
+/// - On Linux, returns Windows 11-equivalent 8px rounded corners when client-side
+///   decorations are active (which in GPUI implies a composited Wayland or X11 session),
+///   flattening any tiled/maximized/fullscreen corners to 0px.
+/// - If client-side decorations cannot be set (e.g. server-side decorations or X11
+///   without a compositor), defaults to [`WindowCornerRadii::ZERO`] (no rounding).
+pub fn main_window_corner_radii(window: &gpui::Window) -> WindowCornerRadii {
+    #[cfg(target_os = "linux")]
+    {
+        compute_linux_corner_radii(
+            window.window_decorations(),
+            window.is_maximized(),
+            window.is_fullscreen(),
+        )
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        WindowCornerRadii::ZERO
+    }
+}
+
 pub fn use_native_windows_controls() -> bool {
     cfg!(target_os = "windows")
 }
@@ -127,4 +216,89 @@ pub fn font_ui() -> &'static str {
 
 pub fn font_nier() -> &'static str {
     crate::assets::nier_font_family()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Decorations, Tiling};
+
+    #[test]
+    fn linux_csd_floating_uses_windows11_8px_radius() {
+        let radii = compute_linux_corner_radii(
+            Decorations::Client {
+                tiling: Tiling::default(),
+            },
+            false,
+            false,
+        );
+        assert_eq!(
+            radii,
+            WindowCornerRadii {
+                top_left: 8.0,
+                top_right: 8.0,
+                bottom_right: 8.0,
+                bottom_left: 8.0,
+            }
+        );
+        assert!(radii.is_rounded());
+        assert_eq!(radii.to_gpui(), gpui::Corners::all(gpui::px(8.0)));
+    }
+
+    #[test]
+    fn linux_ssd_defaults_to_no_rounding() {
+        let radii = compute_linux_corner_radii(Decorations::Server, false, false);
+        assert_eq!(radii, WindowCornerRadii::ZERO);
+        assert!(!radii.is_rounded());
+    }
+
+    #[test]
+    fn linux_maximized_or_fullscreen_defaults_to_no_rounding() {
+        let csd = Decorations::Client {
+            tiling: Tiling::default(),
+        };
+        assert_eq!(
+            compute_linux_corner_radii(csd, true, false),
+            WindowCornerRadii::ZERO
+        );
+        assert_eq!(
+            compute_linux_corner_radii(csd, false, true),
+            WindowCornerRadii::ZERO
+        );
+    }
+
+    #[test]
+    fn linux_tiled_edges_flatten_adjacent_corners() {
+        let radii = compute_linux_corner_radii(
+            Decorations::Client {
+                tiling: Tiling {
+                    top: true,
+                    left: false,
+                    right: true,
+                    bottom: false,
+                },
+            },
+            false,
+            false,
+        );
+        assert_eq!(
+            radii,
+            WindowCornerRadii {
+                top_left: 0.0,
+                top_right: 0.0,
+                bottom_right: 0.0,
+                bottom_left: 8.0,
+            }
+        );
+        assert!(radii.is_rounded());
+        assert_eq!(
+            radii.to_gpui(),
+            gpui::Corners {
+                top_left: gpui::px(0.0),
+                top_right: gpui::px(0.0),
+                bottom_right: gpui::px(0.0),
+                bottom_left: gpui::px(8.0),
+            }
+        );
+    }
 }
