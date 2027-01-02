@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=YoRHa: Continuum
+Comment=Mod manager for NieR: Automata
+Exec=yorha-continuum %U
+Icon=io.github.RutsuKun.YorhaContinuum
+Categories=Game;Utility;
+Keywords=NieR;Automata;Launcher;Mods;Multiplayer;YoRHa;
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.RutsuKun.YorhaContinuum

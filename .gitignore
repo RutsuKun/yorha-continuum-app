@@ -36,3 +36,10 @@ tsconfig.tsbuildinfo
 
 /target
 */target
+
+# Flatpak build artifacts
+.flatpak-builder
+flatpak-build-dir
+flatpak-repo
+*.flatpak
+packaging/flatpak/cargo-sources.json

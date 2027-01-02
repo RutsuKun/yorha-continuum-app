@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.RutsuKun.YorhaContinuum</id>
+
+  <name>YoRHa: Continuum</name>
+  <summary>Mod manager for NieR: Automata</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <developer id="io.github.rutsukun">
+    <name>RutsuKun</name>
+  </developer>
+
+  <description>
+    <p>
+      YoRHa: Continuum is a native Rust mod manager for NieR: Automata,
+      built with GPUI for fast performance and styled after the NieR: Automata interface.
+    </p>
+    <ul>
+      <li>Browse, install, verify, and update mods with atomic updates and safe archive extraction</li>
+      <li>Automatic Steam library discovery and Proton/Wine runtime detection</li>
+      <li>Optional account sign-in with ranked and PvP integration</li>
+      <li>Local Discord Rich Presence support</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.RutsuKun.YorhaContinuum.desktop</launchable>
+
+  <url type="homepage">https://github.com/RutsuKun/yorha-continuum-app</url>
+  <url type="bugtracker">https://github.com/RutsuKun/yorha-continuum-app/issues</url>
+  <url type="vcs-browser">https://github.com/RutsuKun/yorha-continuum-app</url>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#dad4bb</color>
+    <color type="primary" scheme_preference="dark">#3e3a32</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>YoRHa: Continuum main launcher view</caption>
+      <image>https://raw.githubusercontent.com/RutsuKun/yorha-continuum-app/master/docs/screenshots/1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Mod library and management</caption>
+      <image>https://raw.githubusercontent.com/RutsuKun/yorha-continuum-app/master/docs/screenshots/2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Launcher settings and runtime configuration</caption>
+      <image>https://raw.githubusercontent.com/RutsuKun/yorha-continuum-app/master/docs/screenshots/3.png</image>
+    </screenshot>
+  </screenshots>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="3.6.0" date="2027-01-01">
+      <description>
+        <p>Linux packaging improvements, XDG data directory support, and encrypted auth-session fallback.</p>
+        <ul>
+          <li>Added XDG_DATA_HOME support and Wayland application ID registration on Linux</li>
+          <li>Added encrypted auth-session.enc storage when OS keyring is unavailable or disabled</li>
+          <li>Improved Wine/Proton app data symlinking and Linux desktop integration</li>
+        </ul>
+      </description>
+    </release>
+    <release version="3.5.0" date="2027-01-01">
+      <description>
+        <p>Automatic mod update checks before launch and Linux GPUI rendering fixes.</p>
+      </description>
+    </release>
+  </releases>
+</component>

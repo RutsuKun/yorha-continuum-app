@@ -1,0 +1,71 @@
+name: Flatpak (x86_64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - 'packaging/flatpak/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'release-profiles.json'
+      - '.github/workflows/flatpak.yml'
+  pull_request:
+    paths:
+      - 'packaging/flatpak/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'release-profiles.json'
+      - '.github/workflows/flatpak.yml'
+
+jobs:
+  build-flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python for flatpak-cargo-generator
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate cargo-sources.json from Cargo.lock
+        run: |
+          python3 -m pip install --quiet aiohttp tomlkit
+          curl -fsSL https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py \
+            -o /tmp/flatpak-cargo-generator.py
+          python3 /tmp/flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
+
+      - name: Install Flatpak and runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            org.freedesktop.Platform//25.08 \
+            org.freedesktop.Sdk//25.08 \
+            org.freedesktop.Sdk.Extension.rust-stable//25.08 \
+            org.flatpak.Builder
+
+      - name: Build Flatpak repository and bundle
+        run: |
+          flatpak-builder --user --force-clean --repo=flatpak-repo flatpak-build-dir \
+            packaging/flatpak/io.github.RutsuKun.YorhaContinuum.yml
+          flatpak build-bundle flatpak-repo \
+            io.github.RutsuKun.YorhaContinuum-x86_64.flatpak \
+            io.github.RutsuKun.YorhaContinuum
+
+      - name: Run flatpak-builder-lint
+        run: |
+          flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder appstream \
+            packaging/flatpak/io.github.RutsuKun.YorhaContinuum.metainfo.xml
+          flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder repo flatpak-repo
+
+      - name: Upload Flatpak bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yorha-continuum-flatpak-x86_64
+          path: io.github.RutsuKun.YorhaContinuum-x86_64.flatpak
+          retention-days: 14

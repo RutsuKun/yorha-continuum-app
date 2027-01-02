@@ -319,10 +319,18 @@ struct KeyringSessionMeta {
 
 /// Plaintext `auth-session.json` on disk is kept for the `dev` release profile and
 /// local debug builds (`cfg!(debug_assertions)`). Production (`stable`, `nexus`) and
-/// `beta` release builds always use the OS secure credential repository.
+/// `beta` release builds always use the OS secure credential repository (or the
+/// encrypted `auth-session.enc` store inside Flatpak).
 #[cfg(not(target_os = "windows"))]
 pub fn should_use_disk_auth_file() -> bool {
     cfg!(debug_assertions) || current_channel() == "dev"
+}
+
+/// Flatpak builds intentionally avoid OS keyring (`org.freedesktop.secrets`)
+/// access and always store sessions in the encrypted `auth-session.enc` file.
+#[cfg(not(target_os = "windows"))]
+fn should_bypass_os_keyring() -> bool {
+    crate::platform::get_linux_package_type() == yc_shared::LinuxPackageType::Flatpak
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -461,24 +469,26 @@ pub fn load_auth_session() -> Option<StoredAuthSession> {
 
     let service = keyring_service_name();
     let enc_path = encrypted_store::encrypted_storage_path();
-    let mut keyring_available = true;
+    let mut keyring_available = !should_bypass_os_keyring();
 
-    match load_from_keyring(&service) {
-        Ok(Some(session)) => {
-            encrypted_store::remove_encrypted_file(&enc_path);
-            remove_disk_auth_file();
-            return Some(session);
-        }
-        Ok(None) => {}
-        Err(err) => {
-            keyring_available = false;
-            log_backend(
-                "INFO",
-                "auth_store",
-                &format!(
-                    "OS keyring unavailable ({err}); using encrypted auth-session.enc fallback"
-                ),
-            );
+    if keyring_available {
+        match load_from_keyring(&service) {
+            Ok(Some(session)) => {
+                encrypted_store::remove_encrypted_file(&enc_path);
+                remove_disk_auth_file();
+                return Some(session);
+            }
+            Ok(None) => {}
+            Err(err) => {
+                keyring_available = false;
+                log_backend(
+                    "INFO",
+                    "auth_store",
+                    &format!(
+                        "OS keyring unavailable ({err}); using encrypted auth-session.enc fallback"
+                    ),
+                );
+            }
         }
     }
 
@@ -562,6 +572,17 @@ pub fn save_auth_session(session: &StoredAuthSession) -> Result<()> {
 
     let service = keyring_service_name();
     let enc_path = encrypted_store::encrypted_storage_path();
+    if should_bypass_os_keyring() {
+        encrypted_store::write_encrypted_file(&enc_path, &service, session)?;
+        remove_disk_auth_file();
+        log_backend(
+            "INFO",
+            "auth_store",
+            &format!("Saved encrypted auth session (Flatpak): {}", enc_path.display()),
+        );
+        return Ok(());
+    }
+
     match save_to_keyring(&service, session) {
         Ok(()) => {
             encrypted_store::remove_encrypted_file(&enc_path);
@@ -602,7 +623,9 @@ pub fn clear_auth_session() {
 
     let service = keyring_service_name();
     let enc_path = encrypted_store::encrypted_storage_path();
-    clear_from_keyring(&service);
+    if !should_bypass_os_keyring() {
+        clear_from_keyring(&service);
+    }
     encrypted_store::remove_encrypted_file(&enc_path);
     remove_disk_auth_file();
 }
