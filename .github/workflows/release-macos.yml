@@ -244,6 +244,7 @@ jobs:
           tag_name: ${{ steps.meta.outputs.release_tag }}
           body_path: ${{ steps.meta.outputs.out_dir }}/release-notes.md
           overwrite_files: true
+          fail_on_unmatched_files: false
           draft: false
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           files: |

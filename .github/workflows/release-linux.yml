@@ -256,7 +256,7 @@ jobs:
         run: |
           OUT_DIR="${{ steps.meta.outputs.out_dir }}"
           if [ -f "$OUT_DIR/manifest.json" ]; then
-            cp "$OUT_DIR/manifest.json" "$OUT_DIR/manifest-linux.json"
+            cp "$OUT_DIR/manifest.json" "$OUT_DIR/linux-manifest.json"
           fi
           node scripts/prepare-release-notes.mjs \
             --version "${{ steps.meta.outputs.version }}" \
@@ -271,6 +271,7 @@ jobs:
           tag_name: ${{ steps.meta.outputs.release_tag }}
           body_path: ${{ steps.meta.outputs.out_dir }}/release-notes.md
           overwrite_files: true
+          fail_on_unmatched_files: false
           draft: false
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           files: |
@@ -280,7 +281,7 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/*.AppImage
             ${{ steps.meta.outputs.out_dir }}/*.rpm
             ${{ steps.meta.outputs.out_dir }}/*.snap
-            ${{ steps.meta.outputs.out_dir }}/manifest-linux.json
+            ${{ steps.meta.outputs.out_dir }}/linux-manifest.json
             ${{ steps.meta.outputs.out_dir }}/latest-linux.yml
 
       - name: Notify Discord

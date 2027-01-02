@@ -346,16 +346,20 @@ jobs:
             ${{ steps.meta.outputs.out_dir }}/latest.yml
           if-no-files-found: error
 
-      - name: Prepare release notes for GitHub Release
+      - name: Prepare Windows manifest and release notes for GitHub Release
         if: steps.meta.outputs.publish_release == 'true'
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $outDir = "${{ steps.meta.outputs.out_dir }}"
+          if (Test-Path "$outDir/manifest.json") {
+            Copy-Item "$outDir/manifest.json" "$outDir/win-manifest.json" -Force
+          }
           node scripts/prepare-release-notes.mjs `
             --version "${{ steps.meta.outputs.version }}" `
             --tag "${{ steps.meta.outputs.release_tag }}" `
-            --out "${{ steps.meta.outputs.out_dir }}/release-notes.md" `
+            --out "$outDir/release-notes.md" `
             --signed-windows="${{ steps.meta.outputs.sign }}"
 
       - name: Publish to GitHub Release
@@ -366,12 +370,13 @@ jobs:
           tag_name: ${{ steps.meta.outputs.release_tag }}
           body_path: ${{ steps.meta.outputs.out_dir }}/release-notes.md
           overwrite_files: true
+          fail_on_unmatched_files: false
           draft: false
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           files: |
             ${{ steps.meta.outputs.out_dir }}/*.exe
             ${{ steps.meta.outputs.out_dir }}/*.zip
-            ${{ steps.meta.outputs.out_dir }}/manifest.json
+            ${{ steps.meta.outputs.out_dir }}/win-manifest.json
             ${{ steps.meta.outputs.out_dir }}/latest.yml
 
       - name: Notify Discord
