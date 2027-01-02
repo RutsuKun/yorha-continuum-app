@@ -44,7 +44,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Resolve release metadata
         id: meta
@@ -114,7 +114,7 @@ jobs:
           Write-Host "Channel=$channel | Arch=$arch | Version=$version | Sign=$sign | OutDir=$outDir"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
 
@@ -150,7 +150,7 @@ jobs:
       - name: Upload unsigned executable artifact
         if: steps.meta.outputs.sign == 'true'
         id: upload-unsigned-exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: unsigned-exe-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.arch }}
           path: ${{ steps.meta.outputs.out_dir }}/unsigned/${{ steps.meta.outputs.arch }}/${{ steps.meta.outputs.exe_name }}
@@ -200,7 +200,7 @@ jobs:
       - name: Upload unsigned NSIS installer artifact
         if: steps.meta.outputs.sign == 'true'
         id: upload-unsigned-installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: unsigned-installer-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.arch }}
           path: ${{ steps.meta.outputs.out_dir }}/unsigned/${{ steps.meta.outputs.arch }}/${{ steps.meta.outputs.installer_name }}
@@ -270,7 +270,7 @@ jobs:
           npm run nexus:audit -- --platform win --version "${{ steps.meta.outputs.version }}"
 
       - name: Upload final release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: windows-release-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.arch }}
           path: |

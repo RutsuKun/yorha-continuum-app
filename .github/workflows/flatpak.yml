@@ -15,16 +15,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python for flatpak-cargo-generator
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Cache generated cargo-sources.json
         id: cargo-sources-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: packaging/flatpak/cargo-sources.json
           key: flatpak-cargo-sources-${{ hashFiles('Cargo.lock') }}
@@ -38,7 +38,7 @@ jobs:
           python3 /tmp/flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
 
       - name: Cache Flatpak builder downloads and ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             .flatpak-builder/downloads
@@ -90,7 +90,7 @@ jobs:
             repo flatpak-repo
 
       - name: Upload Flatpak bundle artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: yorha-continuum-flatpak-x86_64
           path: io.github.RutsuKun.YorhaContinuum-x86_64.flatpak
