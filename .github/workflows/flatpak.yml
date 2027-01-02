@@ -41,7 +41,7 @@ jobs:
       - name: Install Flatpak and runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub \
             org.freedesktop.Platform//26.08 \
@@ -51,9 +51,14 @@ jobs:
 
       - name: Build Flatpak repository and bundle
         run: |
-          flatpak-builder --user --force-clean \
+          flatpak run --user org.flatpak.Builder \
+            --user \
+            --force-clean \
+            --disable-rofiles-fuse \
             --mirror-screenshots-url=https://dl.flathub.org/media \
-            --repo=flatpak-repo flatpak-build-dir \
+            --compose-url-policy=full \
+            --repo=flatpak-repo \
+            flatpak-build-dir \
             packaging/flatpak/io.github.RutsuKun.YorhaContinuum.yml
           flatpak build-bundle flatpak-repo \
             io.github.RutsuKun.YorhaContinuum-x86_64.flatpak \
